@@ -18,7 +18,10 @@ public record PedidoItemDto(
     string? MotivoCancelamento,
     string Unidade = "un",
     /// <summary>Acompanhamentos escolhidos («Arroz, Salada fria»): sem preço.</summary>
-    string? Acompanhamentos = null);
+    string? Acompanhamentos = null,
+    /// <summary>Desconto da linha (promoção) e o nome da promoção aplicada.</summary>
+    decimal Desconto = 0,
+    string? Promocao = null);
 
 public record PagamentoDto(
     int Id,

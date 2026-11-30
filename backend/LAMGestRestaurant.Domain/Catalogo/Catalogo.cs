@@ -118,3 +118,49 @@ public class PrecoProduto : Entidade
     public Produto Produto { get; set; } = null!;
     public decimal Preco { get; set; }
 }
+
+/// <summary>Tipo de promoção. <see cref="LeveXPagueY"/>: em cada X unidades do produto no pedido, só se pagam Y.</summary>
+public enum TipoPromocao { PrecoEspecial, DescontoPercentagem, DescontoValor, LeveXPagueY }
+
+/// <summary>
+/// Promoção num intervalo de datas e num horário (pode passar a meia-noite: 22:00 → 02:00), opcionalmente em certos dias da
+/// semana, tipos de venda e zonas. Aplica-se sozinha aos produtos (ou categorias) quando são lançados dentro do período. Não
+/// se apaga depois de usada: desactiva-se.
+/// </summary>
+public class Promocao : EntidadeAuditavel, IDesactivavel
+{
+    public string Nome { get; set; } = string.Empty;
+    public TipoPromocao Tipo { get; set; }
+    /// <summary>Preço especial (MT), percentagem (0–100) ou valor do desconto (MT); em «leve X pague Y» não se usa.</summary>
+    public decimal Valor { get; set; }
+    public int? Leve { get; set; }
+    public int? Pague { get; set; }
+    public DateOnly DataInicio { get; set; }
+    public DateOnly DataFim { get; set; }
+    public TimeOnly HoraInicio { get; set; }
+    public TimeOnly HoraFim { get; set; }
+    /// <summary>Dias da semana (bit 0 = segunda … bit 6 = domingo); 0 = todos.</summary>
+    public int DiasSemana { get; set; }
+    /// <summary>Tipos de venda (bit 0 = mesa, 1 = balcão, 2 = take away, 3 = delivery); 0 = todos.</summary>
+    public int Modos { get; set; }
+    public bool Activo { get; set; } = true;
+    public List<PromocaoAlvo> Alvos { get; set; } = [];
+    public List<PromocaoZona> Zonas { get; set; } = [];
+}
+
+/// <summary>Produto ou categoria (com as subcategorias) abrangidos pela promoção.</summary>
+public class PromocaoAlvo : Entidade
+{
+    public int PromocaoId { get; set; }
+    public int? ProdutoId { get; set; }
+    public Produto? Produto { get; set; }
+    public int? CategoriaId { get; set; }
+    public Categoria? Categoria { get; set; }
+}
+
+/// <summary>Zonas onde a promoção vale nas mesas (sem zonas = todas).</summary>
+public class PromocaoZona : Entidade
+{
+    public int PromocaoId { get; set; }
+    public int ZonaId { get; set; }
+}

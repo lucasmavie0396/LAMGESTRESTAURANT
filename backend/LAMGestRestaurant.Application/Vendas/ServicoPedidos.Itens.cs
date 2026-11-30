@@ -190,13 +190,16 @@ public partial class ServicoPedidos
     {
         if (itens.Count == 0) return [];
         var ids = itens.Select(i => i.ProdutoId).Distinct().ToList();
-        var produtos = await db.Produtos.AsNoTracking().Include(p => p.TaxaImposto)
+        var produtos = await db.Produtos.AsNoTracking().Include(p => p.TaxaImposto).Include(p => p.Categoria)
             .Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         var grupos = await acompanhamentos.DosProdutosAsync(ids);
         // Tabela de preço do pedido (zona da mesa ou retalho): o produto sem preço nessa tabela vende ao preço normal.
         var precosTabela = pedido.TabelaPrecoId is int tabela
             ? await db.PrecosProdutos.AsNoTracking().Where(p => p.TabelaPrecoId == tabela && ids.Contains(p.ProdutoId)).ToDictionaryAsync(p => p.ProdutoId, p => p.Preco)
             : [];
+        // Promoções em vigor agora para este tipo de venda (e zona da mesa): a de menor preço para cada produto.
+        var zonaId = pedido.MesaId is int mesaId ? await db.Mesas.AsNoTracking().Where(m => m.Id == mesaId).Select(m => (int?)m.ZonaId).FirstOrDefaultAsync() : null;
+        var regras = await promocoes.RegrasAgoraAsync(pedido.Tipo, zonaId);
         var novos = new List<PedidoItem>();
         foreach (var n in itens)
         {
@@ -216,6 +219,14 @@ public partial class ServicoPedidos
                 Observacoes = Limpar(n.Observacoes),
                 EnviaCozinha = produto.EnviaCozinha,
             };
+            if (regras.Count > 0 && Catalogo.ServicoPromocoes.Melhor(regras, produto.Id, produto.CategoriaId, produto.Categoria.CategoriaPaiId, item.PrecoUnitario) is { } promocao)
+            {
+                item.PromocaoId = promocao.Id;
+                item.PromocaoTipo = promocao.Tipo;
+                item.PromocaoValor = promocao.Valor;
+                item.PromocaoLeve = promocao.Leve;
+                item.PromocaoPague = promocao.Pague;
+            }
             var escolhidos = Catalogo.ServicoAcompanhamentos.Escolher(produto.Nome, grupos.GetValueOrDefault(produto.Id) ?? [], n.Acompanhamentos);
             if (escolhidos.Count > 0)
             {

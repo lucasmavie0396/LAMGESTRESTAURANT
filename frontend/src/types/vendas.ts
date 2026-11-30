@@ -23,6 +23,9 @@ export interface PedidoItem {
   motivoCancelamento: string | null
   /** Acompanhamentos escolhidos («Arroz, Salada fria»), sem preço. */
   acompanhamentos?: string | null
+  /** Desconto da linha (promoção) e o nome da promoção aplicada. */
+  desconto?: number
+  promocao?: string | null
 }
 
 export interface Pagamento {

@@ -133,3 +133,26 @@ export type TipoLimpeza = 'TrabalhosImpressao' | 'Logs' | 'Copias' | 'RegistoTra
 export interface ItemLimpeza { tipo: TipoLimpeza; titulo: string; descricao: string; quantidade: number; mb: number; disponivel: boolean; motivo: string | null; minimo: number; valor: number; local: string | null }
 export interface EstadoLimpeza { baseMb: number; limiteMb: number | null; registoTransaccoesMb: number | null; tabelas: { nome: string; linhas: number; mb: number }[]; itens: ItemLimpeza[] }
 export interface ResultadoLimpeza { tipo: TipoLimpeza; apagados: number; mbLibertados: number; mensagem: string }
+
+// ---------- Assiduidade (impressão digital) ----------
+
+export type SituacaoDia = 'Normal' | 'Atraso' | 'Incompleta' | 'Falta' | 'Justificada' | 'Folga' | 'SemHorario' | 'Futuro' | 'Presente'
+export type TipoJustificacao = 'Doenca' | 'Ferias' | 'Folga' | 'Outro'
+export interface LeitorAssiduidade { id: number; numeroSerie: string; nome: string; activo: boolean; criadoEmUtc: string; ultimoContactoUtc: string | null; enderecoIp: string | null; marcacoes: number }
+export interface MarcacaoAssiduidade {
+  id: number; funcionarioId: number | null; funcionario: string | null; numeroLeitor: string; dataUtc: string; leitor: string | null
+  origem: 'Leitor' | 'Importacao' | 'Manual'; motivo: string | null; utilizador: string | null; anulada: boolean; motivoAnulacao: string | null
+}
+export interface HorarioDia { diaSemana: number; entrada: string; saida: string; intervaloMinutos: number }
+export interface HorarioFuncionario { funcionarioId: number; nome: string; numeroLeitor: string | null; toleranciaMinutos: number; dias: HorarioDia[] }
+export interface DiaPonto {
+  data: string; esperado: string | null; entradaUtc: string | null; saidaUtc: string | null; marcacoes: number; minutosTrabalhados: number
+  minutosAtraso: number; minutosSaidaAntecipada: number; minutosExtra: number; situacao: SituacaoDia; justificacao: string | null
+}
+export interface FolhaFuncionario {
+  funcionarioId: number; nome: string; funcao: string; numeroLeitor: string | null; dias: DiaPonto[]
+  totais: { diasTrabalhados: number; minutosTrabalhados: number; atrasos: number; minutosAtraso: number; faltas: number; justificadas: number; minutosExtra: number }
+}
+export interface FolhaPonto { desde: string; ate: string; funcionarios: FolhaFuncionario[] }
+export interface EstadoHoje { funcionarioId: number; nome: string; funcao: string; esperado: string | null; entradaUtc: string | null; saidaUtc: string | null; situacao: SituacaoDia; minutosAtraso: number }
+export interface ResultadoImportacaoMarcacoes { linhas: number; novas: number; repetidas: number; semFuncionario: number; invalidas: string[] }

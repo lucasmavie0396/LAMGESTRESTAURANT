@@ -87,3 +87,25 @@ export function precoNaTabela(p: { precoVenda: number; precos?: { tabelaPrecoId:
   const proprio = tabelaPrecoId == null ? undefined : p.precos?.find((x) => x.tabelaPrecoId === tabelaPrecoId)?.preco
   return proprio ?? p.precoVenda
 }
+
+export type TipoPromocao = 'PrecoEspecial' | 'DescontoPercentagem' | 'DescontoValor' | 'LeveXPagueY'
+/** Promoção por datas e horário. Dias (bit 0 = segunda) e modos (bit 0 = mesa, 1 = balcão, 2 = take away, 3 = delivery): 0 = todos. */
+export interface Promocao {
+  id: number; nome: string; tipo: TipoPromocao; valor: number; leve: number | null; pague: number | null
+  dataInicio: string; dataFim: string; horaInicio: string; horaFim: string; diasSemana: number; modos: number; activo: boolean
+  produtos: { id: number; nome: string }[]; categorias: { id: number; nome: string }[]; zonas: { id: number; nome: string }[]
+  emVigor: boolean; vendidos: number
+}
+/** Promoção em vigor de um produto (o servidor volta a decidir ao lançar). */
+export interface PromocaoProdutoAgora { produtoId: number; promocaoId: number; nome: string; tipo: TipoPromocao; valor: number; leve: number | null; pague: number | null }
+
+/** Preço de uma unidade com a promoção (no «leve X pague Y» é o preço normal: a oferta vê-se no pedido). */
+export function precoComPromocao(preco: number, p: Pick<PromocaoProdutoAgora, 'tipo' | 'valor'> | null | undefined) {
+  if (!p) return preco
+  switch (p.tipo) {
+    case 'PrecoEspecial': return Math.min(preco, p.valor)
+    case 'DescontoPercentagem': return Math.round(preco * (1 - Math.min(100, Math.max(0, p.valor)) / 100) * 100) / 100
+    case 'DescontoValor': return Math.max(0, preco - p.valor)
+    default: return preco
+  }
+}

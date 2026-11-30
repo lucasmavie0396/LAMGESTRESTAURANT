@@ -81,10 +81,20 @@ public class PedidoItem : EntidadeAuditavel
     public decimal TaxaImpostoPercentagem { get; set; }
 
     public decimal Quantidade { get; set; }
+    /// <summary>Desconto da linha (hoje: o da promoção, recalculado por <see cref="CalculoPedido"/>).</summary>
     public decimal Desconto { get; set; }
     public decimal ValorImposto { get; set; }
     public decimal Total { get; set; }
     public string? Observacoes { get; set; }
+
+    // Promoção aplicada ao lançar (cópia das regras: a promoção pode mudar depois sem afectar o pedido).
+    public int? PromocaoId { get; set; }
+    public Promocao? Promocao { get; set; }
+    public TipoPromocao? PromocaoTipo { get; set; }
+    public decimal? PromocaoValor { get; set; }
+    public int? PromocaoLeve { get; set; }
+    public int? PromocaoPague { get; set; }
+
     /// <summary>Nomes dos acompanhamentos escolhidos («Arroz, Salada fria»), copiados no momento da venda.</summary>
     public string? Acompanhamentos { get; set; }
     public List<PedidoItemAcompanhamento> OpcoesAcompanhamento { get; set; } = [];

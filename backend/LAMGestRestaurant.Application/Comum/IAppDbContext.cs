@@ -23,6 +23,7 @@ public interface IAppDbContext
     DbSet<Produto> Produtos { get; }
     DbSet<TabelaPreco> TabelasPreco { get; }
     DbSet<PrecoProduto> PrecosProdutos { get; }
+    DbSet<Promocao> Promocoes { get; }
     DbSet<ImagemProduto> ImagensProduto { get; }
     DbSet<GrupoAcompanhamentos> GruposAcompanhamentos { get; }
     DbSet<OpcaoAcompanhamento> OpcoesAcompanhamento { get; }
@@ -67,6 +68,10 @@ public interface IAppDbContext
     DbSet<MovimentoPontos> MovimentosPontos { get; }
 
     DbSet<Funcionario> Funcionarios { get; }
+    DbSet<LeitorAssiduidade> LeitoresAssiduidade { get; }
+    DbSet<MarcacaoAssiduidade> MarcacoesAssiduidade { get; }
+    DbSet<HorarioFuncionario> HorariosFuncionarios { get; }
+    DbSet<JustificacaoAusencia> JustificacoesAusencia { get; }
     DbSet<CategoriaDespesa> CategoriasDespesa { get; }
     DbSet<Despesa> Despesas { get; }
 

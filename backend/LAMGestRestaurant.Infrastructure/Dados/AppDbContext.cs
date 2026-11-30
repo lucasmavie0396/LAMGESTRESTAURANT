@@ -32,6 +32,7 @@ public class AppDbContext(
     public DbSet<Produto> Produtos => Set<Produto>();
     public DbSet<TabelaPreco> TabelasPreco => Set<TabelaPreco>();
     public DbSet<PrecoProduto> PrecosProdutos => Set<PrecoProduto>();
+    public DbSet<Promocao> Promocoes => Set<Promocao>();
     public DbSet<ImagemProduto> ImagensProduto => Set<ImagemProduto>();
     public DbSet<GrupoAcompanhamentos> GruposAcompanhamentos => Set<GrupoAcompanhamentos>();
     public DbSet<OpcaoAcompanhamento> OpcoesAcompanhamento => Set<OpcaoAcompanhamento>();
@@ -83,6 +84,10 @@ public class AppDbContext(
 
     // Pessoal e despesas
     public DbSet<Funcionario> Funcionarios => Set<Funcionario>();
+    public DbSet<LeitorAssiduidade> LeitoresAssiduidade => Set<LeitorAssiduidade>();
+    public DbSet<MarcacaoAssiduidade> MarcacoesAssiduidade => Set<MarcacaoAssiduidade>();
+    public DbSet<HorarioFuncionario> HorariosFuncionarios => Set<HorarioFuncionario>();
+    public DbSet<JustificacaoAusencia> JustificacoesAusencia => Set<JustificacaoAusencia>();
     public DbSet<CategoriaDespesa> CategoriasDespesa => Set<CategoriaDespesa>();
     public DbSet<Despesa> Despesas => Set<Despesa>();
 

@@ -53,6 +53,12 @@ export function RelatorioVendasVista({ desde, ate }: { desde: string; ate: strin
         <Seccao titulo="Tipo de pedido" exportar={() => tabela(`tipos_${sufixo}`, ['Tipo', 'Pedidos', 'Total (MT)'], r.porTipo.map((m) => [m.rotulo, m.quantidade, m.valor]))}>
           <BarrasHorizontais linhas={r.porTipo.map((m) => ({ rotulo: m.rotulo, valor: m.valor, extra: `(${m.quantidade})` }))} />
         </Seccao>
+        {!!r.porPromocao?.length && (
+          <Seccao titulo="Por promoção" exportar={() => tabela(`promocoes_${sufixo}`, ['Promoção', 'Quantidade', 'Desconto (MT)', 'Vendido (MT)'],
+            r.porPromocao!.map((p) => [p.promocao, p.quantidade, p.desconto, p.total]))}>
+            <BarrasHorizontais linhas={r.porPromocao.map((p) => ({ rotulo: p.promocao, valor: p.total, extra: `desconto ${formatarMoeda(p.desconto)}` }))} />
+          </Seccao>
+        )}
         {/* Só com tabelas de preço em uso (zonas ou retalho): sem elas tudo é «Preço normal». */}
         {(r.porTabelaPreco?.length ?? 0) > 1 && (
           <Seccao titulo="Por tabela de preço" exportar={() => tabela(`tabelas-preco_${sufixo}`, ['Tabela de preço', 'Pedidos', 'Total (MT)'], r.porTabelaPreco!.map((m) => [m.rotulo, m.quantidade, m.valor]))}>

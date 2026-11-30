@@ -11,12 +11,31 @@ import { dataCurta } from '../../utils/datas'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista } from '../../utils/exportarLista'
 import { COLUNAS_FUNCIONARIOS } from '../../utils/colunasListas'
+import { Assiduidade } from './Assiduidade'
 
 const NOME_FUNCAO: Record<FuncaoFuncionario, string> = {
   Garcom: 'Garçom', Cozinheiro: 'Cozinheiro', Caixa: 'Caixa', Estafeta: 'Estafeta', Barman: 'Barman', Gerente: 'Gerente', Outro: 'Outro',
 }
 
+/** Funcionários: a lista e, com a permissão, a assiduidade (impressão digital). */
 export function PaginaFuncionarios() {
+  const { tem } = useSessao()
+  const [separador, setSeparador] = useState<'lista' | 'assiduidade'>('lista')
+  if (!tem('assiduidade.ver')) return <ListaFuncionarios />
+  return (
+    <div className="mx-auto max-w-6xl space-y-4">
+      <div className="flex gap-1 border-b border-slate-200" role="tablist">
+        {([['lista', 'Funcionários'], ['assiduidade', 'Assiduidade']] as const).map(([s, t]) => (
+          <button key={s} type="button" role="tab" aria-selected={separador === s} onClick={() => setSeparador(s)}
+            className={`min-h-11 border-b-2 px-4 text-sm font-medium ${separador === s ? 'border-primaria-600 text-primaria-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{t}</button>
+        ))}
+      </div>
+      {separador === 'lista' ? <ListaFuncionarios /> : <Assiduidade />}
+    </div>
+  )
+}
+
+function ListaFuncionarios() {
   const { tem } = useSessao()
   const { podeGravar } = useLigacao()
   const avisos = useAvisos()

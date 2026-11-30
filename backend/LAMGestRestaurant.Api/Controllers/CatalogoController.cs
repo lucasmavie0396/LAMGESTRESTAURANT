@@ -157,3 +157,30 @@ public class TabelasPrecoController(ServicoTabelasPreco tabelas) : ControllerBas
     [ExigePermissao(Permissoes.ProdutosGerir)]
     public Task<TabelaPrecoDto> Activo(int id, AlterarActivo dados) => tabelas.DefinirActivaAsync(id, dados.Activo);
 }
+
+/// <summary>Promoções por datas e horário (aplicam-se sozinhas ao lançar os produtos no POS).</summary>
+[ApiController]
+[Route("api/promocoes")]
+public class PromocoesController(ServicoPromocoes promocoes) : ControllerBase
+{
+    [HttpGet]
+    [ExigeAlgumaPermissao(Permissoes.ProdutosVer, Permissoes.PromocoesGerir)]
+    public Task<IReadOnlyList<PromocaoDto>> Listar(CancellationToken ct, bool incluirInactivas = false) => promocoes.ListarAsync(incluirInactivas, ct);
+
+    /// <summary>Para o POS: a promoção em vigor de cada produto, para o tipo de venda e a zona da mesa.</summary>
+    [HttpGet("agora")]
+    [ExigePermissao(Permissoes.PosUsar)]
+    public Task<IReadOnlyList<PromocaoProdutoAgora>> Agora(TipoPedido tipo, int? zonaId, CancellationToken ct) => promocoes.AgoraAsync(tipo, zonaId, ct);
+
+    [HttpPost]
+    [ExigePermissao(Permissoes.PromocoesGerir)]
+    public Task<PromocaoDto> Criar(GuardarPromocao dados) => promocoes.CriarAsync(dados);
+
+    [HttpPut("{id:int}")]
+    [ExigePermissao(Permissoes.PromocoesGerir)]
+    public Task<PromocaoDto> Editar(int id, GuardarPromocao dados) => promocoes.EditarAsync(id, dados);
+
+    [HttpPost("{id:int}/activo")]
+    [ExigePermissao(Permissoes.PromocoesGerir)]
+    public Task<PromocaoDto> Activo(int id, AlterarActivo dados) => promocoes.DefinirActivaAsync(id, dados.Activo);
+}

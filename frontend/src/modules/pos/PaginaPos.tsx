@@ -10,7 +10,7 @@ import { useEvento } from '../../contexts/TempoRealContext'
 import { useAtraso } from '../../hooks/useAtraso'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { Categoria, ConfiguracoesPublicas, DocumentoImpressao, Mesa, OpcoesPos, Pagina, Pedido, PedidoResumo, Produto, StockPos, TipoPedido, Zona } from '../../types/api'
-import { precoNaTabela } from '../../types/catalogo'
+import { precoComPromocao, precoNaTabela, type PromocaoProdutoAgora } from '../../types/catalogo'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
 import { DialogoAcompanhamentos } from './DialogoAcompanhamentos'
 import { DialogoDesconto,DialogoEntrega, DialogoMesa, DialogoMotivo, DialogoObservacoes, DialogoPassarMesa, DialogoQuantidade } from './Dialogos'
@@ -61,6 +61,9 @@ export function PaginaPos() {
   // Tabelas de preço: a da zona da mesa e o «Retalho» do balcão (Configurações → Documentos e POS).
   const zonas = useDados(() => api.get<Zona[]>('/api/zonas'), [])
   const [retalho, setRetalho] = useState(false)
+  // Relógio de minuto a minuto: as promoções começam e acabam a horas certas.
+  const [minuto, setMinuto] = useState(() => Math.floor(Date.now() / 60_000))
+  useEffect(() => { const t = setInterval(() => setMinuto(Math.floor(Date.now() / 60_000)), 30_000); return () => clearInterval(t) }, [])
   // Venda ao balcão aberta (ex.: recuperada da lista): o botão mostra o preço com que ela está.
   useEffect(() => {
     if (pedido?.tipo === 'Balcao' && pedido.estado === 'Aberto') setRetalho(pedido.tabelaPrecoId != null)
@@ -156,7 +159,13 @@ export function PaginaPos() {
     ? pedido.tabelaPrecoId ?? null
     : rascunho?.tipo === 'Balcao' ? (retalho && podeRetalho ? tabelaRetalhoId : null)
       : rascunho?.mesa ? zonas.dados?.find((z) => z.id === rascunho.mesa?.zonaId)?.tabelaPrecoId ?? null : null
-  const precoDe = (produto: Produto) => precoNaTabela(produto, tabelaActiva)
+  // Promoções em vigor para o tipo de venda (e a zona da mesa): o servidor volta a decidir ao lançar.
+  const modoVenda: TipoPedido | null = pedido?.estado === 'Aberto' ? pedido.tipo : rascunho?.tipo ?? null
+  const zonaVenda = pedido?.estado === 'Aberto' ? mesas.dados?.find((m) => m.id === pedido.mesaId)?.zonaId : rascunho?.mesa?.zonaId
+  const promocoes = useDados(() => (modoVenda ? api.get<PromocaoProdutoAgora[]>('/api/promocoes/agora' + query({ tipo: modoVenda, zonaId: zonaVenda })) : Promise.resolve([])),
+    [modoVenda, zonaVenda, minuto])
+  const promocaoDe = (produto: Produto) => promocoes.dados?.find((x) => x.produtoId === produto.id)
+  const precoDe = (produto: Produto) => precoComPromocao(precoNaTabela(produto, tabelaActiva), promocaoDe(produto))
 
   /** Balcão: Normal ↔ Retalho. Com a venda já criada, o servidor recalcula os itens (só sem pagamentos). */
   const alternarRetalho = () => {
@@ -467,6 +476,7 @@ export function PaginaPos() {
               className="relative flex min-h-24 flex-col justify-between rounded-xl border-l-8 bg-superficie p-3 text-left shadow-sm ring-1 ring-slate-200 transition hover:shadow active:scale-[0.98] disabled:opacity-50 tactil:min-h-28 tactil:text-lg"
               style={{ borderLeftColor: corCategoria(pr.categoriaId) }}>
               {pr.imagemUrl && <img src={pr.imagemUrl} alt="" loading="lazy" className="mb-2 h-20 w-full rounded-md object-cover" />}
+              {promocaoDe(pr) && <span className="absolute right-1 top-1 rounded bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white" title={promocaoDe(pr)!.nome}>Promo</span>}
               <span className="font-medium leading-tight">{pr.nome}</span>
               <span className="mt-2 font-semibold text-primaria-700 tabular-nums">{formatarMoeda(precoDe(pr))}</span>
               {mostrarStock && stockPorProduto.get(pr.id) && (() => {

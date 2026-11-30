@@ -41,6 +41,8 @@ export interface RelatorioVendas {
   porTipo: LinhaValor[]
   /** Vendas por tabela de preço (zona da mesa ou retalho). */
   porTabelaPreco?: LinhaValor[]
+  /** Vendas com promoção: unidades, valor cobrado e desconto concedido. */
+  porPromocao?: { promocao: string; quantidade: number; total: number; desconto: number }[]
   porCategoria: VendaCategoria[]
   produtos: VendaProduto[]
   porUtilizador: LinhaValor[]

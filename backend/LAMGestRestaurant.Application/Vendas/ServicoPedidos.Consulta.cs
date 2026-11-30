@@ -18,6 +18,7 @@ public partial class ServicoPedidos
             .Include(x => x.Cliente)
             .Include(x => x.Garcom)
             .Include(x => x.TabelaPreco)
+            .Include(x => x.Itens).ThenInclude(i => i.Promocao)
             .FirstOrDefaultAsync(x => x.Id == id) ?? throw new NaoEncontradoException("Pedido não encontrado.");
         var pagamentos = await db.Pagamentos.AsNoTracking().Where(x => x.PedidoId == id).OrderBy(x => x.DataUtc)
             .Select(x => new { x.Id, Metodo = x.MetodoPagamento.Nome, x.Valor, x.ValorRecebido, x.Troco, x.Referencia, x.Estado, x.DataUtc, x.UtilizadorId, x.MotivoAnulacao })
@@ -32,7 +33,8 @@ public partial class ServicoPedidos
             p.Subtotal, p.Desconto, p.Impostos, p.TaxaEntrega, p.Total, p.TotalPago, CalculoPedido.EmDivida(p),
             p.CriadoEmUtc, p.CriadoPorId is int cp ? nomes.GetValueOrDefault(cp) : null, p.FechadoEmUtc, recibo, p.MotivoCancelamento,
             [.. p.Itens.OrderBy(i => i.Id).Select(i => new PedidoItemDto(i.Id, i.ProdutoId, i.NomeProduto, i.PrecoUnitario, i.Quantidade, i.Total,
-                i.Observacoes, i.EnviaCozinha, i.EstadoCozinha, i.EnviadoCozinhaEmUtc, i.Cancelado, i.MotivoCancelamento, i.Produto?.UnidadeMedida?.Codigo ?? "un", i.Acompanhamentos))],
+                i.Observacoes, i.EnviaCozinha, i.EstadoCozinha, i.EnviadoCozinhaEmUtc, i.Cancelado, i.MotivoCancelamento, i.Produto?.UnidadeMedida?.Codigo ?? "un", i.Acompanhamentos,
+                i.Desconto, i.Promocao?.Nome))],
             [.. pagamentos.Select(x => new PagamentoDto(x.Id, x.Metodo, x.Valor, x.ValorRecebido, x.Troco, x.Referencia, x.Estado, x.DataUtc,
                 nomes.GetValueOrDefault(x.UtilizadorId), x.MotivoAnulacao))],
             p.RowVersion, p.NomeEntrega, p.UtilizadorResponsavelId,

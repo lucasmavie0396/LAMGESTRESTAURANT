@@ -60,6 +60,8 @@ Equipamento usado (anotar marca e modelo de cada um):
 | C4 | App LAMGest Venda: Cartões → Registar cartão → «Câmara» (código impresso) e «NFC» (cartão com chip encostado às costas do telemóvel) | O número entra no campo; um cartão já registado aparece com o saldo e «Abrir cartão»; o mesmo cartão paga no POS da app pela mesma leitura | | |
 | C5 | Leitor de banda magnética USB-OTG ou Bluetooth (modo teclado) ligado ao telemóvel | Com o campo «Número do cartão» seleccionado, passar o cartão escreve o número | | |
 | C6 | Clientes → ficha de um cliente → Adiantamentos: «Cartão novo» com 1000 MT; pagar um pedido no POS com esse cartão; «Transferir saldo» para outro cartão (cartão perdido) | O pedido fica com o cliente; o extrato mostra recarga, consumo e transferência com o saldo certo; o cartão antigo fica bloqueado; Relatórios → Adiantamentos mostra o cliente; «Descarregar todos os saldos» deixa o cartão do cliente de fora | | |
+| C7 | Leitor de impressão digital ZKTeco: Menu → Comunicação → Cloud Server (ADMS), endereço = IP do servidor, porta 8080 (HTTP); depois Funcionários → Assiduidade → Leitores → «Activar» | O leitor aparece com a hora do último contacto; após activar, as marcações aparecem em «Hoje» e na folha de ponto do funcionário com esse número no leitor | | |
+| C8 | Leitor sem rede: exportar as marcações para USB e Assiduidade → Marcações → «Importar ficheiro» | Entram as novas; importar o mesmo ficheiro outra vez não duplica | | |
 
 ## D. Visor do cliente e monitores
 | # | Passo | Resultado esperado | ✔ / ✖ | Tarefa* |

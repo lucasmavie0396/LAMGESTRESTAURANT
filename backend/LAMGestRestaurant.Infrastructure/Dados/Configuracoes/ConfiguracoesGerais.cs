@@ -39,6 +39,8 @@ public class FuncionarioConfig : IEntityTypeConfiguration<Funcionario>
         e.Property(x => x.Nome).HasMaxLength(150).IsRequired();
         e.Property(x => x.Telefone).HasMaxLength(30);
         e.Property(x => x.DocumentoIdentificacao).HasMaxLength(50);
+        e.Property(x => x.NumeroLeitor).HasMaxLength(20);
+        e.HasIndex(x => x.NumeroLeitor).IsUnique().HasFilter("[NumeroLeitor] IS NOT NULL");
         e.HasIndex(x => x.Nome);
         e.HasIndex(x => x.UtilizadorId).IsUnique().HasFilter("[UtilizadorId] IS NOT NULL");
     }
@@ -138,5 +140,54 @@ public class LojaLigadaConfig : IEntityTypeConfiguration<LojaLigada>
         e.Property(x => x.Identificador).HasMaxLength(64);
         e.Property(x => x.Nuit).HasMaxLength(20);
         e.Property(x => x.Cor).HasMaxLength(7);
+    }
+}
+
+public class LeitorAssiduidadeConfig : IEntityTypeConfiguration<LeitorAssiduidade>
+{
+    public void Configure(EntityTypeBuilder<LeitorAssiduidade> e)
+    {
+        e.ToTable("LeitoresAssiduidade");
+        e.Property(x => x.NumeroSerie).HasMaxLength(50).IsRequired();
+        e.Property(x => x.Nome).HasMaxLength(100).IsRequired();
+        e.Property(x => x.EnderecoIp).HasMaxLength(64);
+        e.HasIndex(x => x.NumeroSerie).IsUnique();
+    }
+}
+
+public class MarcacaoAssiduidadeConfig : IEntityTypeConfiguration<MarcacaoAssiduidade>
+{
+    public void Configure(EntityTypeBuilder<MarcacaoAssiduidade> e)
+    {
+        e.ToTable("MarcacoesAssiduidade");
+        e.Property(x => x.NumeroLeitor).HasMaxLength(20).IsRequired();
+        e.Property(x => x.Motivo).HasMaxLength(300);
+        e.Property(x => x.MotivoAnulacao).HasMaxLength(300);
+        e.HasOne(x => x.Funcionario).WithMany().HasForeignKey(x => x.FuncionarioId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(x => x.Leitor).WithMany().HasForeignKey(x => x.LeitorAssiduidadeId).OnDelete(DeleteBehavior.Restrict);
+        // O leitor reenvia marcações: a mesma pessoa no mesmo segundo e no mesmo leitor só entra uma vez.
+        e.HasIndex(x => new { x.NumeroLeitor, x.DataUtc, x.LeitorAssiduidadeId }).IsUnique().HasFilter("[LeitorAssiduidadeId] IS NOT NULL");
+        e.HasIndex(x => new { x.FuncionarioId, x.DataUtc });
+    }
+}
+
+public class HorarioFuncionarioConfig : IEntityTypeConfiguration<HorarioFuncionario>
+{
+    public void Configure(EntityTypeBuilder<HorarioFuncionario> e)
+    {
+        e.ToTable("HorariosFuncionarios", t => t.HasCheckConstraint("CK_HorariosFuncionarios_Dia", "[DiaSemana] BETWEEN 0 AND 6"));
+        e.HasOne<Funcionario>().WithMany().HasForeignKey(x => x.FuncionarioId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.FuncionarioId, x.DiaSemana }).IsUnique();
+    }
+}
+
+public class JustificacaoAusenciaConfig : IEntityTypeConfiguration<JustificacaoAusencia>
+{
+    public void Configure(EntityTypeBuilder<JustificacaoAusencia> e)
+    {
+        e.ToTable("JustificacoesAusencia");
+        e.Property(x => x.Motivo).HasMaxLength(300);
+        e.HasOne(x => x.Funcionario).WithMany().HasForeignKey(x => x.FuncionarioId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.FuncionarioId, x.Data });
     }
 }

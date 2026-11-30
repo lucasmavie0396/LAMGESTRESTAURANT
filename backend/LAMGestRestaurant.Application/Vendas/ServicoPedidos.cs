@@ -26,6 +26,7 @@ public partial class ServicoPedidos(
     IConsultaUtilizadores utilizadores,
     Impressao.IFilaImpressao impressao,
     Catalogo.ServicoAcompanhamentos acompanhamentos,
+    Catalogo.ServicoPromocoes promocoes,
     TimeProvider relogio)
 {
     // Dependências em campos: o serviço está dividido em ficheiros parciais (ServicoPedidos.*.cs) por assunto.
@@ -38,6 +39,7 @@ public partial class ServicoPedidos(
     private readonly IConsultaUtilizadores utilizadores = utilizadores;
     private readonly Impressao.IFilaImpressao impressao = impressao;
     private readonly Catalogo.ServicoAcompanhamentos acompanhamentos = acompanhamentos;
+    private readonly Catalogo.ServicoPromocoes promocoes = promocoes;
     private readonly TimeProvider relogio = relogio;
 
     public const string MotivoRemovidoAntesEnvio = "Removido antes do envio";

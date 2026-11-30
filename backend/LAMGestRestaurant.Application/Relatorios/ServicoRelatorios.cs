@@ -10,6 +10,9 @@ namespace LAMGestRestaurant.Application.Relatorios;
 
 public record LinhaValor(string Rotulo, decimal Valor, int Quantidade);
 public record VendaDia(DateOnly Dia, decimal Total, int Pedidos);
+
+/// <summary>Vendas com uma promoção: unidades, valor cobrado e desconto concedido.</summary>
+public record VendaPromocao(string Promocao, decimal Quantidade, decimal Total, decimal Desconto);
 /// <summary><see cref="Unidade"/>: unidade de venda (un, kg…): as quantidades só se comparam dentro da mesma unidade.</summary>
 public record VendaProduto(int ProdutoId, string Produto, string Categoria, decimal Quantidade, decimal Total, decimal CustoEstimado, string Codigo = "", string Unidade = "un");
 public record ProdutoSemVenda(int ProdutoId, string Codigo, string Produto, string Categoria);
@@ -51,7 +54,8 @@ public record RelatorioVendas(
     IReadOnlyList<ProdutoSemVenda>? ProdutosSemVendas = null,
     IReadOnlyList<VendaOperador>? Operadores = null,
     /// <summary>Vendas por tabela de preço (zona da mesa ou retalho); «Preço normal» quando nenhuma.</summary>
-    IReadOnlyList<LinhaValor>? PorTabelaPreco = null);
+    IReadOnlyList<LinhaValor>? PorTabelaPreco = null,
+    IReadOnlyList<VendaPromocao>? PorPromocao = null);
 
 /// <summary>Caixa aberto no painel. Sem valores: o esperado só se conhece depois do fecho (fecho cego).</summary>
 public record CaixaAberto(int SessaoId, string Terminal, string Operador, DateTime AbertaEmUtc);
@@ -212,7 +216,20 @@ public class ServicoRelatorios(
             await CancelamentosAsync(inicio, fim, ct),
             semVendas,
             operadores,
-            [.. pedidos.GroupBy(p => p.TabelaPreco ?? "Preço normal").Select(g => new LinhaValor(g.Key, g.Sum(p => p.Total), g.Count())).OrderByDescending(l => l.Valor)]);
+            [.. pedidos.GroupBy(p => p.TabelaPreco ?? "Preço normal").Select(g => new LinhaValor(g.Key, g.Sum(p => p.Total), g.Count())).OrderByDescending(l => l.Valor)],
+            await VendasPorPromocaoAsync(inicio, fim, ct));
+    }
+
+    /// <summary>Linhas pagas com promoção no período: unidades, valor cobrado e desconto concedido, por promoção.</summary>
+    private async Task<IReadOnlyList<VendaPromocao>> VendasPorPromocaoAsync(DateTime inicio, DateTime fim, CancellationToken ct)
+    {
+        var linhas = await db.PedidoItens.AsNoTracking()
+            .Where(i => !i.Cancelado && i.PromocaoId != null && i.Pedido.Estado == EstadoPedido.Pago && i.Pedido.FechadoEmUtc >= inicio && i.Pedido.FechadoEmUtc < fim)
+            .Select(i => new { Id = i.PromocaoId!.Value, i.Quantidade, i.Total, i.Desconto }).ToListAsync(ct);
+        var ids = linhas.Select(l => l.Id).Distinct().ToList();
+        var nomes = await db.Promocoes.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Nome, ct);
+        return [.. linhas.GroupBy(l => l.Id).Select(g => new VendaPromocao(nomes.GetValueOrDefault(g.Key, "?"), g.Sum(l => l.Quantidade), g.Sum(l => l.Total), g.Sum(l => l.Desconto)))
+            .OrderByDescending(v => v.Total)];
     }
 
     public const string MetodologiaAcompanhamentos =

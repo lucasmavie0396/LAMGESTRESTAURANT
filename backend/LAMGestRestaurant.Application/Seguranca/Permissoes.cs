@@ -16,6 +16,7 @@ public static class Permissoes
 
     public const string ProdutosVer = "produtos.ver";
     public const string ProdutosGerir = "produtos.gerir";
+    public const string PromocoesGerir = "promocoes.gerir";
     public const string ProdutosAlterarPreco = "produtos.alterar-preco";
 
     public const string PosUsar = "pos.usar";
@@ -62,6 +63,8 @@ public static class Permissoes
     public const string FuncionariosVer = "funcionarios.ver";
     public const string FuncionariosGerir = "funcionarios.gerir";
     public const string FuncionariosDadosPessoais = "funcionarios.dados-pessoais";
+    public const string AssiduidadeVer = "assiduidade.ver";
+    public const string AssiduidadeCorrigir = "assiduidade.corrigir";
 
     public const string CartoesVer = "cartoes.ver";
     public const string CartoesGerir = "cartoes.gerir";
@@ -88,6 +91,7 @@ public static class Permissoes
         [ProdutosVer] = "Consultar produtos",
         [ProdutosGerir] = "Criar e editar produtos e categorias",
         [ProdutosAlterarPreco] = "Alterar preços de venda",
+        [PromocoesGerir] = "Criar, alterar e desactivar promoções",
         [PosUsar] = "Usar o POS (criar e editar pedidos)",
         [PosDesconto] = "Aplicar descontos",
         [PosCancelarItem] = "Cancelar itens já enviados",
@@ -122,6 +126,8 @@ public static class Permissoes
         [FuncionariosVer] = "Consultar funcionários",
         [FuncionariosGerir] = "Gerir funcionários",
         [FuncionariosDadosPessoais] = "Ver dados pessoais de funcionários",
+        [AssiduidadeVer] = "Consultar a assiduidade (marcações, folha de ponto)",
+        [AssiduidadeCorrigir] = "Corrigir marcações, justificar faltas e definir horários",
         [CartoesVer] = "Consultar Cartões Evento e o seu saldo",
         [CartoesGerir] = "Registar, carregar, recarregar e bloquear Cartões Evento",
         [CartoesCliente] = "Associar Cartões Evento a clientes (adiantamentos) e transferir saldo entre cartões",

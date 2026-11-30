@@ -664,3 +664,20 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Exportar produtos com uma coluna por tabela; importar do Excel com as colunas «Preço <tabela> (MT)»; Relatórios → Vendas e documento: «Por tabela de preço»
 - [x] Migration `TabelasPreco` só aditiva (tabelas novas e colunas opcionais na zona e no pedido)
 - [ ] Verificar no restaurante: zona com tabela própria (preço diferente na mesa) e venda ao balcão em retalho
+
+## Promoções por datas e horas (30/11/2026)
+- [x] Produtos → «Promoções» (permissão nova `promocoes.gerir`): nome, tipo (preço especial, desconto %, desconto em valor, leve X pague Y), de um dia a outro, de uma hora a outra (pode passar da meia-noite: conta no dia em que começou), dias da semana, modos de venda (mesa, balcão, take away, delivery) e zonas; produtos e/ou categorias; activar e desactivar com auditoria
+- [x] O servidor aplica a promoção ao lançar o item (fica gravada no item); vale o preço mais baixo, sem acumular; leve X pague Y conta as quantidades do mesmo produto no pedido; o desconto passa à VD e à factura
+- [x] POS: etiqueta «Promo» e preço com promoção nos botões; no pedido, «Promo: nome (−valor)»
+- [x] Relatórios → Vendas e documento: «Por promoção» (itens, quantidade, desconto, total)
+- [x] Migration `Promocoes` só aditiva
+- [ ] Verificar no restaurante: «happy hour» das 17:00 às 19:00 com desconto de 20% nas bebidas e um leve 3 pague 2
+
+## Assiduidade por impressão digital (30/11/2026)
+- [x] Leitores ZKTeco pelo protocolo ADMS («Cloud Server»/Push, `/iclock`, também em HTTP no modo «Só HTTPS»): o leitor liga-se, fica inactivo até ser activado em Funcionários → Assiduidade → Leitores; só contam as marcações de leitores activados
+- [x] Importar o ficheiro exportado do leitor (CSV, TXT ou attlog.dat por USB); repetidas não entram
+- [x] Por funcionário: número no leitor, tolerância de atraso e horário por dia da semana (turno da noite fica no dia em que começou)
+- [x] Hoje (presentes, atrasados, em falta), folha de ponto por período (horas trabalhadas, atrasos, saídas antecipadas, extras, faltas) com exportação; marcação manual, anulação e justificação de ausências com motivo e auditoria
+- [x] Permissões novas `assiduidade.ver` e `assiduidade.corrigir`; activar leitores exige `configuracoes.gerir`
+- [x] Migration `Assiduidade` só aditiva
+- [ ] Verificar no restaurante: no leitor, Menu → Comunicação → Cloud Server: endereço IP do servidor, porta 8080 (a do LAMGest em HTTP); activar o leitor e ver as marcações chegarem

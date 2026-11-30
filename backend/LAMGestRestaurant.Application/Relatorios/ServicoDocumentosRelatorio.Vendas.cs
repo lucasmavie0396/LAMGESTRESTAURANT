@@ -80,6 +80,10 @@ public partial class ServicoDocumentosRelatorio
         var totalTipos = r.PorTipo.Sum(m => m.Valor);
         Grelha(l, "Por tipo de pedido", null, ["Tipo", "Pedidos", "Valor", "%"],
             r.PorTipo.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor), Pct(m.Valor, totalTipos))));
+        if (r.PorPromocao is { Count: > 0 } promocoes)
+            Grelha(l, "Por promoção", null, ["Promoção", "Quantidade", "Desconto", "Vendido"],
+                promocoes.Select(p => Lin(p.Promocao, Inteiro(p.Quantidade), Valor(p.Desconto), Valor(p.Total))),
+                subtotal: ["Total", "", Valor(promocoes.Sum(p => p.Desconto)), Valor(promocoes.Sum(p => p.Total))]);
         if (r.PorTabelaPreco is { Count: > 1 } tabelas)
             Grelha(l, "Por tabela de preço", null, ["Tabela", "Pedidos", "Valor", "%"],
                 tabelas.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor), Pct(m.Valor, totalTipos))));

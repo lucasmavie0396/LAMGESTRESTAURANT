@@ -1,10 +1,10 @@
 /** Nome legível de cada módulo (início do código da acção). */
 export const NOMES_MODULO: Record<string, string> = {
-  armazem: 'Armazéns', artigo: 'Artigos de stock', caixa: 'Caixa', cartao: 'Cartões Evento', categoria: 'Categorias', cliente: 'Clientes',
+  armazem: 'Armazéns', artigo: 'Artigos de stock', assiduidade: 'Assiduidade', caixa: 'Caixa', cartao: 'Cartões Evento', categoria: 'Categorias', cliente: 'Clientes',
   compra: 'Compras', configuracoes: 'Configurações', despesa: 'Despesas', documento: 'Facturação', estacao: 'Estações de preparação',
   fornecedor: 'Fornecedores', funcionario: 'Funcionários', imagem: 'Imagens', impressora: 'Impressoras', inventario: 'Inventários', licenca: 'Licença', loja: 'Lojas ligadas',
   lista: 'Exportações', login: 'Entradas no sistema', 'login-pin': 'Entradas no sistema (código)', logout: 'Saídas do sistema', mesa: 'Mesas', pagamento: 'Pagamentos',
-  pedido: 'Pedidos', perfil: 'Perfis', posto: 'Postos', produto: 'Produtos', receita: 'Fichas técnicas', reserva: 'Reservas', sistema: 'Sistema',
+  pedido: 'Pedidos', perfil: 'Perfis', promocao: 'Promoções', posto: 'Postos', produto: 'Produtos', receita: 'Fichas técnicas', reserva: 'Reservas', sistema: 'Sistema',
   stock: 'Stock', 'tabela-precos': 'Tabelas de preço', taxa: 'Impostos', terminal: 'Postos (terminais)', unidade: 'Unidades', utilizador: 'Utilizadores', zona: 'Zonas',
 }
 
@@ -27,6 +27,11 @@ export const NOMES_ACCAO: Record<string, string> = {
   'produto.alterar-preco-tabela': 'Alterou o preço numa tabela de preço', 'tabela-precos.criar': 'Criou uma tabela de preço',
   'tabela-precos.editar': 'Editou uma tabela de preço', 'tabela-precos.desactivar': 'Desactivou uma tabela de preço', 'zona.tabela-precos': 'Mudou a tabela de preço da zona',
   'pedido.tabela-precos': 'Mudou o balcão entre preço normal e retalho',
+  'promocao.criar': 'Criou uma promoção', 'promocao.editar': 'Editou uma promoção', 'promocao.activar': 'Activou uma promoção', 'promocao.desactivar': 'Desactivou uma promoção',
+  'assiduidade.leitor-novo': 'Novo leitor de impressão digital ligou-se', 'assiduidade.leitor-editar': 'Editou um leitor de impressão digital',
+  'assiduidade.leitor-activar': 'Activou um leitor de impressão digital', 'assiduidade.leitor-desactivar': 'Desactivou um leitor de impressão digital',
+  'assiduidade.importar': 'Importou marcações de ponto', 'assiduidade.marcar': 'Registou uma marcação de ponto à mão', 'assiduidade.anular-marcacao': 'Anulou uma marcação de ponto',
+  'assiduidade.horario': 'Alterou o horário de um funcionário', 'assiduidade.justificar': 'Justificou uma ausência', 'assiduidade.anular-justificacao': 'Anulou uma justificação de ausência',
   'produto.activar': 'Activou um produto', 'produto.desactivar': 'Desactivou um produto', 'produto.disponibilidade': 'Mudou a disponibilidade',
   'stock.ajuste': 'Ajuste de stock', 'stock.perda': 'Perda de stock', 'stock.transferencia': 'Transferência entre armazéns',
   'inventario.criar': 'Criou um inventário', 'inventario.confirmar': 'Confirmou um inventário', 'inventario.cancelar': 'Cancelou um inventário',

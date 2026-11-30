@@ -14,6 +14,7 @@ import { P } from '../../utils/permissoes'
 import { Acompanhamentos } from './Acompanhamentos'
 import { Categorias } from './Categorias'
 import { TabelasPreco } from './TabelasPreco'
+import { Promocoes } from './Promocoes'
 import { FormularioProduto } from './FormularioProduto'
 import { ImportarProdutos } from './ImportarProdutos'
 import { ExportarLista } from '../../components/ExportarLista'
@@ -24,14 +25,14 @@ type Ordem = 'nome' | 'codigo' | 'preco' | 'categoria'
 const TAMANHO = 25
 
 export function PaginaProdutos() {
-  const [separador, setSeparador] = useState<'produtos' | 'categorias' | 'acompanhamentos' | 'tabelas'>('produtos')
+  const [separador, setSeparador] = useState<'produtos' | 'categorias' | 'acompanhamentos' | 'tabelas' | 'promocoes'>('produtos')
   const { tem } = useSessao()
 
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <h1 className="text-2xl font-semibold">Produtos</h1>
       <div className="flex gap-1 border-b border-slate-200" role="tablist">
-        {(['produtos', 'categorias', 'acompanhamentos', 'tabelas'] as const).map((s) => (
+        {(['produtos', 'categorias', 'acompanhamentos', 'tabelas', 'promocoes'] as const).map((s) => (
           <button
             key={s}
             type="button"
@@ -42,14 +43,15 @@ export function PaginaProdutos() {
               separador === s ? 'border-primaria-600 text-primaria-700' : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            {s === 'produtos' ? 'Produtos' : s === 'categorias' ? 'Categorias' : s === 'acompanhamentos' ? 'Acompanhamentos' : 'Tabelas de preço'}
+            {s === 'produtos' ? 'Produtos' : s === 'categorias' ? 'Categorias' : s === 'acompanhamentos' ? 'Acompanhamentos' : s === 'tabelas' ? 'Tabelas de preço' : 'Promoções'}
           </button>
         ))}
       </div>
       {separador === 'produtos' ? <ListaProdutos />
         : separador === 'categorias' ? <Categorias podeGerir={tem(P.produtosGerir)} />
         : separador === 'acompanhamentos' ? <Acompanhamentos podeGerir={tem(P.produtosGerir)} />
-        : <TabelasPreco podeGerir={tem(P.produtosGerir)} />}
+        : separador === 'tabelas' ? <TabelasPreco podeGerir={tem(P.produtosGerir)} />
+        : <Promocoes podeGerir={tem('promocoes.gerir')} />}
     </div>
   )
 }

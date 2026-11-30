@@ -171,6 +171,9 @@ public class PedidoItemConfig : IEntityTypeConfiguration<PedidoItem>
     {
         e.Property(x => x.NomeProduto).HasMaxLength(150).IsRequired();
         e.Property(x => x.Acompanhamentos).HasMaxLength(500);
+        e.HasOne(x => x.Promocao).WithMany().HasForeignKey(x => x.PromocaoId).OnDelete(DeleteBehavior.Restrict);
+        e.Property(x => x.PromocaoValor).HasPrecision(18, 2);
+        e.HasIndex(x => x.PromocaoId).HasFilter("[PromocaoId] IS NOT NULL");
         e.HasMany(x => x.OpcoesAcompanhamento).WithOne(x => x.PedidoItem).HasForeignKey(x => x.PedidoItemId);
         e.HasIndex(x => new { x.EstadoCozinha, x.EnviadoCozinhaEmUtc });
         e.HasIndex(x => x.ProdutoId);
@@ -376,5 +379,37 @@ public class ProdutoGrupoAcompanhamentosConfig : IEntityTypeConfiguration<Produt
         e.HasKey(x => new { x.ProdutoId, x.GrupoId });
         e.HasOne(x => x.Produto).WithMany().HasForeignKey(x => x.ProdutoId);
         e.HasOne(x => x.Grupo).WithMany(x => x.Produtos).HasForeignKey(x => x.GrupoId);
+    }
+}
+
+public class PromocaoConfig : IEntityTypeConfiguration<Promocao>
+{
+    public void Configure(EntityTypeBuilder<Promocao> e)
+    {
+        e.ToTable("Promocoes", t => t.HasCheckConstraint("CK_Promocoes_Datas", "[DataFim] >= [DataInicio]"));
+        e.Property(x => x.Nome).HasMaxLength(100).IsRequired();
+        e.HasMany(x => x.Alvos).WithOne().HasForeignKey(x => x.PromocaoId).OnDelete(DeleteBehavior.Cascade);
+        e.HasMany(x => x.Zonas).WithOne().HasForeignKey(x => x.PromocaoId).OnDelete(DeleteBehavior.Cascade);
+        e.HasIndex(x => new { x.Activo, x.DataInicio, x.DataFim });
+    }
+}
+
+public class PromocaoAlvoConfig : IEntityTypeConfiguration<PromocaoAlvo>
+{
+    public void Configure(EntityTypeBuilder<PromocaoAlvo> e)
+    {
+        e.ToTable("PromocoesAlvos");
+        e.HasOne(x => x.Produto).WithMany().HasForeignKey(x => x.ProdutoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(x => x.Categoria).WithMany().HasForeignKey(x => x.CategoriaId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class PromocaoZonaConfig : IEntityTypeConfiguration<PromocaoZona>
+{
+    public void Configure(EntityTypeBuilder<PromocaoZona> e)
+    {
+        e.ToTable("PromocoesZonas");
+        e.HasOne<Zona>().WithMany().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.PromocaoId, x.ZonaId }).IsUnique();
     }
 }
