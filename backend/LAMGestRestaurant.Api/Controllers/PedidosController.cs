@@ -141,14 +141,14 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
         [FromServices] ServicoImpressao impressao, [FromServices] IFilaImpressao fila)
     {
         await pagamentos.ObterReciboAsync(id); // 404 se o pedido não tiver recibo
-        var impressora = await impressao.ImpressoraReciboAsync(id, dados.TerminalId)
+        var impressora = (await impressao.DestinoAsync(Domain.Sistema.ChavesConfiguracao.CopiasVendaDinheiro, dados.TerminalId, id)).Impressora
             ?? throw new RegraNegocioException("Não há impressora de caixa configurada para este terminal (Configurações → Impressoras).");
         fila.Enfileirar(new ImprimirRecibo(id, dados.TerminalId));
         return Accepted(new { impressora = impressora.Nome, pdf = impressora.Modo == ModoImpressora.Pdf });
     }
 
     /// <summary>
-    /// Pedido de conta: compõe a conta e envia-a para a impressora de caixa do terminal (directa ou em PDF).
+    /// Pedido de conta: compõe a conta e envia-a para a impressora da conta (Configurações → Documentos e POS; automática = a de caixa do terminal).
     /// Sem impressora de caixa, devolve o documento para o posto imprimir pelo navegador.
     /// </summary>
     [HttpPost("{id:int}/conta")]
@@ -158,9 +158,10 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     {
         var pedido = await pedidos.PedirContaAsync(id);
         var documento = await impressao.DocumentoContaAsync(pedido);
-        var impressora = dados.SemImpressora ? null : await impressao.ImpressoraReciboAsync(id, dados.TerminalId);
+        var (impressora, papel) = dados.SemImpressora ? new DestinoDocumento(null, null)
+            : await impressao.DestinoAsync(Domain.Sistema.ChavesConfiguracao.CopiasConta, dados.TerminalId, id);
         if (impressora is not null)
-            fila.Enfileirar(new ImprimirDocumento(impressora.Id, documento, Domain.Sistema.ChavesConfiguracao.CopiasConta));
+            fila.Enfileirar(new ImprimirDocumento(impressora.Id, documento, Domain.Sistema.ChavesConfiguracao.CopiasConta, papel));
         return Ok(new { impressora = impressora?.Nome, pdf = impressora?.Modo == ModoImpressora.Pdf, documento });
     }
 
@@ -171,7 +172,7 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     [HttpGet("recibo/destino")]
     [ExigeAlgumaPermissao(Permissoes.PagamentosRegistar, Permissoes.PosUsar)]
     public async Task<DestinoRecibo> DestinoRecibo(int? terminalId, [FromServices] ServicoImpressao impressao, [FromServices] ConfiguracoesSistema config) =>
-        new((await impressao.ImpressoraCaixaAsync(terminalId))?.Nome, await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.ImprimirReciboAoPagar, padrao: true));
+        new((await impressao.DestinoAsync(Domain.Sistema.ChavesConfiguracao.CopiasVendaDinheiro, terminalId)).Impressora?.Nome, await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.ImprimirReciboAoPagar, padrao: true));
 
     /// <summary>Recibo em formato de documento, para imprimir pelo navegador (com o logótipo).</summary>
     [HttpGet("{id:int}/recibo/documento")]

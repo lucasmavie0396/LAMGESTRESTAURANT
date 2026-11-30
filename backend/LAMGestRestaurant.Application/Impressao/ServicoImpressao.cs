@@ -96,6 +96,38 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
             _ => ChavesConfiguracao.CopiasVendaDinheiro,
         };
 
+    /// <summary>
+    /// Onde sai um documento (pela chave das cópias, ex.: impressao.copias.conta): a impressora escolhida em Configurações → Documentos e POS
+    /// ou, em «Automática», a de caixa (a do terminal; com o pedido, a do terminal do pagamento). O papel escolhido só vale se a impressora
+    /// o aceitar (A4 numa térmica volta ao papel da impressora); null = o papel da impressora.
+    /// </summary>
+    public async Task<DestinoDocumento> DestinoAsync(string chaveCopias, int? terminalId, int? pedidoId = null, CancellationToken ct = default)
+    {
+        var documento = chaveCopias.StartsWith(ChavesConfiguracao.PrefixoCopias, StringComparison.Ordinal) ? chaveCopias[ChavesConfiguracao.PrefixoCopias.Length..] : chaveCopias;
+        var escolhida = int.TryParse(await config.TextoAsync(ChavesConfiguracao.PrefixoImpressora + documento), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var id)
+            ? await db.Impressoras.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.Activo && i.Funcao != FuncaoImpressora.Etiquetas, ct)
+            : null;
+        var impressora = escolhida ?? (pedidoId is int p ? await ImpressoraReciboAsync(p, terminalId, ct) : await ImpressoraCaixaAsync(terminalId, ct));
+        var papel = Papel(await config.TextoAsync(ChavesConfiguracao.PrefixoPapel + documento));
+        return new DestinoDocumento(impressora, impressora is not null && papel is int l && !impressora.Aceita(l) ? null : papel);
+    }
+
+    /// <summary>Papel configurado: 58, 80 ou 210 (A4); outro valor ou vazio = null (o da impressora).</summary>
+    public static int? Papel(string? valor) => valor switch { "58" => 58, "80" => 80, "210" => 210, _ => null };
+
+    /// <summary>QR codes de pagamento (M-Pesa, e-Mola) para o rodapé, se o documento os leva (<paramref name="chaveDocumento"/>) e houver algum carregado.</summary>
+    public async Task<IReadOnlyList<QrPagamento>?> QrAsync(string chaveDocumento)
+    {
+        if (!await config.BoolAsync(chaveDocumento, padrao: chaveDocumento == ChavesConfiguracao.QrConta))
+            return null;
+        var lista = new List<QrPagamento>();
+        foreach (var (nome, conteudo, legenda) in new[] { ("M-Pesa", ChavesConfiguracao.QrMpesa, ChavesConfiguracao.QrMpesaLegenda), ("e-Mola", ChavesConfiguracao.QrEmola, ChavesConfiguracao.QrEmolaLegenda) })
+            if (await config.TextoAsync(conteudo) is { Length: > 0 } texto)
+                lista.Add(new QrPagamento(nome, texto, Vazio(await config.TextoAsync(legenda))));
+        return lista.Count > 0 ? lista : null;
+    }
+
     private async Task<TrabalhoImpressao> ComLogotipoAsync(Impressora impressora, DocumentoImpressao documento, string? chaveCopias, CancellationToken ct, int? larguraPapelMm = null)
     {
         var largura = larguraPapelMm ?? impressora.LarguraPapelMm;
@@ -170,10 +202,10 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
 
     public async Task<TrabalhoImpressao?> ReciboAsync(int pedidoId, int? terminalId, CancellationToken ct = default)
     {
-        var impressora = await ImpressoraReciboAsync(pedidoId, terminalId, ct);
+        var (impressora, papel) = await DestinoAsync(ChavesConfiguracao.CopiasVendaDinheiro, terminalId, pedidoId, ct);
         if (impressora is null)
             return null;
-        return await ComLogotipoAsync(impressora, await DocumentoReciboAsync(pedidoId), ChavesConfiguracao.CopiasVendaDinheiro, ct);
+        return await ComLogotipoAsync(impressora, await DocumentoReciboAsync(pedidoId), ChavesConfiguracao.CopiasVendaDinheiro, ct, papel);
     }
 
     /// <summary>Documento comercial/fiscal composto (VD com os pagamentos do pedido).</summary>
@@ -183,10 +215,17 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
         var pagamentosPedido = documento.PedidoId is int pedidoId
             ? (await pedidos.ObterAsync(pedidoId)).Pagamentos.Where(p => p.Estado == EstadoPagamento.Valido).ToList()
             : null;
-        return ComposicaoDocumentos.Compor(documento, await config.FusoAsync(), await config.TextoAsync(ChavesConfiguracao.SimboloMoeda, "MT"),
+        var composto = ComposicaoDocumentos.Compor(documento, await config.FusoAsync(), await config.TextoAsync(ChavesConfiguracao.SimboloMoeda, "MT"),
             Vazio(await config.TextoAsync(ChavesConfiguracao.RodapeRecibo)), pagamentosPedido,
             documento.PedidoId is int idPedido ? await EntregaAsync(idPedido, ct) : null,
             await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true));
+        var chaveQr = documento.Tipo switch
+        {
+            Domain.Facturacao.TipoDocumento.VendaDinheiro => ChavesConfiguracao.QrVendaDinheiro,
+            Domain.Facturacao.TipoDocumento.Factura => ChavesConfiguracao.QrFactura,
+            _ => null,
+        };
+        return chaveQr is null ? composto : composto with { Qr = await QrAsync(chaveQr) };
     }
 
     /// <summary>
@@ -219,7 +258,8 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
             Vazio(await config.TextoAsync(ChavesConfiguracao.Nuit)),
             await config.TextoAsync(ChavesConfiguracao.SimboloMoeda, "MT"));
         return ComposicaoImpressao.Conta(pedido, estabelecimento, TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, fuso),
-            await config.BoolAsync(ChavesConfiguracao.ContaDadosFactura, padrao: true), await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true));
+            await config.BoolAsync(ChavesConfiguracao.ContaDadosFactura, padrao: true), await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true))
+            with { Qr = await QrAsync(ChavesConfiguracao.QrConta) };
     }
 
     private static string? Vazio(string texto) => string.IsNullOrWhiteSpace(texto) ? null : texto;
@@ -230,7 +270,8 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
         var recibo = await pagamentos.ObterReciboAsync(pedidoId); // 404 se o pedido ainda não está pago
         return await documentos.VendaDinheiroDoPedidoAsync(pedidoId) is int vd
             ? await DocumentoFiscalAsync(vd)
-            : ComposicaoImpressao.Recibo(recibo, await config.FusoAsync(), await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true));
+            : ComposicaoImpressao.Recibo(recibo, await config.FusoAsync(), await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true))
+                with { Qr = await QrAsync(ChavesConfiguracao.QrVendaDinheiro) };
     }
 
     /// <summary>Impressora de recibos para o terminal (o do pagamento, se não for indicado), ou null se não houver.</summary>
@@ -253,6 +294,9 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
             null, i.Modo, i.Nome, i.PostoId);
     }
 }
+
+/// <summary>Impressora onde sai um documento (null = nenhuma: o posto imprime pelo navegador) e o papel (null = o da impressora).</summary>
+public sealed record DestinoDocumento(Impressora? Impressora, int? LarguraPapelMm);
 
 public record ImpressoraDto(
     int Id,

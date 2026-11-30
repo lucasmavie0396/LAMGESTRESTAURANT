@@ -149,7 +149,13 @@ public static class Disposicao
         }
 
         // ---- corpo: blocos com altura conhecida, para poder paginar (A4)
-        var blocos = corpo.Blocos(documento.Linhas);
+        // QR codes de pagamento no rodapé: antes das linhas finais só de talão (o provedor do sistema).
+        var rodape = DocumentoImpressao.PosicaoRodape(documento.Linhas);
+        var blocos = corpo.Blocos([.. documento.Linhas.Take(rodape)]);
+        if (documento.Qr is { Count: > 0 } qr)
+            blocos.AddRange(corpo.BlocosQr(qr));
+        if (rodape < documento.Linhas.Count)
+            blocos.AddRange(corpo.Blocos([.. documento.Linhas.Skip(rodape)]));
         if (!a4)
         {
             var ops = new List<Operacao>(topo);
@@ -595,6 +601,50 @@ public static class Disposicao
                     if (l.Cabecalho) ops.Add(new OpLinha(margem, margem + util, y + altura - 0.5, Tracejada: false));
                 }, linhaTabela: true, tituloTabela: l.Cabecalho);
             }
+        }
+
+        /// <summary>
+        /// QR codes de pagamento: traço, «Pague por M-Pesa ou e-Mola» e os QR lado a lado (no talão de 58 mm, um por baixo do outro),
+        /// cada um com o nome e a legenda por baixo. Os QR são gerados de novo a partir do conteúdo (nítidos em qualquer impressora).
+        /// </summary>
+        public List<Bloco> BlocosQr(IReadOnlyList<QrPagamento> qr)
+        {
+            const double Intervalo = 4;
+            var blocos = new List<Bloco>();
+            var traco = m.Altura(EstiloTexto.Normal) * 0.9;
+            blocos.Add(new Bloco(traco, (ops, y) => ops.Add(new OpLinha(margem, margem + util, y + traco / 2, Tracejada: !a4, Clara: a4))));
+            var titulo = $"Pague por {string.Join(" ou ", qr.Select(q => q.Nome))}";
+            var alturaTitulo = Quebrar(titulo, EstiloTexto.Negrito, util).Count * m.Altura(EstiloTexto.Negrito) + EspacoLinha;
+            blocos.Add(new Bloco(alturaTitulo, (ops, y) => Paragrafo(ops, titulo, EstiloTexto.Negrito, margem, y, util, Alinhamento.Centro)));
+            var porLinha = qr.Count > 1 && (util - Intervalo) / 2 >= 25 ? 2 : 1;
+            var coluna = a4 ? 70 : porLinha == 2 ? (util - Intervalo) / 2 : util;
+            var lado = Math.Min(coluna, a4 ? 35 : 32);
+            double Textos(QrPagamento q) => m.Altura(EstiloTexto.Negrito)
+                + (q.Legenda is { Length: > 0 } l ? Quebrar(l, EstiloTexto.Normal, coluna).Count * m.Altura(EstiloTexto.Normal) : 0);
+            foreach (var grupo in qr.Chunk(porLinha))
+            {
+                var x0 = margem + (util - (grupo.Length * coluna + (grupo.Length - 1) * Intervalo)) / 2;
+                blocos.Add(new Bloco(lado + 0.5 + grupo.Max(Textos) + 1, (ops, y) =>
+                {
+                    for (var k = 0; k < grupo.Length; k++)
+                    {
+                        var q = grupo[k];
+                        var x = x0 + k * (coluna + Intervalo);
+                        var matriz = Qr.Matriz(q.Conteudo);
+                        ops.Add(new OpMatriz(x + (coluna - lado) / 2, y, lado / matriz.Count, matriz));
+                        var yTexto = y + lado + 0.5;
+                        ops.Add(new OpTexto(q.Nome, EstiloTexto.Negrito, x, yTexto, coluna, Alinhamento.Centro));
+                        yTexto += m.Altura(EstiloTexto.Negrito);
+                        if (q.Legenda is { Length: > 0 } legenda)
+                            foreach (var parte in Quebrar(legenda, EstiloTexto.Normal, coluna))
+                            {
+                                ops.Add(new OpTexto(parte, EstiloTexto.Normal, x, yTexto, coluna, Alinhamento.Centro));
+                                yTexto += m.Altura(EstiloTexto.Normal);
+                            }
+                    }
+                }));
+            }
+            return blocos;
         }
 
         /// <summary>Parágrafo com quebra de linha; devolve o y seguinte.</summary>

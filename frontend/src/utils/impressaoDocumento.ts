@@ -1,4 +1,5 @@
-import type { ConfiguracoesPublicas, DocumentoImpressao, LinhaImpressao, TipoDocumento, TipoDocumentoRelatorio } from '../types/api'
+import type { ConfiguracoesPublicas, DocumentoImpressao, LinhaImpressao, QrPagamento, TipoDocumento, TipoDocumentoRelatorio } from '../types/api'
+import { svgQr } from './qrPagamento'
 
 /** Chave das cópias configuradas para cada documento comercial. */
 export const COPIAS_DOCUMENTO: Record<TipoDocumento, string> = {
@@ -235,6 +236,28 @@ function corpoA4(todas: LinhaImpressao[]) {
   return partes.join('')
 }
 
+/** Onde entram os QR codes: antes das linhas finais só de talão (o provedor do sistema), ou no fim (como no servidor). */
+export function posicaoRodape(linhas: LinhaImpressao[]) {
+  let i = linhas.length
+  while (i > 0 && linhas[i - 1].soTalao) i--
+  return i
+}
+
+/** QR codes de pagamento: «Pague por M-Pesa ou e-Mola» e os QR lado a lado (no talão de 58 mm, um por baixo do outro). */
+function qrHtml(qr: QrPagamento[] | null | undefined, largura: LarguraPapel) {
+  if (!qr?.length) return ''
+  const a4 = largura >= 210
+  const coluna = a4 ? '70mm' : qr.length > 1 && largura >= 80 ? '33mm' : '100%'
+  const lado = a4 ? '35mm' : '32mm'
+  return `<hr><div class="n c">Pague por ${esc(qr.map((q) => q.nome).join(' ou '))}</div><div class="qrs">${qr.map((q) =>
+    `<div class="qr" style="width:${coluna}">${svgQr(q.conteudo, lado)}<div class="n c">${esc(q.nome)}</div>${q.legenda ? `<div class="c">${esc(q.legenda)}</div>` : ''}</div>`).join('')}</div>`
+}
+
+/** Papel para imprimir um documento neste posto: o escolhido nas Configurações → Documentos e POS, senão o indicado. */
+export function papelConfigurado(publicas: ConfiguracoesPublicas | null | undefined, documento: string, padrao: LarguraPapel): LarguraPapel {
+  return publicas?.destinos?.[documento]?.papel ?? padrao
+}
+
 /**
  * HTML do documento para a largura de papel indicada (exportado para testes). Mesma disposição do servidor:
  * o logótipo carregado sai em todos os documentos e papéis; em A4 fica à esquerda e a identificação do estabelecimento
@@ -250,7 +273,9 @@ export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPap
   const logo = logotipo ? `<img class="logo" src="${esc(logotipo)}" alt="">` : ''
   const cabecalho = (documento.cabecalho ?? []).map((l) => `<div class="${classes({ ...l, alinhamento: 'Esquerda' })}">${esc(l.texto)}</div>`).join('')
   const topo = logo || cabecalho ? `<header class="${a4 && logo ? 'lado' : ''}">${logo}<div class="emp">${cabecalho}</div></header>` : ''
-  const corpo = a4 ? corpoA4(documento.linhas) : corpoTalao(documento.linhas)
+  const corpoDe = (linhas: LinhaImpressao[]) => (linhas.length === 0 ? '' : a4 ? corpoA4(linhas) : corpoTalao(linhas))
+  const rodape = posicaoRodape(documento.linhas)
+  const corpo = corpoDe(documento.linhas.slice(0, rodape)) + qrHtml(documento.qr, largura) + corpoDe(documento.linhas.slice(rodape))
 
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(documento.titulo)}</title>
 <style>
@@ -277,6 +302,8 @@ export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPap
   table.emp tr.th.valores td { border-bottom: 1px solid #000; } table.emp tr.th:not(.valores) td { border-bottom: 0; }
   tr { break-inside: avoid; }
   .copia + .copia { break-before: page; }
+  .qrs { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4mm; margin-top: 1mm; }
+  .qr { break-inside: avoid; text-align: center; } .qr svg { display: block; margin: 0 auto; }
   .quebra { break-before: page; padding: 0; }
   /* A4: título, quadros de resumo, grelhas com faixa e total */
   .titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 6mm; margin: 2mm 0 3mm; }

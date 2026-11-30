@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2, Monitor, Printer } from 'lucide-react'
 import { api, query } from '../api/cliente'
 import { useAvisos } from '../contexts/AvisosContext'
@@ -65,6 +65,19 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
     setOrdem(o)
     try { localStorage.setItem(CHAVE_ORDEM, o) } catch { /* sem armazenamento: só esta vez */ }
   }
+
+  // Impressora e papel escolhidos para o fecho ou para os relatórios (Configurações → Documentos e POS): já vêm marcados.
+  const [marcado, setMarcado] = useState(false)
+  useEffect(() => {
+    if (marcado || !publicas.dados || !impressoras.dados) return
+    setMarcado(true)
+    const configurado = publicas.dados.destinos?.[tipo === 'FechoCaixa' || tipo === 'FechoDia' ? 'fecho' : 'relatorios']
+    const impressora = impressoras.dados.find((i) => i.id === configurado?.impressoraId)
+    if (impressora) setDestino(impressora.id)
+    const papelDela = impressora && PAPEIS.some((p) => p.valor === impressora.larguraPapelMm) ? (impressora.larguraPapelMm as LarguraPapel) : undefined
+    const escolhido = configurado?.papel ?? papelDela
+    if (escolhido) setPapel(escolhido)
+  }, [marcado, publicas.dados, impressoras.dados, tipo])
 
   const impressoraEscolhida = typeof destino === 'number' ? impressoras.dados?.find((i) => i.id === destino) : undefined
   const porCaixa = (tipo === 'CartoesEvento' || tipo === 'DescargasCartoes') && sessaoId !== undefined

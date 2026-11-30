@@ -20,7 +20,12 @@ public record ConfiguracoesPublicas(string NomeEstabelecimento, string Moeda, st
     /// <summary>Hora (0 a 8) a que termina o dia comercial (os relatórios contam os dias desta hora à mesma hora do dia seguinte).</summary>
     int FimDiaComercial = 0,
     /// <summary>Tabela de preço do botão «Retalho» do balcão (null = sem botão).</summary>
-    int? TabelaRetalhoId = null);
+    int? TabelaRetalhoId = null,
+    /// <summary>Impressora e papel escolhidos para cada documento (conta, factura, fecho…), para as janelas de impressão e a impressão pelo navegador.</summary>
+    IReadOnlyDictionary<string, DestinoConfigurado>? Destinos = null);
+
+/// <summary>Impressora (null = automática: a de caixa do terminal) e papel (58, 80, 210; null = o da impressora) de um documento.</summary>
+public record DestinoConfigurado(int? ImpressoraId, int? Papel);
 
 /// <summary>Botões activos no ecrã POS e leitura de código de barras.</summary>
 /// <summary><see cref="MostrarStock"/>: stock nos botões dos produtos. <see cref="Sugestoes"/>: comentários rápidos dos produtos.</summary>
@@ -50,7 +55,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
     private static Dictionary<string, Func<string, string?>> CriarValidadores()
     {
         var validadores = ValidadoresBase();
-        foreach (var chave in new[] { ChavesConfiguracao.FechoImprimeProdutos, ChavesConfiguracao.FechoContagemCega, ChavesConfiguracao.FechoAutomatico, ChavesConfiguracao.ExigirDiaAberto, ChavesConfiguracao.FecharDiaComContasAbertas, ChavesConfiguracao.Logotipo80mm, ChavesConfiguracao.ContaDadosFactura, ChavesConfiguracao.PublicidadeProvedor, ChavesConfiguracao.PosCodigoBarras, ChavesConfiguracao.PosMostrarStock, ChavesConfiguracao.BalancaEtiquetas }.Concat(ChavesConfiguracao.ModosPos))
+        foreach (var chave in new[] { ChavesConfiguracao.FechoImprimeProdutos, ChavesConfiguracao.FechoContagemCega, ChavesConfiguracao.FechoAutomatico, ChavesConfiguracao.ExigirDiaAberto, ChavesConfiguracao.FecharDiaComContasAbertas, ChavesConfiguracao.Logotipo80mm, ChavesConfiguracao.ContaDadosFactura, ChavesConfiguracao.PublicidadeProvedor, ChavesConfiguracao.PosCodigoBarras, ChavesConfiguracao.PosMostrarStock, ChavesConfiguracao.BalancaEtiquetas, ChavesConfiguracao.QrConta, ChavesConfiguracao.QrVendaDinheiro, ChavesConfiguracao.QrFactura }.Concat(ChavesConfiguracao.ModosPos))
             validadores[chave] = v => v is "true" or "false" ? null : "Use true ou false.";
         validadores[ChavesConfiguracao.EtiquetaLargura] = v => Decimal(v, Impressao.ServicoEtiquetas.LarguraMinima) && Impressao.ServicoEtiquetas.Mm(v) <= Impressao.ServicoEtiquetas.LarguraMaxima
             ? null : "A largura da etiqueta é de 20 a 150 mm.";
@@ -67,6 +72,17 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         validadores[ChavesConfiguracao.BalancaDecimaisPreco] = v => v is "0" or "1" or "2" ? null : "Casas decimais do preço: 0, 1 ou 2.";
         foreach (var chave in ChavesConfiguracao.Copias)
             validadores[chave] = v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 10 ? null : "O número de cópias é de 1 a 10.";
+        foreach (var documento in ChavesConfiguracao.DocumentosComDestino)
+        {
+            validadores[ChavesConfiguracao.PrefixoImpressora + documento] = v => v.Length == 0 || int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+                ? null : "Escolha a impressora (ou Automática).";
+            validadores[ChavesConfiguracao.PrefixoPapel + documento] = v => v is "" or "58" or "80" or "210" ? null : "O papel é de 58 mm, 80 mm ou A4.";
+        }
+        foreach (var qr in new[] { ChavesConfiguracao.QrMpesa, ChavesConfiguracao.QrEmola })
+            validadores[qr] = v => v.Length > 300 ? "O QR code tem no máximo 300 caracteres: carregue o QR de pagamento do M-Pesa ou do e-Mola."
+                : v.Any(char.IsControl) ? "O conteúdo do QR code tem caracteres inválidos." : null;
+        foreach (var legenda in new[] { ChavesConfiguracao.QrMpesaLegenda, ChavesConfiguracao.QrEmolaLegenda })
+            validadores[legenda] = v => Texto(v, 60);
         return validadores;
     }
 
@@ -113,7 +129,10 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
                 k => int.TryParse(Ler(k, "1"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, 1, 10) : 1),
             Ler(ChavesConfiguracao.EnderecoExternoTablets, "") is { Length: > 0 } externo ? externo : null,
             int.TryParse(Ler(ChavesConfiguracao.FimDiaComercial, "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var fim) ? Math.Clamp(fim, 0, 8) : 0,
-            int.TryParse(Ler(ChavesConfiguracao.PosTabelaRetalho, ""), NumberStyles.None, CultureInfo.InvariantCulture, out var retalho) ? retalho : null);
+            int.TryParse(Ler(ChavesConfiguracao.PosTabelaRetalho, ""), NumberStyles.None, CultureInfo.InvariantCulture, out var retalho) ? retalho : null,
+            ChavesConfiguracao.DocumentosComDestino.ToDictionary(d => d, d => new DestinoConfigurado(
+                int.TryParse(Ler(ChavesConfiguracao.PrefixoImpressora + d, ""), NumberStyles.None, CultureInfo.InvariantCulture, out var impressora) ? impressora : null,
+                Impressao.ServicoImpressao.Papel(Ler(ChavesConfiguracao.PrefixoPapel + d, "")))));
     }
 
     public async Task<IReadOnlyList<ConfiguracaoDto>> GuardarAsync(IReadOnlyDictionary<string, string> valores)
@@ -136,6 +155,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         if (ChavesConfiguracao.ModosPos.Any(valores.ContainsKey)
             && ChavesConfiguracao.ModosPos.All(k => (valores.TryGetValue(k, out var novo) ? novo?.Trim() : existentes.GetValueOrDefault(k)?.Valor) == "false"))
             throw new RegraNegocioException("Deixe pelo menos um botão activo no POS (Mesa, Take Away, Delivery ou Balcão).");
+        await ValidarDestinosAsync(valores, existentes);
         var alteracoes = new List<object>();
         var agora = relogio.GetUtcNow().UtcDateTime;
         foreach (var (chave, valorBruto) in valores)
@@ -234,6 +254,29 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         auditoria.Registar(activo ? "metodo-pagamento.activar" : "metodo-pagamento.desactivar", "MetodoPagamento", id, new { metodo.Codigo });
         await db.SaveChangesAsync();
     }
+
+    /// <summary>
+    /// Impressora e papel por documento: a impressora tem de existir, estar activa e não ser de etiquetas; e tem de aceitar o papel
+    /// (A4 só numa impressora A4 ou em PDF; 80 mm não numa de 58 mm).
+    /// </summary>
+    private async Task ValidarDestinosAsync(IReadOnlyDictionary<string, string> valores, Dictionary<string, Configuracao> existentes)
+    {
+        string Valor(string chave) => (valores.TryGetValue(chave, out var novo) ? novo : existentes.GetValueOrDefault(chave)?.Valor)?.Trim() ?? "";
+        foreach (var documento in ChavesConfiguracao.DocumentosComDestino)
+        {
+            var (chaveImpressora, chavePapel) = (ChavesConfiguracao.PrefixoImpressora + documento, ChavesConfiguracao.PrefixoPapel + documento);
+            if (!valores.ContainsKey(chaveImpressora) && !valores.ContainsKey(chavePapel)
+                || !int.TryParse(Valor(chaveImpressora), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+                continue;
+            var impressora = await db.Impressoras.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.Activo && i.Funcao != Domain.Comum.FuncaoImpressora.Etiquetas)
+                ?? throw new RegraNegocioException($"{chaveImpressora}: a impressora escolhida não existe, está inactiva ou é de etiquetas.");
+            var papel = Impressao.ServicoImpressao.Papel(Valor(chavePapel));
+            if (papel is int largura && !impressora.Aceita(largura))
+                throw new RegraNegocioException($"{chavePapel}: a impressora «{impressora.Nome}» ({NomePapel(impressora.LarguraPapelMm)}) não imprime em {NomePapel(largura)}.");
+        }
+    }
+
+    private static string NomePapel(int mm) => mm >= Impressora.LarguraA4 ? "A4" : $"{mm} mm";
 
     private static string? Texto(string v, int max) => v.Length <= max ? null : $"Máximo {max} caracteres.";
 

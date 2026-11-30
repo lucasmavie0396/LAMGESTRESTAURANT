@@ -27,7 +27,7 @@ import { nomeTipo, type Dialogo, type Rascunho } from './tiposPos'
 import { useLeitorCodigos } from './useLeitorCodigos'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { useVisorCliente } from '../../hooks/useVisorCliente'
-import { imprimirNoNavegador } from '../../utils/impressaoDocumento'
+import { imprimirNoNavegador, papelConfigurado } from '../../utils/impressaoDocumento'
 import { emPda, imprimeNoPda, imprimirNoPda } from '../../utils/pda'
 
 export function PaginaPos() {
@@ -264,7 +264,7 @@ export function PaginaPos() {
   /** Sem impressora no servidor: janela de impressão do posto (a app do PDA não a tem). */
   const imprimirNesteAparelho = (documento: DocumentoImpressao, chave: string) => {
     if (emPda()) avisos.erro('O posto não tem impressora de caixa. Escolha «Este PDA» no menu, em Recibos e contas.')
-    else imprimirNoNavegador(documento, 80, publicas.dados, chave)
+    else imprimirNoNavegador(documento, papelConfigurado(publicas.dados, chave, 80), publicas.dados, chave)
   }
 
   /** Recibo na impressora do próprio PDA (com as cópias configuradas). */

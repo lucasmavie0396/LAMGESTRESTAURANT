@@ -57,12 +57,25 @@ public sealed record LinhaImpressao(
 /// <see cref="Cortar"/>: cortar o papel no fim (comando ESC/POS das térmicas). <see cref="AbrirGaveta"/>: abrir a gaveta do dinheiro ligada à impressora.
 /// Sem linhas nem etiquetas só se envia o comando (ex.: abrir a gaveta).
 /// </summary>
+/// <see cref="Qr"/>: QR codes de pagamento (M-Pesa, e-Mola) no rodapé, antes das linhas finais só de talão (provedor do sistema).
 public sealed record DocumentoImpressao(string Titulo, IReadOnlyList<LinhaImpressao> Linhas, IReadOnlyList<LinhaImpressao>? Cabecalho = null,
-    IReadOnlyList<EtiquetaImpressao>? Etiquetas = null, FormatoEtiqueta? Formato = null, bool Cortar = false, bool AbrirGaveta = false)
+    IReadOnlyList<EtiquetaImpressao>? Etiquetas = null, FormatoEtiqueta? Formato = null, bool Cortar = false, bool AbrirGaveta = false,
+    IReadOnlyList<QrPagamento>? Qr = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public bool SoComandos => Linhas.Count == 0 && Etiquetas is null && Cabecalho is null;
+
+    /// <summary>Onde entram os QR codes: antes das linhas finais só de talão (o provedor do sistema), ou no fim.</summary>
+    public static int PosicaoRodape(IReadOnlyList<LinhaImpressao> linhas)
+    {
+        var i = linhas.Count;
+        while (i > 0 && linhas[i - 1].SoTalao) i--;
+        return i;
+    }
 }
+
+/// <summary>QR code de pagamento: <see cref="Nome"/> (ex.: M-Pesa), o conteúdo lido da foto do QR e uma legenda opcional (número, titular).</summary>
+public sealed record QrPagamento(string Nome, string Conteudo, string? Legenda = null);
 
 /// <summary>Tamanho de cada etiqueta, em mm (uma etiqueta por página do rolo).</summary>
 public sealed record FormatoEtiqueta(double LarguraMm, double AlturaMm);

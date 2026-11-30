@@ -706,3 +706,13 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Cada linha vendida guarda a unidade da venda; o relatório de vendas separa o produto por unidade; vendas antigas preenchidas com a unidade actual (migration `MudancaUnidade` só aditiva)
 - [x] «Unidade» é a unidade padrão: proposta nos produtos e nos artigos novos (os artigos começavam em kg), na importação sem coluna de unidade; assinalada em Stock → Unidades, não se desactiva nem muda de tipo; o arranque reactiva-a
 - [ ] Verificar no restaurante: mudar a unidade de um produto com stock e ver o stock convertido e o histórico no artigo anterior
+
+## QR codes do M-Pesa e do e-Mola e impressora/papel por documento (30/11/2026)
+- [x] Configurações → Documentos e POS → «QR codes de pagamento»: carrega-se a foto ou a captura do QR do M-Pesa e do e-Mola; o navegador lê o QR (jsQR) e guarda só o conteúdo (máx. 300 caracteres), com uma legenda opcional (número, titular)
+- [x] O QR é desenhado de novo a partir do conteúdo (nítido nas térmicas) no rodapé, antes da linha do provedor: «Pague por M-Pesa ou e-Mola», lado a lado em 80 mm e A4, um por baixo do outro em 58 mm; servidor, PDF, agente dos postos e impressão pelo navegador
+- [x] Escolhe-se em que documentos saem: conta (ligado por omissão), venda a dinheiro e factura
+- [x] Tabela «Cópias, impressora e papel por documento»: impressora «Automática» (a de caixa do terminal, como antes) ou uma escolhida, e papel «Da impressora», 80 mm, 58 mm ou A4; talões de pedido e de anulação continuam pela impressora do produto/categoria/estação
+- [x] O servidor recusa A4 numa térmica (e 80 mm numa de 58 mm); se a impressora mudar depois, usa o papel dela. Conta, venda a dinheiro, documentos fiscais e fecho automático seguem a escolha; as janelas de impressão já vêm com a impressora e o papel escolhidos; a impressão pelo navegador usa o papel escolhido
+- [x] Configurações só aditivas (chaves novas semeadas), alterações na auditoria «configuracoes.alterar»
+- [ ] QR na impressora do PDA (app Android): não sai
+- [ ] Verificar no restaurante: ler o QR impresso com a app M-Pesa e e-Mola num talão de 80 mm e de 58 mm

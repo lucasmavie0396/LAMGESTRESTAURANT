@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Ban, FileCheck2, HandCoins, Loader2, Monitor, Printer, Undo2 } from 'lucide-react'
 import { api, novaChaveIdempotencia } from '../../api/cliente'
 import { Alerta, Carregando, Modal } from '../../components/ui'
@@ -210,6 +210,15 @@ function DialogoImprimirDocumento({ documento, aoFechar }: { documento: Document
   const [papel, setPapel] = useState<LarguraPapel>(documento.tipo === 'VendaDinheiro' ? 80 : 210)
   const [destino, setDestino] = useState<'navegador' | number>('navegador')
   const [aImprimir, setAImprimir] = useState(false)
+  // Impressora e papel escolhidos para este documento (Configurações → Documentos e POS): já vêm marcados.
+  const configurado = publicas.dados?.destinos?.[COPIAS_DOCUMENTO[documento.tipo]]
+  const [marcado, setMarcado] = useState(false)
+  useEffect(() => {
+    if (marcado || !publicas.dados || !impressoras.dados) return
+    setMarcado(true)
+    if (configurado?.papel) setPapel(configurado.papel)
+    if (configurado?.impressoraId && impressoras.dados.some((i) => i.id === configurado.impressoraId)) setDestino(configurado.impressoraId)
+  }, [marcado, publicas.dados, impressoras.dados, configurado])
 
   const imprimir = async () => {
     setAImprimir(true)
@@ -217,7 +226,9 @@ function DialogoImprimirDocumento({ documento, aoFechar }: { documento: Document
       if (destino === 'navegador') {
         imprimirNoNavegador(await api.get<DocumentoImpressao>(`/api/documentos/${documento.id}/impressao`), papel, publicas.dados, COPIAS_DOCUMENTO[documento.tipo])
       } else {
-        const r = await api.post<{ impressora: string; pdf: boolean }>(`/api/documentos/${documento.id}/imprimir`, { impressoraId: destino, terminalId: lerTerminalLocal() })
+        const r = await api.post<{ impressora: string; pdf: boolean }>(`/api/documentos/${documento.id}/imprimir`, {
+          impressoraId: destino, terminalId: lerTerminalLocal(), larguraPapelMm: destino === configurado?.impressoraId ? configurado.papel : null,
+        })
         avisos.sucesso(r.pdf ? `${documento.numero}: o PDF abre dentro de momentos.` : `${documento.numero} enviado para a impressora ${r.impressora}.`)
       }
       aoFechar()

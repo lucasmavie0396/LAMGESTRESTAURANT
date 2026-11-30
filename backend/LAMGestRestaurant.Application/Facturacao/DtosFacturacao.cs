@@ -151,4 +151,5 @@ public record FacturaEmDivida(int Id, string Numero, DateTime EmitidoEmUtc, Date
 
 public record ContaCorrente(int ClienteId, string ClienteNome, string? ClienteNuit, decimal TotalEmDivida, decimal TotalVencido, IReadOnlyList<FacturaEmDivida> Facturas);
 
-public record ImprimirDocumentoFiscal(int? ImpressoraId, int? TerminalId);
+/// <summary><see cref="LarguraPapelMm"/>: papel escolhido para a impressora indicada (58, 80 ou 210); null = o da impressora.</summary>
+public record ImprimirDocumentoFiscal(int? ImpressoraId, int? TerminalId, int? LarguraPapelMm = null);

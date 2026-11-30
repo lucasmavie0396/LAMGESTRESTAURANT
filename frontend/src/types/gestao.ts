@@ -111,7 +111,10 @@ export interface ConfiguracoesPublicas {
   copias: Record<string, number> | null
   /** Endereço do servidor para os tablets fora do restaurante (VPN); a app guarda-o e usa-o com dados móveis. */
   enderecoExterno?: string | null
+  /** Impressora (null = automática: a de caixa do terminal) e papel (null = o da impressora) escolhidos para cada documento. */
+  destinos?: Record<string, DestinoConfigurado> | null
 }
+export interface DestinoConfigurado { impressoraId: number | null; papel: 58 | 80 | 210 | null }
 
 /** Documento imprimível (recibos e relatórios), igual ao que o servidor envia às impressoras. */
 /** Linha de documento impresso. Com `celulas`: linha de tabela (1.ª célula = descrição, restantes = valores); `cabecalho` = títulos das colunas. */
@@ -119,7 +122,9 @@ export interface LinhaImpressao { texto: string; direita: string | null; alinham
   /** Relatórios em grelha: faixa no topo da grelha, linha de alerta, subtotal, n.º de colunas de texto, quadro de resumo, título, total e só A4. */
   faixa?: boolean; alerta?: boolean; subtotal?: boolean; colunasTexto?: number; cartao?: boolean; titulo?: boolean; total?: boolean; soA4?: boolean }
 /** `cabecalho`: identificação do estabelecimento (ao lado do logótipo em A4; centrada nos talões). */
-export interface DocumentoImpressao { titulo: string; linhas: LinhaImpressao[]; cabecalho?: LinhaImpressao[] | null }
+/** `qr`: QR codes de pagamento (M-Pesa, e-Mola) no rodapé, antes das linhas finais só de talão (provedor do sistema). */
+export interface DocumentoImpressao { titulo: string; linhas: LinhaImpressao[]; cabecalho?: LinhaImpressao[] | null; qr?: QrPagamento[] | null }
+export interface QrPagamento { nome: string; conteudo: string; legenda?: string | null }
 export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Despesas' | 'Financeiro' | 'Stock' | 'FechoCaixa'
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'
   | 'Acompanhamentos' | 'Existencias' | 'Transferencias' | 'Adiantamentos' | 'ExtratoAdiantamentos'

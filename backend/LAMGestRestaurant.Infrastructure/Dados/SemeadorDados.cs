@@ -184,6 +184,18 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.CopiasNotaCredito, "1", "Cópias da nota de crédito"),
             (ChavesConfiguracao.CopiasFecho, "1", "Cópias do fecho de caixa"),
             (ChavesConfiguracao.CopiasRelatorios, "1", "Cópias dos relatórios"),
+            .. ChavesConfiguracao.DocumentosComDestino.SelectMany(d => new[]
+            {
+                (ChavesConfiguracao.PrefixoImpressora + d, "", $"Impressora do documento «{d}» (vazio = automática: a de caixa do terminal)"),
+                (ChavesConfiguracao.PrefixoPapel + d, "", $"Papel do documento «{d}»: 58, 80, 210 (A4) ou vazio = o da impressora"),
+            }),
+            (ChavesConfiguracao.QrMpesa, "", "QR code do M-Pesa (conteúdo lido da foto) para os clientes pagarem"),
+            (ChavesConfiguracao.QrMpesaLegenda, "", "Legenda do QR code do M-Pesa (número, titular)"),
+            (ChavesConfiguracao.QrEmola, "", "QR code do e-Mola (conteúdo lido da foto) para os clientes pagarem"),
+            (ChavesConfiguracao.QrEmolaLegenda, "", "Legenda do QR code do e-Mola (número, titular)"),
+            (ChavesConfiguracao.QrConta, "true", "A conta imprime os QR codes de pagamento no rodapé"),
+            (ChavesConfiguracao.QrVendaDinheiro, "false", "A venda a dinheiro imprime os QR codes de pagamento no rodapé"),
+            (ChavesConfiguracao.QrFactura, "false", "A factura imprime os QR codes de pagamento no rodapé"),
             (ChavesConfiguracao.EtiquetaLargura, "50", "Largura da etiqueta de produto (mm)"),
             (ChavesConfiguracao.EtiquetaAltura, "30", "Altura da etiqueta de produto (mm)"),
             (ChavesConfiguracao.EtiquetaCampos, "nome,preco,codigo-barras", "Dados do produto na etiqueta"),

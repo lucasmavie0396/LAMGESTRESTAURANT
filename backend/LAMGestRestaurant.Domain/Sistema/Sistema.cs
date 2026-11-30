@@ -84,6 +84,26 @@ public static class ChavesConfiguracao
     public static readonly IReadOnlyList<string> Copias =
         [CopiasTalao, CopiasAnulacao, CopiasConta, CopiasVendaDinheiro, CopiasFactura, CopiasRecibo, CopiasCotacao, CopiasNotaCredito, CopiasFecho, CopiasRelatorios];
 
+    /// <summary>
+    /// Impressora e papel de cada documento (o resto da chave é o documento, como nas cópias: conta, venda-dinheiro…).
+    /// Impressora: Id, ou vazio = automática (a de caixa do terminal). Papel: 58, 80, 210 (A4) ou vazio = o da impressora.
+    /// Os talões de pedido e de anulação seguem a impressora do produto, da categoria ou da estação: não entram aqui.
+    /// </summary>
+    public const string PrefixoImpressora = "impressao.impressora.";
+    public const string PrefixoPapel = "impressao.papel.";
+    public static readonly IReadOnlyList<string> DocumentosComDestino =
+        ["conta", "venda-dinheiro", "factura", "recibo", "cotacao", "nota-credito", "fecho", "relatorios"];
+
+    /// <summary>QR codes de pagamento: o conteúdo lido da foto do QR (vazio = sem QR) e a legenda (número, titular).</summary>
+    public const string QrMpesa = "pagamento.qr-mpesa";
+    public const string QrMpesaLegenda = "pagamento.qr-mpesa-legenda";
+    public const string QrEmola = "pagamento.qr-emola";
+    public const string QrEmolaLegenda = "pagamento.qr-emola-legenda";
+    /// <summary>Documentos que levam os QR codes de pagamento no rodapé.</summary>
+    public const string QrConta = "impressao.qr.conta";
+    public const string QrVendaDinheiro = "impressao.qr.venda-dinheiro";
+    public const string QrFactura = "impressao.qr.factura";
+
     /// <summary>Data (UTC, ISO 8601) em que o sistema entrou em produção; sem ela está em modo de testes. Não se altera pelas Configurações.</summary>
     public const string ProducaoDesde = "sistema.producao-desde";
     /// <summary>
@@ -152,6 +172,9 @@ public class Impressora : Entidade, IDesactivavel
     /// <summary>Impressora de pagamentos (caixa): abre a gaveta do dinheiro ligada a ela em cada pagamento confirmado.</summary>
     public bool AbrirGaveta { get; set; }
     public bool Activo { get; set; } = true;
+
+    /// <summary>Consegue imprimir neste papel? Em PDF, qualquer um; directa, só papel igual ou mais estreito que o seu (A4 só nas de A4).</summary>
+    public bool Aceita(int larguraPapelMm) => Modo == ModoImpressora.Pdf || larguraPapelMm <= LarguraPapelMm;
 }
 
 /// <summary>

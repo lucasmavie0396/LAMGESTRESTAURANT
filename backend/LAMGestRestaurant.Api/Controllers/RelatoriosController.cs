@@ -81,10 +81,10 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
         var terminal = dados.SessaoId is int s
             ? await db.SessoesCaixa.AsNoTracking().Where(x => x.Id == s).Select(x => (int?)x.TerminalId).FirstOrDefaultAsync(ct)
             : dados.TerminalId;
-        var impressora = await impressao.ImpressoraCaixaAsync(terminal, ct);
+        var (impressora, papel) = await impressao.DestinoAsync(Domain.Sistema.ChavesConfiguracao.CopiasFecho, terminal, ct: ct);
         if (impressora is null)
             return new FechoAutomatico(true, null, false, documento);
-        fila.Enfileirar(new Application.Impressao.ImprimirDocumento(impressora.Id, documento, Domain.Sistema.ChavesConfiguracao.CopiasFecho));
+        fila.Enfileirar(new Application.Impressao.ImprimirDocumento(impressora.Id, documento, Domain.Sistema.ChavesConfiguracao.CopiasFecho, papel));
         return new FechoAutomatico(true, impressora.Nome, impressora.Modo == ModoImpressora.Pdf, null);
     }
 

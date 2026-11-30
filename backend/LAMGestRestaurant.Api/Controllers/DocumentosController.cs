@@ -96,18 +96,20 @@ public class DocumentosController(ServicoDocumentos documentos) : ControllerBase
     public Task<DocumentoImpressao> Impressao(int id, [FromServices] ServicoImpressao impressao, CancellationToken ct) =>
         impressao.DocumentoFiscalAsync(id, ct);
 
-    /// <summary>Envia o documento para uma impressora do servidor (a indicada, ou a de caixa do terminal), em segundo plano.</summary>
+    /// <summary>Envia o documento para uma impressora do servidor (a indicada, ou a configurada para o documento: automática = a de caixa do terminal), em segundo plano.</summary>
     [HttpPost("{id:int}/imprimir")]
     [ExigeAlgumaPermissao(Permissoes.FacturacaoVer, Permissoes.PagamentosRegistar)]
     public async Task<IActionResult> Imprimir(int id, ImprimirDocumentoFiscal dados, [FromServices] ServicoImpressao impressao,
         [FromServices] IAppDbContext db, [FromServices] IFilaImpressao fila, CancellationToken ct)
     {
-        var impressora = dados.ImpressoraId is int impressoraId
-            ? await db.Impressoras.AsNoTracking().FirstOrDefaultAsync(i => i.Id == impressoraId && i.Activo, ct)
-              ?? throw new RegraNegocioException("Impressora inexistente ou inactiva.")
-            : await impressao.ImpressoraCaixaAsync(dados.TerminalId, ct)
-              ?? throw new RegraNegocioException("Não há impressora de caixa configurada para este terminal (Configurações → Impressoras).");
-        fila.Enfileirar(new ImprimirDocumento(impressora.Id, await impressao.DocumentoFiscalAsync(id, ct), await impressao.ChaveCopiasAsync(id, ct)));
+        var chave = await impressao.ChaveCopiasAsync(id, ct);
+        var (impressora, papel) = dados.ImpressoraId is int impressoraId
+            ? new DestinoDocumento(await db.Impressoras.AsNoTracking().FirstOrDefaultAsync(i => i.Id == impressoraId && i.Activo, ct)
+              ?? throw new RegraNegocioException("Impressora inexistente ou inactiva."), dados.LarguraPapelMm is 58 or 80 or 210 ? dados.LarguraPapelMm : null)
+            : await impressao.DestinoAsync(chave, dados.TerminalId, ct: ct);
+        if (impressora is null)
+            throw new RegraNegocioException("Não há impressora configurada para este documento neste terminal (Configurações → Impressoras ou Documentos e POS).");
+        fila.Enfileirar(new ImprimirDocumento(impressora.Id, await impressao.DocumentoFiscalAsync(id, ct), chave, papel));
         return Accepted(new { impressora = impressora.Nome, pdf = impressora.Modo == ModoImpressora.Pdf });
     }
 

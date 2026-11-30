@@ -5,7 +5,8 @@ import { Alerta, Carregando } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { Configuracao, TabelaPreco } from '../../types/api'
+import type { Configuracao, Impressora, TabelaPreco } from '../../types/api'
+import { CampoQr } from './QrPagamento'
 
 interface Opcao { chave: string; rotulo: string; ajuda?: string }
 
@@ -57,7 +58,30 @@ function exemploEtiqueta(valores: Record<string, string>) {
   const significado = preco ? `preço ${(Number(valor) / 10 ** decimais).toLocaleString('pt-PT', { minimumFractionDigits: decimais })}` : 'peso 0,485 kg'
   return { partes: [prefixo, codigo, valor, 'C'], texto: `produto 123, ${significado}` }
 }
-const COPIAS: { chave: string; rotulo: string }[] = [
+/** QR codes de pagamento: conteúdo e legenda de cada um, e os documentos que os levam no rodapé. */
+const QR = [
+  { id: 'qrMpesa', nome: 'M-Pesa', conteudo: 'pagamento.qr-mpesa', legenda: 'pagamento.qr-mpesa-legenda' },
+  { id: 'qrEmola', nome: 'e-Mola', conteudo: 'pagamento.qr-emola', legenda: 'pagamento.qr-emola-legenda' },
+]
+const QR_DOCUMENTOS: Opcao[] = [
+  { chave: 'impressao.qr.conta', rotulo: 'Na conta (pedido de conta)' },
+  { chave: 'impressao.qr.venda-dinheiro', rotulo: 'Na venda a dinheiro (recibo do pagamento)' },
+  { chave: 'impressao.qr.factura', rotulo: 'Na factura' },
+]
+
+/** Talões de pedido e de anulação: a impressora é a do produto, da categoria ou da estação (não se escolhe aqui). */
+const SEM_DESTINO = ['talao', 'anulacao']
+const PAPEIS_DOC: { valor: string; rotulo: string }[] = [
+  { valor: '', rotulo: 'Da impressora' },
+  { valor: '80', rotulo: '80 mm' },
+  { valor: '58', rotulo: '58 mm' },
+  { valor: '210', rotulo: 'A4' },
+]
+const nomePapel = (mm: number) => (mm >= 210 ? 'A4' : `${mm} mm`)
+/** A impressora consegue imprimir neste papel? Em PDF, qualquer um; directa, só igual ou mais estreito que o seu. */
+const aceita = (i: Impressora, papel: number) => i.modo === 'Pdf' || papel <= i.larguraPapelMm
+
+const COPIAS: { chave: string; rotulo: string; documento: string }[] = ([
   { chave: 'talao', rotulo: 'Talão de pedido (cozinha/bar)' },
   { chave: 'anulacao', rotulo: 'Talão de anulação' },
   { chave: 'conta', rotulo: 'Conta' },
@@ -68,16 +92,20 @@ const COPIAS: { chave: string; rotulo: string }[] = [
   { chave: 'nota-credito', rotulo: 'Nota de crédito' },
   { chave: 'fecho', rotulo: 'Fecho de caixa' },
   { chave: 'relatorios', rotulo: 'Relatórios' },
-].map((c) => ({ ...c, chave: `impressao.copias.${c.chave}` }))
+] as { chave: string; rotulo: string }[]).map((c) => ({ ...c, documento: c.chave, chave: `impressao.copias.${c.chave}` }))
+const impressoraDe = (documento: string) => `impressao.impressora.${documento}`
+const papelDe = (documento: string) => `impressao.papel.${documento}`
 
 const copiasValidas = (v: string | undefined) => /^\d{1,2}$/.test(v ?? '') && Number(v) >= 1 && Number(v) <= 10
 
-/** Configurações → Documentos e POS: o que sai nos documentos, quantas cópias e o que aparece no ecrã POS. */
+/** Configurações → Documentos e POS: o que sai nos documentos (QR codes de pagamento), cópias, impressora e papel de cada um e o que aparece no ecrã POS. */
 export function DocumentosPos() {
   const { podeGravar } = useLigacao()
   const avisos = useAvisos()
   const config = useDados(() => api.get<Configuracao[]>('/api/configuracoes'), [])
   const tabelas = useDados(() => api.get<TabelaPreco[]>('/api/tabelas-preco'), [])
+  const impressoras = useDados(() => api.get<Impressora[]>('/api/configuracoes/impressoras')
+    .then((l) => l.filter((i) => i.activo && i.funcao !== 'Etiquetas')), [])
   const [valores, setValores] = useState<Record<string, string>>({})
   const [aGuardar, setAGuardar] = useState(false)
 
@@ -89,12 +117,21 @@ export function DocumentosPos() {
   if (!config.dados) return <Carregando />
 
   const definir = (chave: string, valor: string) => setValores((v) => ({ ...v, [chave]: valor }))
-  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, RETALHO, ...Object.values(BALANCA)]
+  const comDestino = COPIAS.filter((c) => !SEM_DESTINO.includes(c.documento))
+  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, RETALHO, ...Object.values(BALANCA),
+    ...QR.flatMap((q) => [q.conteudo, q.legenda]), ...comDestino.flatMap((c) => [impressoraDe(c.documento), papelDe(c.documento)])]
   const alterados = config.dados.filter((c) => nossas.includes(c.chave) && valores[c.chave] !== undefined && valores[c.chave] !== c.valor)
   const semModos = MODOS_POS.every((m) => valores[m.chave] === 'false')
   const copiasErradas = COPIAS.some((c) => !copiasValidas(valores[c.chave]))
   const prefixosErrados = valores[BALANCA.activa] === 'true' && !prefixosValidos(valores[BALANCA.prefixos])
   const exemplo = exemploEtiqueta(valores)
+  const impressoraEscolhida = (documento: string) => impressoras.dados?.find((i) => String(i.id) === valores[impressoraDe(documento)])
+  /** Documentos com uma impressora que não imprime no papel escolhido (ex.: A4 numa térmica). */
+  const papeisErrados = comDestino.filter((c) => {
+    const i = impressoraEscolhida(c.documento)
+    const papel = Number(valores[papelDe(c.documento)] || 0)
+    return i !== undefined && papel > 0 && !aceita(i, papel)
+  })
 
   const guardar = async () => {
     setAGuardar(true)
@@ -145,19 +182,94 @@ export function DocumentosPos() {
         {caixas(CONTA_RECIBO)}
       </section>
 
-      <section className="cartao p-4">
-        <h2 className="font-semibold">Número de cópias por documento</h2>
-        <p className="mb-3 text-sm text-slate-600">De 1 a 10. Vale para as impressoras do servidor, dos postos e para a impressão pelo navegador. Em impressoras no modo PDF, o documento abre uma vez.</p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {COPIAS.map((c) => (
-            <div key={c.chave} className="flex items-center justify-between gap-3">
-              <label htmlFor={c.chave} className="text-sm">{c.rotulo}</label>
-              <input id={c.chave} className="campo w-20 text-center" inputMode="numeric" maxLength={2} aria-invalid={!copiasValidas(valores[c.chave])}
-                value={valores[c.chave] ?? ''} onChange={(e) => definir(c.chave, e.target.value.trim())} />
-            </div>
+      <section className="cartao p-4" aria-label="QR codes de pagamento">
+        <h2 className="font-semibold">QR codes de pagamento</h2>
+        <p className="mb-3 text-sm text-slate-600">
+          Carregue a foto (ou a captura de ecrã) do QR code de pagamento do M-Pesa e do e-Mola. O sistema lê o QR e imprime-o de novo,
+          nítido, no rodapé dos documentos escolhidos, para o cliente pagar pelo telemóvel.
+        </p>
+        <div className="grid gap-3 lg:grid-cols-2">
+          {QR.map((q) => (
+            <CampoQr key={q.id} id={q.id} nome={q.nome} conteudo={valores[q.conteudo] ?? ''} legenda={valores[q.legenda] ?? ''}
+              aoMudarConteudo={(v) => definir(q.conteudo, v)} aoMudarLegenda={(v) => definir(q.legenda, v)} desactivado={!podeGravar} />
           ))}
         </div>
+        <p className="mb-1 mt-3 text-sm font-medium">Imprimir os QR codes</p>
+        <div className="grid gap-x-4 sm:grid-cols-3">
+          {QR_DOCUMENTOS.map((o) => (
+            <label key={o.chave} className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" className="h-4 w-4" checked={valores[o.chave] === 'true'} onChange={(e) => definir(o.chave, e.target.checked ? 'true' : 'false')} />
+              {o.rotulo}
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500">Em 80 mm e A4 os dois QR ficam lado a lado; em 58 mm, um por baixo do outro. Na impressora do PDA não saem.</p>
+      </section>
+
+      <section className="cartao p-4">
+        <h2 className="font-semibold">Cópias, impressora e papel por documento</h2>
+        <p className="mb-3 text-sm text-slate-600">
+          Cópias de 1 a 10 (em impressoras no modo PDF, o documento abre uma vez). «Automática» usa a impressora de caixa do terminal, como até aqui;
+          escolhendo uma impressora, o documento sai sempre nela, de qualquer posto. O papel também vale para a impressão pelo navegador.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[34rem] text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
+                <th className="py-2 pr-2 font-medium">Documento</th>
+                <th className="w-20 py-2 pr-2 font-medium">Cópias</th>
+                <th className="py-2 pr-2 font-medium">Impressora</th>
+                <th className="w-36 py-2 font-medium">Papel</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COPIAS.map((c) => {
+                const errado = papeisErrados.includes(c)
+                return (
+                  <tr key={c.chave} className="border-b border-slate-100">
+                    <td className="py-1.5 pr-2"><label htmlFor={c.chave}>{c.rotulo}</label></td>
+                    <td className="py-1.5 pr-2">
+                      <input id={c.chave} className="campo w-16 text-center" inputMode="numeric" maxLength={2} aria-invalid={!copiasValidas(valores[c.chave])}
+                        value={valores[c.chave] ?? ''} onChange={(e) => definir(c.chave, e.target.value.trim())} />
+                    </td>
+                    {SEM_DESTINO.includes(c.documento) ? (
+                      <td colSpan={2} className="py-1.5 text-xs text-slate-500">Impressora do produto, da categoria ou da estação</td>
+                    ) : (
+                      <>
+                        <td className="py-1.5 pr-2">
+                          <select className="campo" aria-label={`Impressora: ${c.rotulo}`} value={valores[impressoraDe(c.documento)] ?? ''}
+                            onChange={(e) => definir(impressoraDe(c.documento), e.target.value)}>
+                            <option value="">Automática (caixa do terminal)</option>
+                            {impressoras.dados?.map((i) => (
+                              <option key={i.id} value={String(i.id)}>{i.nome} ({nomePapel(i.larguraPapelMm)}{i.modo === 'Pdf' ? ', PDF' : ''})</option>
+                            ))}
+                            {valores[impressoraDe(c.documento)] && impressoras.dados && !impressoraEscolhida(c.documento) && (
+                              <option value={valores[impressoraDe(c.documento)]}>Impressora inactiva ou apagada</option>
+                            )}
+                          </select>
+                        </td>
+                        <td className="py-1.5">
+                          <select className={`campo ${errado ? 'campo-erro' : ''}`} aria-label={`Papel: ${c.rotulo}`} aria-invalid={errado}
+                            value={valores[papelDe(c.documento)] ?? ''} onChange={(e) => definir(papelDe(c.documento), e.target.value)}>
+                            {PAPEIS_DOC.map((p) => <option key={p.valor} value={p.valor}>{p.rotulo}</option>)}
+                          </select>
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
         {copiasErradas && <p className="mt-2 text-sm text-red-700">O número de cópias é de 1 a 10.</p>}
+        {papeisErrados.map((c) => {
+          const i = impressoraEscolhida(c.documento)!
+          return <p key={c.chave} className="mt-2 text-sm text-red-700">
+            {`${c.rotulo}: a impressora «${i.nome}» (${nomePapel(i.larguraPapelMm)}) não imprime em ${nomePapel(Number(valores[papelDe(c.documento)]))}.`}
+          </p>
+        })}
+        {impressoras.erro && <p className="mt-2 text-sm text-red-700">{impressoras.erro}</p>}
       </section>
 
       <section className="cartao p-4">
@@ -235,7 +347,7 @@ export function DocumentosPos() {
       </section>
 
       <div className="flex justify-end">
-        <button type="button" className="btn-primario" onClick={() => void guardar()} disabled={aGuardar || !podeGravar || alterados.length === 0 || semModos || copiasErradas || prefixosErrados}>
+        <button type="button" className="btn-primario" onClick={() => void guardar()} disabled={aGuardar || !podeGravar || alterados.length === 0 || semModos || copiasErradas || prefixosErrados || papeisErrados.length > 0}>
           {aGuardar && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Guardar {alterados.length > 0 && `(${alterados.length})`}
         </button>
       </div>
