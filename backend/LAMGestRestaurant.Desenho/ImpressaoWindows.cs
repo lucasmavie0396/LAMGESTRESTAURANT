@@ -65,7 +65,7 @@ public static class ImpressaoWindows
     }
 
     /// <summary>Largura que as térmicas imprimem quando o driver não a indica: 72 mm no rolo de 80 mm, 48 mm no de 58 mm.</summary>
-    public static double ImprimivelPadrao(int larguraPapelMm) => larguraPapelMm <= Disposicao.Largura58 ? 48 : 72;
+    public static double ImprimivelPadrao(int larguraPapelMm) => Disposicao.ImprimivelPadrao(larguraPapelMm);
 
     private static void Executar(string nomeWindows, int larguraPapelMm, DocumentoImpressao documento, byte[]? logotipo, string? ficheiro)
     {
@@ -91,10 +91,15 @@ public static class ImpressaoWindows
         // Talão: desenha-se na área que a impressora imprime de facto (o driver indica-a), a partir do seu início,
         // para o texto ficar encostado à esquerda e nada ser cortado à direita.
         double? imprimivel = null;
+        var deslocamento = 0.0;
         if (!a4 && documento.Etiquetas is null)
         {
             var indicada = pd.DefaultPageSettings.PrintableArea.Width * 0.254;
-            imprimivel = indicada >= 30 && indicada <= larguraPapelMm - 2 ? indicada : ImprimivelPadrao(larguraPapelMm);
+            var padrao = ImprimivelPadrao(larguraPapelMm);
+            // Alguns drivers indicam quase a largura do papel (ex.: 78 mm), mas a cabeça só imprime 72 mm, centrados: nunca
+            // passar desse valor e, nesse caso, centrar o desenho na área indicada (cortava dos dois lados).
+            imprimivel = indicada >= 30 ? Math.Min(indicada, padrao) : padrao;
+            deslocamento = indicada > padrao ? (Math.Min(indicada, larguraPapelMm) - padrao) / 2 : 0;
         }
 
         using var fontes = new Fontes(larguraPapelMm);
@@ -121,6 +126,8 @@ public static class ImpressaoWindows
             // talões: o desenho já foi feito para a área imprimível e começa nela.
             if (imprimivel is null)
                 g.TranslateTransform(-e.PageSettings.HardMarginX * 0.254f, -e.PageSettings.HardMarginY * 0.254f);
+            else if (deslocamento > 0)
+                g.TranslateTransform((float)deslocamento, 0);
             Desenhar(g, paginas[proxima], fontes, logo);
             proxima++;
             e.HasMorePages = proxima < paginas.Count;

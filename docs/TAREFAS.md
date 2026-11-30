@@ -689,3 +689,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Botões «Ler agora», «Testar ligação» (modelo, série, registos e se o relógio está certo), «Acertar hora» (pela do servidor) e «Editar»; o modo ADMS continua para os leitores que enviam sozinhos
 - [x] Testes contra um leitor ZKTeco simulado; migration `LeitoresRede` só aditiva
 - [ ] Verificar no restaurante: leitor com IP fixo, «Adicionar leitor por IP», «Testar ligação» e ver as marcações chegarem sozinhas (modelos antigos só por UDP não são suportados)
+
+## Talões de 80/58 mm sem cortes nas laterais (30/11/2026)
+- [x] Impressão pelo navegador: o texto fica na parte que a térmica imprime (70 mm no rolo de 80, 46 mm no de 58), centrado; antes usava 76/54 mm e cortava dos dois lados
+- [x] PDF e pré-visualização do servidor com a mesma margem (5 mm no 80, 6 mm no 58)
+- [x] Impressão directa (Windows): drivers que indicam quase a largura do papel ficam limitados a 72/48 mm e centrados
+- [x] Rótulo e valor que não cabem lado a lado: o valor passa para a linha de baixo; palavras muito compridas partem
+- [ ] Verificar no restaurante com a térmica real (linha A3 de `VERIFICACAO_RESTAURANTE.md`)

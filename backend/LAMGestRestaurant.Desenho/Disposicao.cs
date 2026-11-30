@@ -72,9 +72,18 @@ public static class Disposicao
 {
     /// <summary>Larguras de papel suportadas (mm): talões de 58 e 80 mm, A4 a partir de 210.</summary>
     public const int Largura58 = 58, Largura80 = 80, LarguraA4 = 210;
-    public const double MargemA4 = 15, MargemTalao = 2, AlturaA4 = 297;
+    public const double MargemA4 = 15, AlturaA4 = 297;
     /// <summary>Margem dentro da área imprimível da impressora térmica: o texto fica encostado à esquerda.</summary>
     public const double MargemImpressora = 0.5;
+
+    /// <summary>Largura que as térmicas imprimem de facto: 72 mm no rolo de 80 mm, 48 mm no de 58 mm (centrada no papel).</summary>
+    public static double ImprimivelPadrao(int larguraPapelMm) => larguraPapelMm <= Largura58 ? 48 : 72;
+
+    /// <summary>
+    /// Margem lateral do talão desenhado na largura do papel (PDF, pré-visualização): a parte que a impressora não imprime
+    /// (4 mm de cada lado no rolo de 80 mm, 5 mm no de 58 mm) mais 1 mm de folga, para nada ser cortado nas laterais.
+    /// </summary>
+    public static double MargemTalao(int larguraPapelMm) => (larguraPapelMm - ImprimivelPadrao(larguraPapelMm)) / 2 + 1;
     private const double EspacoLinha = 0.35, RodapeA4 = 9;
 
     public static double TamanhoFonte(int larguraPapelMm) =>
@@ -91,7 +100,7 @@ public static class Disposicao
         var a4 = larguraPapelMm >= LarguraA4;
         var imprimivel = !a4 && larguraImprimivelMm is double li && li > 2 * MargemImpressora ? li : (double?)null;
         var largura = a4 ? 210 : imprimivel ?? larguraPapelMm;
-        var margem = a4 ? MargemA4 : imprimivel is null ? MargemTalao : MargemImpressora;
+        var margem = a4 ? MargemA4 : imprimivel is null ? MargemTalao(larguraPapelMm) : MargemImpressora;
         var util = largura - 2 * margem;
         var corpo = new Corpo(m, a4, margem, util);
 

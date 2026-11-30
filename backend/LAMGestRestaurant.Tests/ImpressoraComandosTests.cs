@@ -41,6 +41,28 @@ public class ImpressoraComandosTests(AplicacaoTeste app)
         Assert.Equal(papel <= 58 ? 48 : 72, ImpressaoWindows.ImprimivelPadrao(papel));
     }
 
+    [Theory]
+    [InlineData(80, 5)]
+    [InlineData(58, 6)]
+    public void Talao_na_largura_do_papel_fica_dentro_da_area_que_a_termica_imprime(int papel, double margem)
+    {
+        // PDF e pré-visualização: o papel inteiro, mas o texto só na parte central que a cabeça imprime (72/48 mm) e com folga.
+        var documento = new DocumentoImpressao("Teste", [
+            new LinhaImpressao("Restaurante com um nome muito comprido para ver se quebra a linha", null, Alinhamento.Centro),
+            new LinhaImpressao("Frango grelhado com batata frita e salada da casa", "12 450,00 MT"), LinhaImpressao.Traco,
+            LinhaImpressao.Tabela(["Produto", "Qtd.", "Preço", "Total"], cabecalho: true), LinhaImpressao.Tabela(["Coca-Cola 330 ml", "2", "75,00", "150,00"])]);
+        var pagina = Assert.Single(Disposicao.Dispor(documento, papel, null, new Medidor()));
+        Assert.Equal(margem, Disposicao.MargemTalao(papel));
+        Assert.Equal((double)papel, pagina.Largura);
+        foreach (var t in pagina.Operacoes.OfType<OpTexto>())
+        {
+            Assert.True(t.X >= margem - 0.001, $"«{t.Texto}» começa em {t.X} mm");
+            Assert.True(t.X + t.Largura <= papel - margem + 0.001, $"«{t.Texto}» acaba em {t.X + t.Largura} mm");
+        }
+        foreach (var l in pagina.Operacoes.OfType<OpLinha>())
+            Assert.True(l.X1 >= margem - 0.001 && l.X2 <= papel - margem + 0.001);
+    }
+
     [Fact]
     public void Quebra_de_pagina_comeca_nova_folha_A4_e_e_ignorada_no_talao()
     {

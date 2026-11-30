@@ -227,7 +227,8 @@ public class OpcoesContaReciboTests(AplicacaoTeste app)
             Assert.Contains("+258 87 3031 996 / +258 84 588 2136", texto);
             Assert.All(conta.Linhas.Where(l => l.Texto.Contains("LAM Company") || l.Texto.Contains("+258")), l => Assert.True(l.SoTalao));
             // Em A4 a linha do provedor não sai; no talão sai.
-            string Desenhado(int papel) => string.Join("\n", Infrastructure.Impressao.Disposicao.Dispor(conta, papel, null, new Medidor())
+            // Juntas por espaço: no talão de 58 mm a linha pode partir-se em duas (só a parte que a térmica imprime).
+            string Desenhado(int papel) => string.Join(" ",Infrastructure.Impressao.Disposicao.Dispor(conta, papel, null, new Medidor())
                 .SelectMany(p => p.Operacoes.OfType<Infrastructure.Impressao.OpTexto>()).Select(t => t.Texto));
             Assert.Contains("Provedor do sistema: LAM Company", Desenhado(80));
             Assert.Contains("Provedor do sistema: LAM Company", Desenhado(58));

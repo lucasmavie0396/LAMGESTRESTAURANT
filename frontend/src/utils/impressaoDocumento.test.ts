@@ -22,6 +22,9 @@ describe('documentos impressos pelo navegador', () => {
   it('gera o papel pedido, escapa o texto e põe o logótipo em todos os papéis', () => {
     const talao = htmlDocumento(recibo, 80, '/api/imagens/abc')
     expect(talao).toContain('size: 80mm auto')
+    // Só a parte que a térmica imprime (72/48 mm), centrada e com folga: nada cortado nas laterais.
+    expect(talao).toMatch(/margin: 2mm 0; }[\s\S]*width: 70mm; margin: 0 auto/)
+    expect(htmlDocumento(recibo, 58, null)).toContain('width: 46mm; margin: 0 auto')
     expect(talao).toContain('&lt;script&gt;')
     expect(talao).toContain('<span class="v">901,00 MT</span>')
     for (const papel of [58, 80, 210] as const) expect(htmlDocumento(recibo, papel, '/api/imagens/abc')).toContain('<img class="logo" src="/api/imagens/abc"')

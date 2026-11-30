@@ -243,7 +243,9 @@ function corpoA4(todas: LinhaImpressao[]) {
  */
 export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPapel, logotipo: string | null, copias = 1, imprimirAoCarregar = true) {
   const a4 = largura >= 210
-  const util = a4 ? `${UTIL_A4}mm` : largura === 58 ? '54mm' : '76mm'
+  // Talões: as térmicas só imprimem 72 mm (rolo de 80) ou 48 mm (rolo de 58), centrados no papel; o texto fica nessa
+  // área com 1 mm de folga de cada lado, centrado, para nada ser cortado nas laterais (antes usava 76/54 mm e cortava).
+  const util = a4 ? `${UTIL_A4}mm` : largura === 58 ? '46mm' : '70mm'
   const fonte = a4 ? '10pt' : largura === 58 ? '7.5pt' : '9pt'
   const logo = logotipo ? `<img class="logo" src="${esc(logotipo)}" alt="">` : ''
   const cabecalho = (documento.cabecalho ?? []).map((l) => `<div class="${classes({ ...l, alinhamento: 'Esquerda' })}">${esc(l.texto)}</div>`).join('')
@@ -252,13 +254,14 @@ export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPap
 
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(documento.titulo)}</title>
 <style>
-  @page { size: ${a4 ? 'A4' : `${largura}mm auto`}; margin: ${a4 ? '15mm' : '2mm'}; }
+  @page { size: ${a4 ? 'A4' : `${largura}mm auto`}; margin: ${a4 ? '15mm' : '2mm 0'}; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { font-family: Arial, Helvetica, sans-serif; font-size: ${fonte}; width: ${util}; margin: 0 auto; color: #000; background: #fff; }
   div { padding: 0.5px 0; line-height: 1.25; white-space: pre-wrap; } /* pre-wrap: mantém os recuos («   Ref.») */
   .n { font-weight: bold; } .g { font-size: 1.35em; font-weight: bold; }
   .c { text-align: center; } .d { text-align: right; }
   .l { display: flex; justify-content: space-between; gap: 8px; } .l .v { white-space: nowrap; text-align: right; }
+  ${a4 ? '' : '/* Talão: palavras compridas partem; se o rótulo e o valor não cabem lado a lado, o valor passa para baixo, à direita. */\n  body { overflow-wrap: break-word; } td.desc { overflow-wrap: anywhere; } .l { flex-wrap: wrap; column-gap: 8px; row-gap: 0; } .l .v { margin-left: auto; }'}
   .l.sub, div.sub { border-bottom: 1px solid #000; } .faixa-t { margin-top: 1mm; font-weight: bold; }
   .alerta { font-weight: bold; ${a4 ? 'color: #a61b1b;' : ''} }
   hr { border: 0; border-top: 1px ${a4 ? 'solid #cdd4e0' : 'dashed #000'}; margin: 3px 0; }
