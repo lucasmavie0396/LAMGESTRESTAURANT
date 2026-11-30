@@ -73,7 +73,7 @@ export function Unidades({ aoAlterar }: { aoAlterar: () => void }) {
               const d = DIMENSOES.find((x) => x.valor === u.dimensao)
               return (
                 <tr key={u.id} className={u.activo ? '' : 'opacity-60'}>
-                  <td className="py-2 font-medium">{u.codigo}{!u.activo && <span className="ml-2"><Etiqueta cor="cinza">Inactiva</Etiqueta></span>}</td>
+                  <td className="py-2 font-medium">{u.codigo}{!u.activo && <span className="ml-2"><Etiqueta cor="cinza">Inactiva</Etiqueta></span>}{u.padrao && <span className="ml-2" title="Proposta nos produtos e artigos novos"><Etiqueta cor="azul">Padrão</Etiqueta></span>}</td>
                   <td className="py-2">{u.nome}</td>
                   <td className="py-2">{d?.rotulo}</td>
                   <td className="py-2 tabular-nums">1 {u.codigo} = {n3.format(u.factorParaBase)} {d?.base}</td>
@@ -81,7 +81,7 @@ export function Unidades({ aoAlterar }: { aoAlterar: () => void }) {
                     <td className="py-2">
                       <div className="flex justify-end gap-1">
                         <button type="button" className="btn-icone" aria-label={`Editar ${u.codigo}`} disabled={!podeGravar} onClick={() => setEditar(u)}><Pencil className="h-4 w-4" /></button>
-                        <button type="button" className="btn-icone" aria-label={`${u.activo ? 'Desactivar' : 'Activar'} ${u.codigo}`} disabled={!podeGravar} onClick={() => void alternar(u)}>
+                        <button type="button" className="btn-icone" aria-label={`${u.activo ? 'Desactivar' : 'Activar'} ${u.codigo}`} disabled={!podeGravar || (u.padrao && u.activo)} title={u.padrao && u.activo ? 'A unidade padrão não pode ser desactivada' : undefined} onClick={() => void alternar(u)}>
                           <Power className={`h-4 w-4 ${u.activo ? 'text-red-600' : 'text-green-700'}`} />
                         </button>
                       </div>

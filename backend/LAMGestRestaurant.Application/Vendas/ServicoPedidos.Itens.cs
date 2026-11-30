@@ -190,7 +190,7 @@ public partial class ServicoPedidos
     {
         if (itens.Count == 0) return [];
         var ids = itens.Select(i => i.ProdutoId).Distinct().ToList();
-        var produtos = await db.Produtos.AsNoTracking().Include(p => p.TaxaImposto).Include(p => p.Categoria)
+        var produtos = await db.Produtos.AsNoTracking().Include(p => p.TaxaImposto).Include(p => p.Categoria).Include(p => p.UnidadeMedida)
             .Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         var grupos = await acompanhamentos.DosProdutosAsync(ids);
         // Tabela de preço do pedido (zona da mesa ou retalho): o produto sem preço nessa tabela vende ao preço normal.
@@ -213,6 +213,7 @@ public partial class ServicoPedidos
             {
                 ProdutoId = produto.Id,
                 NomeProduto = produto.Nome,
+                Unidade = produto.UnidadeMedida?.Codigo ?? "un",
                 PrecoUnitario = precosTabela.TryGetValue(produto.Id, out var precoTabela) ? precoTabela : produto.PrecoVenda,
                 TaxaImpostoPercentagem = produto.TaxaImposto?.Percentagem ?? 0m,
                 Quantidade = n.Quantidade,

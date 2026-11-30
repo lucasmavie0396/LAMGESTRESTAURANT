@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<Relatorios.ServicoRelatoriosDetalhe>();
         services.AddScoped<Relatorios.ServicoDocumentosRelatorio>();
         services.AddScoped<MotorStock>();
+        services.AddScoped<ServicoMudancaUnidade>();
         services.AddScoped<ServicoStock>();
         services.AddScoped<ServicoReceitas>();
         services.AddScoped<Compras.ServicoCompras>();

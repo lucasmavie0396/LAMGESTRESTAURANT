@@ -3,7 +3,8 @@ using LAMGestRestaurant.Domain.Comum;
 
 namespace LAMGestRestaurant.Application.Stock;
 
-public record UnidadeDto(int Id, string Codigo, string Nome, DimensaoUnidade Dimensao, decimal FactorParaBase, bool Activo = true);
+/// <summary><see cref="Padrao"/>: a unidade proposta nos produtos e artigos novos («Unidade»).</summary>
+public record UnidadeDto(int Id, string Codigo, string Nome, DimensaoUnidade Dimensao, decimal FactorParaBase, bool Activo = true, bool Padrao = false);
 
 public record GuardarUnidade(
     [Required(ErrorMessage = "Indique o código.")][StringLength(10, ErrorMessage = "O código não pode exceder 10 caracteres.")] string Codigo,
@@ -37,7 +38,13 @@ public record ArtigoDto(
     string? Localizacao = null,
     int? ArmazemId = null,
     /// <summary>Armazém habitual (o principal, se não tiver).</summary>
-    string? Armazem = null);
+    string? Armazem = null,
+    /// <summary>Mudança de unidade: o artigo (na unidade antiga) que este substituiu.</summary>
+    ArtigoLigado? Anterior = null,
+    /// <summary>Mudança de unidade: o artigo (na unidade nova) que substituiu este.</summary>
+    ArtigoLigado? Seguinte = null);
+
+public record ArtigoLigado(int Id, string Codigo, string Nome, string Unidade);
 
 public record SaldoArmazem(int ArmazemId, string Armazem, decimal Quantidade);
 
@@ -59,7 +66,9 @@ public record GuardarArtigo(
     /// <summary>Armazém habitual (um dos armazéns activos). Sem ele, o principal.</summary>
     int? ArmazemId = null,
     /// <summary>Só ao criar: quantidade inicial (movimento «Stock inicial»), custo e armazém onde entra.</summary>
-    StockInicialArtigo? StockInicial = null);
+    StockInicialArtigo? StockInicial = null,
+    /// <summary>Mudança de unidade (edição): quanto vale 1 unidade antiga na nova (ex.: 1 un = 0,25 kg). Só entre tipos diferentes e quando há stock ou fichas a converter.</summary>
+    [Range(typeof(decimal), "0.000001", "1000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true, ErrorMessage = "A conversão tem de ser um número positivo.")] decimal? FactorUnidade = null);
 
 /// <summary>Stock inicial de um artigo novo. Sem armazém, entra no armazém do artigo (ou no principal).</summary>
 public record StockInicialArtigo(

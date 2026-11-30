@@ -14,7 +14,8 @@ namespace LAMGestRestaurant.Application.Catalogo;
 /// Sem stock inicial, o artigo permite stock negativo: as vendas nunca ficam bloqueadas e o stock acerta-se com uma
 /// compra, um ajuste ou um inventário.
 /// </summary>
-public class ServicoStockProdutos(IAppDbContext db, MotorStock motor, IAuditoria auditoria, TimeProvider relogio, ArmazensAbate abate)
+public class ServicoStockProdutos(IAppDbContext db, MotorStock motor, IAuditoria auditoria, TimeProvider relogio, ArmazensAbate abate,
+    ServicoMudancaUnidade mudanca)
 {
     public const string ObservacaoFicha = "Criada com o produto (revenda: 1 unidade por venda).";
 
@@ -27,8 +28,8 @@ public class ServicoStockProdutos(IAppDbContext db, MotorStock motor, IAuditoria
         if (await db.Receitas.AnyAsync(r => r.ProdutoId == produto.Id))
             return null;
         // Na unidade em que o produto é vendido: 1 venda de 1 kg baixa 1 kg.
-        var unidade = await db.UnidadesMedida.FirstOrDefaultAsync(u => produto.UnidadeMedidaId != null ? u.Id == produto.UnidadeMedidaId : u.Codigo == "un" && u.Activo)
-                      ?? throw new RegraNegocioException("A unidade «un» não existe ou está inactiva.");
+        var unidade = (produto.UnidadeMedidaId is int u1 ? await db.UnidadesMedida.FirstOrDefaultAsync(u => u.Id == u1) : await ServicoMudancaUnidade.PadraoAsync(db))
+                      ?? throw new RegraNegocioException("A unidade «Unidade» não existe. Crie-a em Stock → Unidades.");
 
         var artigo = await ArtigoLivreComCodigoAsync(produto.Codigo);
         if (artigo is null)
@@ -94,81 +95,29 @@ public class ServicoStockProdutos(IAppDbContext db, MotorStock motor, IAuditoria
     }
 
     /// <summary>
-    /// Produto mudou de unidade (o artigo automático, da ficha 1:1, acompanha-a). Fichas técnicas de ingredientes não mudam
-    /// (a unidade do produto é só a de venda). Os movimentos já registados nunca mudam:
-    /// <list type="bullet">
-    /// <item>sem movimentos: o artigo passa a ser gerido na unidade nova;</item>
-    /// <item>com movimentos e unidade da mesma natureza (ex.: kg → g): o stock continua na unidade do artigo e a ficha converte
-    /// (1 venda = 1 g = 0,001 kg);</item>
-    /// <item>com movimentos e natureza diferente (ex.: un → kg): com o stock a zero, nasce um artigo novo na unidade nova
-    /// (o antigo fica inactivo com o histórico); com stock, é recusado até o stock ser acertado para zero.</item>
-    /// </list>
-    /// Chamar dentro de uma transacção (grava a meio, para a nova versão da ficha).
+    /// Produto mudou de unidade: o artigo automático (da ficha 1:1) acompanha-a e cada venda continua a baixar 1 unidade do
+    /// produto. Fichas técnicas de ingredientes não mudam (a unidade do produto é só a de venda). Os movimentos já registados
+    /// nunca mudam: com movimentos, nasce um artigo novo na unidade nova e o stock passa para ele, convertido
+    /// (ver <see cref="ServicoMudancaUnidade"/>). Chamar dentro de uma transacção.
     /// </summary>
-    internal async Task MudarUnidadeAsync(Produto produto, int unidadeId)
+    internal async Task MudarUnidadeAsync(Produto produto, int unidadeId, decimal? factor)
     {
-        var receita = await db.Receitas.Include(r => r.Itens).ThenInclude(i => i.Artigo).ThenInclude(a => a.UnidadeMedida)
+        var receita = await db.Receitas.Include(r => r.Itens)
             .FirstOrDefaultAsync(r => r.ProdutoId == produto.Id && r.Activa && r.Observacoes == ObservacaoFicha && r.Itens.Count == 1);
         if (receita is null)
             return;
         var linha = receita.Itens[0];
-        var artigo = linha.Artigo;
-        if (linha.UnidadeMedidaId == unidadeId && artigo.UnidadeMedidaId == unidadeId)
-            return;
-        var nova = await db.UnidadesMedida.FirstAsync(u => u.Id == unidadeId);
-        if (!await db.MovimentosStock.AnyAsync(m => m.ArtigoId == artigo.Id))
+        var artigo = await db.Artigos.FirstAsync(a => a.Id == linha.ArtigoId);
+        if (artigo.UnidadeMedidaId != unidadeId)
         {
-            artigo.UnidadeMedidaId = unidadeId;
-            linha.UnidadeMedidaId = unidadeId;
+            await mudanca.MudarAsync(artigo, unidadeId, factor, nameof(GuardarProduto.FactorUnidade), receita.Id);
             return;
         }
-        if (nova.Dimensao == artigo.UnidadeMedida.Dimensao)
-        {
-            linha.UnidadeMedidaId = unidadeId;
-            return;
-        }
-
-        var comStock = await db.StockSaldos.Where(s => s.ArtigoId == artigo.Id && s.Quantidade != 0)
-            .Select(s => new { s.Quantidade, Armazem = s.Armazem.Nome }).ToListAsync();
-        if (comStock.Count > 0)
-            throw new RegraNegocioException(
-                $"Não é possível passar {produto.Nome} de {artigo.UnidadeMedida.Codigo} para {nova.Codigo} com stock: " +
-                $"{string.Join(", ", comStock.Select(s => $"{s.Quantidade:0.###} {artigo.UnidadeMedida.Codigo} em {s.Armazem}"))}. " +
-                "Acerte primeiro o stock para zero (Stock → Artigos → Ajuste) e volte a mudar a unidade.",
-                nameof(GuardarProduto.UnidadeMedidaId));
-
-        var agora = relogio.GetUtcNow().UtcDateTime;
-        var novo = new Artigo
-        {
-            Codigo = await CodigoLivreAsync(produto.Codigo),
-            Nome = produto.Nome,
-            Tipo = artigo.Tipo,
-            UnidadeMedidaId = unidadeId,
-            CustoMedio = decimal.Round(produto.Custo, 4, MidpointRounding.AwayFromZero),
-            UltimoCusto = decimal.Round(produto.Custo, 4, MidpointRounding.AwayFromZero),
-            PermiteStockNegativo = artigo.PermiteStockNegativo,
-            CategoriaId = artigo.CategoriaId,
-            ArmazemId = artigo.ArmazemId,
-            Localizacao = artigo.Localizacao,
-            Activo = true,
-        };
-        db.Artigos.Add(novo);
-        // Encerra a ficha e o artigo antigos (o histórico dos movimentos fica no artigo antigo, na unidade dele).
-        receita.Activa = false;
-        receita.ValidaAteUtc = agora;
-        artigo.Activo = false;
-        await db.SaveChangesAsync();
-        db.Receitas.Add(new Receita
-        {
-            ProdutoId = produto.Id,
-            Versao = await db.Receitas.Where(r => r.ProdutoId == produto.Id).MaxAsync(r => r.Versao) + 1,
-            Activa = true,
-            ValidaDesdeUtc = agora,
-            Observacoes = ObservacaoFicha,
-            Itens = [new ReceitaItem { ArtigoId = novo.Id, Quantidade = 1, UnidadeMedidaId = unidadeId }],
-        });
-        auditoria.Registar("produto.mudar-unidade", "Produto", produto.Id,
-            new { produto.Codigo, De = artigo.UnidadeMedida.Codigo, Para = nova.Codigo, ArtigoAnterior = artigo.Codigo, ArtigoNovo = novo.Codigo });
+        // Artigo já na unidade nova (ex.: versões antigas guardavam «1 g» de um artigo em kg): a ficha volta a 1 × unidade.
+        if (linha.UnidadeMedidaId != unidadeId || linha.Quantidade != 1m)
+            await mudanca.NovaVersaoAsync(receita,
+                [new ReceitaItem { ArtigoId = artigo.Id, Quantidade = 1, UnidadeMedidaId = unidadeId, ArmazemId = linha.ArmazemId }],
+                relogio.GetUtcNow().UtcDateTime);
     }
 
     /// <summary>Mantém o nome do artigo 1:1 igual ao do produto (só o artigo criado automaticamente com o produto).</summary>

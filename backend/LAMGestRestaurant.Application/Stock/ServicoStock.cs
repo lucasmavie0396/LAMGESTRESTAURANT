@@ -15,13 +15,17 @@ public class ServicoStock(
     IUtilizadorActual actual,
     IAuditoria auditoria,
     IConsultaUtilizadores utilizadores,
-    MotorStock motor)
+    MotorStock motor,
+    ServicoMudancaUnidade mudanca)
 {
     // ---------- Referências ----------
 
-    public async Task<IReadOnlyList<UnidadeDto>> UnidadesAsync(bool incluirInactivas, CancellationToken ct) =>
-        await db.UnidadesMedida.AsNoTracking().Where(u => incluirInactivas || u.Activo).OrderBy(u => u.Dimensao).ThenByDescending(u => u.FactorParaBase)
-            .Select(u => new UnidadeDto(u.Id, u.Codigo, u.Nome, u.Dimensao, u.FactorParaBase, u.Activo)).ToListAsync(ct);
+    public async Task<IReadOnlyList<UnidadeDto>> UnidadesAsync(bool incluirInactivas, CancellationToken ct)
+    {
+        var padrao = (await ServicoMudancaUnidade.PadraoAsync(db, ct))?.Id;
+        return await db.UnidadesMedida.AsNoTracking().Where(u => incluirInactivas || u.Activo).OrderBy(u => u.Dimensao).ThenByDescending(u => u.FactorParaBase)
+            .Select(u => new UnidadeDto(u.Id, u.Codigo, u.Nome, u.Dimensao, u.FactorParaBase, u.Activo, u.Id == padrao)).ToListAsync(ct);
+    }
 
     public async Task<UnidadeDto> GuardarUnidadeAsync(int? id, GuardarUnidade dados)
     {
@@ -33,6 +37,8 @@ public class ServicoStock(
             ? await db.UnidadesMedida.FindAsync(existente) ?? throw new NaoEncontradoException("Unidade não encontrada.")
             : db.UnidadesMedida.Add(new UnidadeMedida()).Entity;
         // Mudar a conversão de uma unidade em uso alteraria o significado das quantidades já registadas.
+        if (id is int padrao && padrao == (await ServicoMudancaUnidade.PadraoAsync(db))?.Id && (dados.Dimensao != DimensaoUnidade.Unidade || dados.FactorParaBase != 1m))
+            throw new RegraNegocioException("«" + unidade.Nome + "» é a unidade padrão do sistema: pode mudar o código e o nome, mas continua a ser de contagem, com factor 1.");
         if (id is int usada && (unidade.Dimensao != dados.Dimensao || unidade.FactorParaBase != dados.FactorParaBase) && await UnidadeEmUsoAsync(usada))
             throw new RegraNegocioException("Esta unidade já está em uso: pode mudar o código e o nome, mas não o tipo nem o factor de conversão.");
         unidade.Codigo = codigo;
@@ -49,6 +55,8 @@ public class ServicoStock(
     public async Task DefinirUnidadeActivaAsync(int id, bool activa)
     {
         var unidade = await db.UnidadesMedida.FindAsync(id) ?? throw new NaoEncontradoException("Unidade não encontrada.");
+        if (!activa && id == (await ServicoMudancaUnidade.PadraoAsync(db))?.Id)
+            throw new RegraNegocioException("«" + unidade.Nome + "» é a unidade padrão do sistema e não pode ser desactivada.");
         if (!activa && (await db.Produtos.AnyAsync(p => p.UnidadeMedidaId == id && p.Activo) || await db.Artigos.AnyAsync(a => a.UnidadeMedidaId == id && a.Activo)))
             throw new RegraNegocioException("Esta unidade está a ser usada por produtos ou artigos activos.");
         unidade.Activo = activa;
@@ -194,15 +202,22 @@ public class ServicoStock(
             throw new RegraNegocioException("O stock inicial só se lança ao criar o artigo. Para corrigir o stock use Ajuste, Compra ou Inventário.", "StockInicial.Quantidade");
         if (dados.PermiteStockNegativo != artigo.PermiteStockNegativo && !actual.TemPermissao(Permissoes.StockAjustar))
             throw new AcessoNegadoException("Alterar a autorização de stock negativo exige a permissão de ajustes de stock.");
-        if (dados.UnidadeMedidaId != artigo.UnidadeMedidaId && await db.MovimentosStock.AnyAsync(m => m.ArtigoId == id))
-            throw new RegraNegocioException("A unidade de um artigo com movimentos não pode ser alterada (os saldos ficariam incoerentes). " +
-                "Crie um artigo novo na unidade certa e desactive este.", nameof(GuardarArtigo.UnidadeMedidaId));
         var negativoAntes = artigo.PermiteStockNegativo;
+        var unidadeAnterior = artigo.UnidadeMedidaId;
+        // A mudança de unidade pode criar um artigo novo e mover o stock (grava a meio): tudo ou nada.
+        await using var transacao = await db.Database.BeginTransactionAsync();
         await AplicarArtigo(artigo, dados);
         auditoria.Registar("artigo.editar", "Artigo", id, new { artigo.Codigo, artigo.Nome, artigo.StockMinimo,
             StockNegativo = negativoAntes == artigo.PermiteStockNegativo ? null : (bool?)artigo.PermiteStockNegativo });
+        var emUso = artigo;
+        if (dados.UnidadeMedidaId != unidadeAnterior)
+        {
+            artigo.UnidadeMedidaId = unidadeAnterior; // muda-a o serviço, que guarda o histórico na unidade antiga
+            emUso = await mudanca.MudarAsync(artigo, dados.UnidadeMedidaId, dados.FactorUnidade, nameof(GuardarArtigo.FactorUnidade));
+        }
         await db.SaveChangesAsync();
-        return await ObterArtigoAsync(id);
+        await transacao.CommitAsync();
+        return await ObterArtigoAsync(emUso.Id);
     }
 
     public async Task DefinirArtigoActivoAsync(int id, bool activo)
@@ -261,6 +276,10 @@ public class ServicoStock(
         var principal = await db.Armazens.AsNoTracking().Where(a => a.Principal).Select(a => new { a.Id, a.Nome }).FirstOrDefaultAsync(ct);
         var saldos = await db.StockSaldos.AsNoTracking().Where(s => ids.Contains(s.ArtigoId))
             .Select(s => new { s.ArtigoId, s.ArmazemId, Armazem = s.Armazem.Nome, s.Quantidade }).ToListAsync(ct);
+        // Mudanças de unidade: o artigo que cada um substituiu e o que o substituiu.
+        var anteriores = artigos.Where(a => a.ArtigoAnteriorId is not null).Select(a => a.ArtigoAnteriorId!.Value).ToList();
+        var ligados = await db.Artigos.AsNoTracking().Where(a => anteriores.Contains(a.Id) || (a.ArtigoAnteriorId != null && ids.Contains(a.ArtigoAnteriorId.Value)))
+            .Select(a => new { a.Id, a.Codigo, a.Nome, Unidade = a.UnidadeMedida.Codigo, a.ArtigoAnteriorId }).ToListAsync(ct);
         return [.. ids.Select(id => artigos.First(a => a.Id == id)).Select(a =>
         {
             var doArtigo = saldos.Where(s => s.ArtigoId == a.Id).ToList();
@@ -270,7 +289,9 @@ public class ServicoStock(
                 a.StockMinimo > 0 && saldo <= a.StockMinimo, decimal.Round(Math.Max(0, saldo) * a.CustoMedio, 2, MidpointRounding.AwayFromZero),
                 [.. doArtigo.OrderBy(s => s.Armazem).Select(s => new SaldoArmazem(s.ArmazemId, s.Armazem, s.Quantidade))],
                 a.CategoriaId, NomeCategoria(a.Categoria), a.Localizacao,
-                a.ArmazemId ?? principal?.Id, a.Armazem?.Nome ?? principal?.Nome);
+                a.ArmazemId ?? principal?.Id, a.Armazem?.Nome ?? principal?.Nome,
+                ligados.Where(l => l.Id == a.ArtigoAnteriorId).Select(l => new ArtigoLigado(l.Id, l.Codigo, l.Nome, l.Unidade)).FirstOrDefault(),
+                ligados.Where(l => l.ArtigoAnteriorId == a.Id).Select(l => new ArtigoLigado(l.Id, l.Codigo, l.Nome, l.Unidade)).FirstOrDefault());
         })];
     }
 

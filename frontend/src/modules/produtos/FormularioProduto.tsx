@@ -11,6 +11,8 @@ import { useLigacao } from '../../contexts/LigacaoContext'
 import { useDados } from '../../hooks/useDados'
 import type { Armazem, Categoria, ImpressoraTalao, Produto, TabelaPreco, TaxaImposto, TipoProduto, Unidade } from '../../types/api'
 import { SeletorImagem } from './SeletorImagem'
+import { ConversaoUnidade } from '../stock/ConversaoUnidade'
+import { unidadePadrao } from '../stock/comum'
 
 const valorMonetario = (rotulo: string) =>
   z.coerce
@@ -143,13 +145,16 @@ export function FormularioProduto({
       .catch(() => undefined)
   }, [produto, setValue])
 
-  // Produto novo, ou antigo sem unidade: começa em «un».
+  // Produto novo, ou antigo sem unidade: começa na unidade padrão («Unidade»).
   useEffect(() => {
     if (unidades.dados && !watch('unidadeMedidaId')) {
-      const un = unidades.dados.find((u) => u.codigo === 'un')
-      if (un) setValue('unidadeMedidaId', String(un.id))
+      const padrao = unidadePadrao(unidades.dados)
+      if (padrao) setValue('unidadeMedidaId', String(padrao.id))
     }
   }, [unidades.dados, watch, setValue])
+  // Mudança de unidade de um produto com stock: quanto vale 1 unidade antiga na nova (entre tipos diferentes).
+  const [factorUnidade, setFactorUnidade] = useState('')
+  const unidadeEscolhida = Number(watch('unidadeMedidaId')) || null
 
   const precoBloqueado = Boolean(produto) && !podeAlterarPreco
   const categoriasDisponiveis = categorias.filter((c) => c.activo || c.id === produto?.categoriaId)
@@ -177,6 +182,7 @@ export function FormularioProduto({
       rowVersion: produto?.rowVersion ?? null,
       controlaStock: comStock,
       unidadeMedidaId: Number(unidadeMedidaId),
+      factorUnidade: produto?.unidadeMedidaId && Number(unidadeMedidaId) !== produto.unidadeMedidaId && factorUnidade.trim() ? numeroTexto(factorUnidade) : null,
       armazemId: armazemId ? Number(armazemId) : null,
       pedeQuantidade: pedeQuantidade === 'sim',
       codigoBalanca: d.codigoBalanca ? Number(d.codigoBalanca) : null,
@@ -314,6 +320,11 @@ export function FormularioProduto({
           </select>
           <p className="mt-1 text-xs text-slate-500">Usado na baixa quando o centro de produção da categoria não define armazém.</p>
         </div>
+        {produto?.unidadeMedidaId && controlarStock && (
+          <ConversaoUnidade id="factorUnidade" antiga={unidades.dados?.find((u) => u.id === produto.unidadeMedidaId)}
+            nova={unidades.dados?.find((u) => u.id === unidadeEscolhida)} valor={factorUnidade} aoMudar={setFactorUnidade}
+            erro={Boolean((formState.errors as Record<string, unknown>).factorUnidade)} />
+        )}
         <fieldset className="sm:col-span-2">
           <legend className="rotulo">Ao lançar no POS</legend>
           <div className="flex flex-wrap gap-x-6">

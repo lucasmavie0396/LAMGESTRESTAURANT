@@ -4,7 +4,7 @@
 
 export type TipoArtigo = 'Ingrediente' | 'Revenda' | 'Consumivel'
 export type Dimensao = 'Unidade' | 'Massa' | 'Volume'
-export type TipoMovimentoStock = 'EntradaCompra' | 'EstornoCompra' | 'SaidaVenda' | 'EstornoVenda' | 'Ajuste' | 'Perda' | 'TransferenciaSaida' | 'TransferenciaEntrada' | 'Inventario' | 'StockInicial'
+export type TipoMovimentoStock = 'EntradaCompra' | 'EstornoCompra' | 'SaidaVenda' | 'EstornoVenda' | 'Ajuste' | 'Perda' | 'TransferenciaSaida' | 'TransferenciaEntrada' | 'Inventario' | 'StockInicial' | 'MudancaUnidade'
 
 /** Impressora de talões (Bar/Cozinha) para escolher na categoria e no produto. */
 export interface ImpressoraTalao { id: number; nome: string; funcao: 'Bar' | 'Cozinha' | 'Producao'; activo: boolean }
@@ -12,7 +12,10 @@ export interface ImpressoraTalao { id: number; nome: string; funcao: 'Bar' | 'Co
 export interface ImagemEncontrada { titulo: string; miniatura: string; url: string; autor: string | null; licenca: string; pagina: string | null; largura: number | null; altura: number | null }
 export interface ImagemGuardada { url: string; largura: number; altura: number; autor: string | null; licenca: string | null }
 
-export interface Unidade { activo: boolean; id: number; codigo: string; nome: string; dimensao: Dimensao; factorParaBase: number }
+/** padrao: a unidade proposta nos produtos e artigos novos («Unidade»). */
+export interface Unidade { activo: boolean; id: number; codigo: string; nome: string; dimensao: Dimensao; factorParaBase: number; padrao?: boolean }
+/** Artigo ligado por uma mudança de unidade (o anterior, na unidade antiga, ou o seguinte, na nova). */
+export interface ArtigoLigado { id: number; codigo: string; nome: string; unidade: string }
 export interface Armazem { id: number; nome: string; principal: boolean; activo: boolean }
 
 export interface Artigo {
@@ -39,6 +42,8 @@ export interface Artigo {
   /** Armazém habitual (o principal, se não tiver um escolhido). */
   armazemId?: number | null
   armazem?: string | null
+  anterior?: ArtigoLigado | null
+  seguinte?: ArtigoLigado | null
 }
 
 export interface MovimentoStock {

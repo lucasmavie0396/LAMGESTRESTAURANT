@@ -1,4 +1,4 @@
-import type { Artigo, TipoArtigo, TipoMovimentoStock } from '../../types/api'
+import type { Artigo, TipoArtigo, TipoMovimentoStock, Unidade } from '../../types/api'
 
 export const n3 = new Intl.NumberFormat('pt-MZ', { maximumFractionDigits: 3 })
 
@@ -19,6 +19,7 @@ export const NOME_MOVIMENTO: Record<TipoMovimentoStock, string> = {
   TransferenciaEntrada: 'Transferência (entrada)',
   Inventario: 'Inventário',
   StockInicial: 'Stock inicial',
+  MudancaUnidade: 'Mudança de unidade',
 }
 
 /** Valor de um campo numérico de formulário (vazio → NaN para forçar validação). */
@@ -36,4 +37,9 @@ export function agruparArtigos(artigos: Artigo[]): [string, Artigo[]][] {
   return [...grupos.entries()]
     .sort(([a], [b]) => Number(a === '') - Number(b === '') || a.localeCompare(b, 'pt'))
     .map(([g, lista]) => [g || 'Sem categoria', lista.sort((x, y) => x.nome.localeCompare(y.nome, 'pt'))])
+}
+
+/** Unidade padrão («Unidade»): a marcada pelo servidor ou, em servidores antigos, a «un». */
+export function unidadePadrao(unidades: Unidade[] | null | undefined) {
+  return unidades?.find((u) => u.padrao) ?? unidades?.find((u) => u.codigo === 'un')
 }

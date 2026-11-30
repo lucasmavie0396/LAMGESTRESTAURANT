@@ -46,7 +46,9 @@ public enum TipoMovimentoStock
     TransferenciaEntrada,
     Inventario,
     /// <summary>Primeira entrada de stock lançada na criação do produto.</summary>
-    StockInicial
+    StockInicial,
+    /// <summary>Mudança da unidade do artigo: sai do artigo antigo e entra, convertido, no artigo novo.</summary>
+    MudancaUnidade
 }
 
 public enum EstadoInventario { Aberto, Confirmado, Cancelado }

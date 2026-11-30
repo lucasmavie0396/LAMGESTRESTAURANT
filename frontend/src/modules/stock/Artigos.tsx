@@ -11,7 +11,8 @@ import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { Armazem, Artigo, Categoria, MovimentoStock, Pagina, TipoArtigo, Unidade } from '../../types/api'
 import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
 import { focarCampo, focarCampoDoErro } from '../../utils/focoErro'
-import { NOME_MOVIMENTO, NOME_TIPO_ARTIGO, n3, numero } from './comum'
+import { NOME_MOVIMENTO, NOME_TIPO_ARTIGO, n3, numero, unidadePadrao } from './comum'
+import { ConversaoUnidade } from './ConversaoUnidade'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista, obterTodasPaginas } from '../../utils/exportarLista'
 import { COLUNAS_ARTIGOS, COLUNAS_MOVIMENTOS_STOCK } from '../../utils/colunasListas'
@@ -111,6 +112,8 @@ export function Artigos({ unidades, armazens }: { unidades: Unidade[]; armazens:
                   <td className="px-4 py-2">
                     <p className="font-medium">{a.nome}</p>
                     <p className="text-xs text-slate-500">{NOME_TIPO_ARTIGO[a.tipo]}{a.categoria && ` · ${a.categoria}`}{a.armazem && ` · ${a.armazem}`}{a.localizacao && ` (${a.localizacao})`}{a.permiteStockNegativo && ' · pode ficar negativo'}{!a.activo && ' · inactivo'}</p>
+                    {a.seguinte && <p className="text-xs text-amber-700">Mudou de unidade: continua em {a.seguinte.codigo} ({a.seguinte.unidade})</p>}
+                    {a.anterior && <p className="text-xs text-slate-500">Histórico anterior em {a.anterior.codigo} ({a.anterior.unidade})</p>}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <span className={a.saldo < 0 ? 'font-semibold text-red-700' : ''}>{n3.format(a.saldo)} {a.unidade}</span>
@@ -182,7 +185,7 @@ function Rodape({ aoFechar, aoGuardar, aGuardar, texto = 'Guardar', desactivado 
 
 /** Id do controlo de cada campo do pedido, para pôr o cursor no campo do erro. */
 const CAMPOS_ARTIGO: Record<string, string> = {
-  codigo: 'codArt', nome: 'nomeArt', tipo: 'tipoArt', unidadeMedidaId: 'unArt', stockMinimo: 'minArt', categoriaId: 'catArt', armazemId: 'armArt', localizacao: 'locArt',
+  codigo: 'codArt', nome: 'nomeArt', tipo: 'tipoArt', unidadeMedidaId: 'unArt', factorUnidade: 'factorArt', stockMinimo: 'minArt', categoriaId: 'catArt', armazemId: 'armArt', localizacao: 'locArt',
   'stockInicial.Quantidade': 'qtdIniArt', 'stockInicial.CustoUnitario': 'custoIniArt', 'stockInicial.ArmazemId': 'armIniArt',
 }
 
@@ -195,7 +198,9 @@ function FormArtigo({ artigo, unidades, armazens, aoFechar }: { artigo?: Artigo;
   const [armazemId, setArmazemId] = useState<number>(artigo?.armazemId ?? activos.find((a) => a.principal)?.id ?? activos[0]?.id ?? 0)
   const [nome, setNome] = useState(artigo?.nome ?? '')
   const [tipo, setTipo] = useState<TipoArtigo>(artigo?.tipo ?? 'Ingrediente')
-  const [unidadeId, setUnidadeId] = useState(artigo?.unidadeMedidaId ?? unidades.find((u) => u.codigo === 'kg')?.id ?? 0)
+  // Artigo novo: a unidade padrão («Unidade»).
+  const [unidadeId, setUnidadeId] = useState(artigo?.unidadeMedidaId ?? unidadePadrao(unidades)?.id ?? unidades[0]?.id ?? 0)
+  const [factor, setFactor] = useState('')
   const [minimo, setMinimo] = useState(String(artigo?.stockMinimo ?? 0))
   const [negativo, setNegativo] = useState(artigo?.permiteStockNegativo ?? false)
   const [categoriaId, setCategoriaId] = useState<number | null>(artigo?.categoriaId ?? null)
@@ -231,11 +236,13 @@ function FormArtigo({ artigo, unidades, armazens, aoFechar }: { artigo?: Artigo;
     const corpo = {
       codigo: artigo?.codigo ?? null, nome: nome.trim(), tipo, unidadeMedidaId: unidadeId, stockMinimo: numero(minimo), permiteStockNegativo: negativo, categoriaId,
       localizacao: localizacao.trim() || null, armazemId,
+      factorUnidade: artigo && unidadeId !== artigo.unidadeMedidaId && factor.trim() ? numero(factor) : null,
       stockInicial: podeStockInicial && qtdInicial > 0 ? { quantidade: qtdInicial, custoUnitario: custoInicial, armazemId: inicialArmazem || armazemId } : null,
     }
     try {
       const gravado = artigo ? await api.put<Artigo>(`/api/stock/artigos/${artigo.id}`, corpo) : await api.post<Artigo>('/api/stock/artigos', corpo)
-      avisos.sucesso(artigo ? 'Artigo actualizado.' : `Artigo ${gravado.codigo} criado.`)
+      avisos.sucesso(!artigo ? `Artigo ${gravado.codigo} criado.` : gravado.id !== artigo.id
+        ? `Unidade mudada: o histórico fica em ${gravado.anterior?.codigo ?? 'artigo anterior'} e o stock passou para ${gravado.codigo}.` : 'Artigo actualizado.')
       aoFechar(true)
     } catch (e) {
       setErro(mensagemErro(e))
@@ -270,8 +277,12 @@ function FormArtigo({ artigo, unidades, armazens, aoFechar }: { artigo?: Artigo;
           <select id="unArt" className={classe('unidadeMedidaId')} value={unidadeId} onChange={(e) => setUnidadeId(Number(e.target.value))}>
             {unidades.map((u) => <option key={u.id} value={u.id}>{u.nome} ({u.codigo})</option>)}
           </select>
-          {artigo && <p className="mt-1 text-xs text-slate-500">Não pode ser alterada depois de haver movimentos.</p>}
+          {artigo?.anterior && <p className="mt-1 text-xs text-slate-500">Substitui {artigo.anterior.codigo} ({artigo.anterior.unidade}), com o histórico na unidade antiga.</p>}
         </div>
+        {artigo && (
+          <ConversaoUnidade id="factorArt" antiga={unidades.find((u) => u.id === artigo.unidadeMedidaId)} nova={unidades.find((u) => u.id === unidadeId)}
+            valor={factor} aoMudar={setFactor} saldo={artigo.saldo} erro={campoErro === 'factorUnidade'} />
+        )}
         <div>
           <label htmlFor="minArt" className="rotulo">Stock mínimo (alerta)</label>
           <input id="minArt" type="number" min={0} step="0.001" className={classe('stockMinimo')} value={minimo} onChange={(e) => setMinimo(e.target.value)} />

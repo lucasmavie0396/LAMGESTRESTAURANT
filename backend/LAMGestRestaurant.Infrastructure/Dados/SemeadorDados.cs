@@ -121,6 +121,12 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
         ];
         foreach (var u in unidades)
             await SemearSeNaoExiste(db.UnidadesMedida, u, x => x.Codigo == u.Codigo, ct);
+        // A unidade padrão («Unidade») está sempre activa: é a proposta nos produtos e artigos novos.
+        if (await Application.Stock.ServicoMudancaUnidade.PadraoAsync(db, ct) is { Activo: false } padrao)
+        {
+            padrao.Activo = true;
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task SemearTaxasAsync(CancellationToken ct)

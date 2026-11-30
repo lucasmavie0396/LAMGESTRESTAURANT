@@ -3169,6 +3169,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<int?>("ArmazemId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ArtigoAnteriorId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("CategoriaId")
                         .HasColumnType("int");
 
@@ -3220,6 +3223,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasIndex("AlteradoPorId");
 
                     b.HasIndex("ArmazemId");
+
+                    b.HasIndex("ArtigoAnteriorId");
 
                     b.HasIndex("CategoriaId");
 
@@ -3895,6 +3900,13 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<decimal>("Total")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Unidade")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("un");
 
                     b.Property<decimal>("ValorImposto")
                         .HasPrecision(18, 2)
@@ -5195,6 +5207,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasForeignKey("ArmazemId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("LAMGestRestaurant.Domain.Stock.Artigo", "ArtigoAnterior")
+                        .WithMany()
+                        .HasForeignKey("ArtigoAnteriorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("LAMGestRestaurant.Domain.Catalogo.Categoria", "Categoria")
                         .WithMany()
                         .HasForeignKey("CategoriaId");
@@ -5211,6 +5228,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .IsRequired();
 
                     b.Navigation("Armazem");
+
+                    b.Navigation("ArtigoAnterior");
 
                     b.Navigation("Categoria");
 

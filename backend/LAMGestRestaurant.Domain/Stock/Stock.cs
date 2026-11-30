@@ -47,6 +47,9 @@ public class Artigo : EntidadeAuditavel, IDesactivavel
     /// <summary>Armazém habitual do artigo (um dos armazéns do sistema): proposto nos ajustes e como origem das transferências. Sem ele, o principal.</summary>
     public int? ArmazemId { get; set; }
     public Armazem? Armazem { get; set; }
+    /// <summary>Mudança de unidade: o artigo que este substitui (o antigo fica inactivo, com os movimentos na unidade dele).</summary>
+    public int? ArtigoAnteriorId { get; set; }
+    public Artigo? ArtigoAnterior { get; set; }
 }
 
 /// <summary>Saldo actual por artigo/armazém. É derivável dos movimentos, mas é mantido para

@@ -129,32 +129,33 @@ public class ServicoRelatorios(
         // Três somas por produto (o SQL Server não soma uma condição com subconsulta): custo = referência de todas as linhas
         // − referência das linhas com baixa + custo real dessas baixas.
         var porProduto = await itensPeriodo
-            .Select(i => new { i.ProdutoId, i.Quantidade, i.Total, Referencia = i.Produto.Custo * i.Quantidade })
-            .GroupBy(x => x.ProdutoId)
-            .Select(g => new { ProdutoId = g.Key, Quantidade = g.Sum(x => x.Quantidade), Total = g.Sum(x => x.Total), Referencia = g.Sum(x => x.Referencia) })
+            .Select(i => new { i.ProdutoId, i.Unidade, i.Quantidade, i.Total, Referencia = i.Produto.Custo * i.Quantidade })
+            .GroupBy(x => new { x.ProdutoId, x.Unidade })
+            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Quantidade = g.Sum(x => x.Quantidade), Total = g.Sum(x => x.Total), Referencia = g.Sum(x => x.Referencia) })
             .ToListAsync(ct);
         var referenciaComBaixa = await itensPeriodo
             .Where(i => saidas.Any(m => m.OrigemId == i.Id))
-            .Select(i => new { i.ProdutoId, Referencia = i.Produto.Custo * i.Quantidade })
-            .GroupBy(x => x.ProdutoId)
-            .Select(g => new { ProdutoId = g.Key, Referencia = g.Sum(x => x.Referencia) })
-            .ToDictionaryAsync(x => x.ProdutoId, x => x.Referencia, ct);
+            .Select(i => new { i.ProdutoId, i.Unidade, Referencia = i.Produto.Custo * i.Quantidade })
+            .GroupBy(x => new { x.ProdutoId, x.Unidade })
+            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Referencia = g.Sum(x => x.Referencia) })
+            .ToDictionaryAsync(x => (x.ProdutoId, x.Unidade), x => x.Referencia, ct);
         var custoBaixas = await (
                 from m in saidas
                 join i in itensPeriodo on m.OrigemId equals i.Id
-                select new { i.ProdutoId, Custo = -m.Quantidade * m.CustoUnitario })
-            .GroupBy(x => x.ProdutoId)
-            .Select(g => new { ProdutoId = g.Key, Custo = g.Sum(x => x.Custo) })
-            .ToDictionaryAsync(x => x.ProdutoId, x => x.Custo, ct);
-        var idsVendidos = porProduto.Select(p => p.ProdutoId).ToList();
+                select new { i.ProdutoId, i.Unidade, Custo = -m.Quantidade * m.CustoUnitario })
+            .GroupBy(x => new { x.ProdutoId, x.Unidade })
+            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Custo = g.Sum(x => x.Custo) })
+            .ToDictionaryAsync(x => (x.ProdutoId, x.Unidade), x => x.Custo, ct);
+        var idsVendidos = porProduto.Select(p => p.ProdutoId).Distinct().ToList();
         var fichas = await db.Produtos.AsNoTracking().Where(p => idsVendidos.Contains(p.Id))
-            .Select(p => new { p.Id, p.Codigo, p.Nome, Categoria = p.Categoria.Nome, Unidade = p.UnidadeMedida != null ? p.UnidadeMedida.Codigo : "un" })
+            .Select(p => new { p.Id, p.Codigo, p.Nome, Categoria = p.Categoria.Nome })
             .ToDictionaryAsync(p => p.Id, ct);
         var itens = porProduto.Select(p => new
         {
-            p.ProdutoId, fichas[p.ProdutoId].Codigo, Produto = fichas[p.ProdutoId].Nome, fichas[p.ProdutoId].Categoria, fichas[p.ProdutoId].Unidade,
+            // A unidade é a de cada venda: se o produto mudou de unidade no período, sai uma linha por unidade.
+            p.ProdutoId, fichas[p.ProdutoId].Codigo, Produto = fichas[p.ProdutoId].Nome, fichas[p.ProdutoId].Categoria, p.Unidade,
             p.Quantidade, p.Total,
-            Custo = p.Referencia - referenciaComBaixa.GetValueOrDefault(p.ProdutoId) + custoBaixas.GetValueOrDefault(p.ProdutoId),
+            Custo = p.Referencia - referenciaComBaixa.GetValueOrDefault((p.ProdutoId, p.Unidade)) + custoBaixas.GetValueOrDefault((p.ProdutoId, p.Unidade)),
         }).ToList();
 
         var pagamentos = await db.Pagamentos.AsNoTracking()

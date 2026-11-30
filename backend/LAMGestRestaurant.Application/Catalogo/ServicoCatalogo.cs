@@ -219,7 +219,7 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         await using var transacao = await db.Database.BeginTransactionAsync();
         await AplicarProduto(produto, dados);
         if (produto.UnidadeMedidaId is int novaUnidade && novaUnidade != unidadeAnterior)
-            await stockProdutos.MudarUnidadeAsync(produto, novaUnidade);
+            await stockProdutos.MudarUnidadeAsync(produto, novaUnidade, dados.FactorUnidade);
         if (produto.ControlaStock && !controlavaStock)
             await stockProdutos.GarantirAsync(produto, permiteNegativo: true, custo: decimal.Round(produto.Custo, 4, MidpointRounding.AwayFromZero));
         if (produto.ControlaStock != controlavaStock)
@@ -304,7 +304,7 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         if (dados.ImpressoraId != produto.ImpressoraId)
             await ValidarImpressoraTalaoAsync(dados.ImpressoraId);
         var unidadeId = dados.UnidadeMedidaId ?? produto.UnidadeMedidaId
-            ?? await db.UnidadesMedida.Where(u => u.Codigo == "un" && u.Activo).Select(u => (int?)u.Id).FirstOrDefaultAsync();
+            ?? (await ServicoMudancaUnidade.PadraoAsync(db))?.Id;
         if (unidadeId != produto.UnidadeMedidaId && unidadeId is int u1 && !await db.UnidadesMedida.AnyAsync(u => u.Id == u1 && u.Activo))
             throw new RegraNegocioException("Unidade inexistente ou inactiva.", nameof(GuardarProduto.UnidadeMedidaId));
         if (dados.ArmazemId != produto.ArmazemId && dados.ArmazemId is int a1 && !await db.Armazens.AnyAsync(a => a.Id == a1 && a.Activo))

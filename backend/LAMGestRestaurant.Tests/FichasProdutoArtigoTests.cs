@@ -29,40 +29,101 @@ public class FichasProdutoArtigoTests(AplicacaoTeste app)
     }
 
     [Fact]
-    public async Task Mudar_a_unidade_de_um_produto_com_movimentos_de_stock()
+    public async Task Mudar_a_unidade_de_um_produto_com_stock_guarda_o_historico_e_converte_o_stock()
     {
         var c = await CenarioVenda.CriarAsync(app);
         var g = c.Gerente;
         var unidades = await g.Obter<List<UnidadeDto>>("/api/stock/unidades");
         int U(string codigo) => unidades.Single(u => u.Codigo == codigo).Id;
+        Assert.Equal("un", unidades.Single(u => u.Padrao).Codigo);
 
-        // Produto em unidades com stock inicial (movimento): passar a kg é recusado enquanto houver stock, com o campo indicado.
+        // Produto em unidades (a padrão, sem a indicar) com 5 em stock a 100 MT; vende-se 1.
         var produto = await (await g.Post("/api/produtos", new GuardarProduto(Unico("U", 10), null, Unico("Carne ", 20), null, c.Prato.CategoriaId, TipoProduto.Restaurante,
             300m, 100m, null, null, true, true, null, StockInicial: new StockInicialProduto(5, 100m, 0, null))).Esperar(HttpStatusCode.Created)).Ler<ProdutoDto>();
+        Assert.Equal("un", produto.Unidade);
         var artigoAntigo = produto.ArtigoId!.Value;
-        var recusa = await g.Put($"/api/produtos/{produto.Id}", Produto(produto, U("kg"))).Esperar(HttpStatusCode.UnprocessableEntity);
-        Assert.Equal("UnidadeMedidaId", await CampoDoErroAsync(recusa));
+        var codigoArtigo = (await g.Obter<ArtigoDto>($"/api/stock/artigos/{artigoAntigo}")).Codigo;
+        var pedido = await c.AbrirMesaAsync(g, c.Mesa1, (produto, 1));
+        await c.PagarAsync(g, pedido.Id, "DINHEIRO", pedido.Total).Esperar(HttpStatusCode.Created);
 
-        // Stock acertado para zero: passa a kg com um artigo novo (o antigo fica inactivo com o histórico em «un»).
-        var principal = (await g.Obter<List<ArmazemDto>>("/api/stock/armazens")).Single(a => a.Principal).Id;
-        await g.Post("/api/stock/ajustes", new AjustarStock(artigoAntigo, principal, TipoMovimentoStock.Ajuste, -5, "Acerto para mudar a unidade")).Esperar(HttpStatusCode.OK);
+        // un → kg com stock: pede a conversão (no campo dela); com «1 un = 0,5 kg» passa.
         produto = await g.Obter<ProdutoDto>($"/api/produtos/{produto.Id}");
-        var emKg = await (await g.Put($"/api/produtos/{produto.Id}", Produto(produto, U("kg"))).Esperar(HttpStatusCode.OK)).Ler<ProdutoDto>();
+        var recusa = await g.Put($"/api/produtos/{produto.Id}", Produto(produto, U("kg"))).Esperar(HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("FactorUnidade", await CampoDoErroAsync(recusa));
+        var emKg = await (await g.Put($"/api/produtos/{produto.Id}", Produto(produto, U("kg")) with { FactorUnidade = 0.5m }).Esperar(HttpStatusCode.OK)).Ler<ProdutoDto>();
         Assert.Equal("kg", emKg.Unidade);
         Assert.NotEqual(artigoAntigo, emKg.ArtigoId);
+
+        // O antigo fica inactivo, com o histórico em «un» e o código arquivado; o novo tem o código, o stock convertido e o mesmo valor.
         var antigo = await g.Obter<ArtigoDto>($"/api/stock/artigos/{artigoAntigo}");
         var novo = await g.Obter<ArtigoDto>($"/api/stock/artigos/{emKg.ArtigoId}");
-        Assert.Equal(("un", false), (antigo.Unidade, antigo.Activo));
-        Assert.Equal(("kg", true, emKg.Nome), (novo.Unidade, novo.Activo, novo.Nome));
+        Assert.Equal(("un", false, 0m, $"{codigoArtigo}-UN"), (antigo.Unidade, antigo.Activo, antigo.Saldo, antigo.Codigo));
+        Assert.Equal(("kg", true, 2m, 200m, codigoArtigo), (novo.Unidade, novo.Activo, novo.Saldo, novo.CustoMedio, novo.Codigo));
+        Assert.Equal((novo.Id, artigoAntigo), (antigo.Seguinte?.Id, novo.Anterior?.Id));
+        await using (var db = app.CriarContexto())
+        {
+            Assert.Equal(3, await db.MovimentosStock.CountAsync(m => m.ArtigoId == artigoAntigo)); // inicial, venda e mudança
+            var entrada = await db.MovimentosStock.SingleAsync(m => m.ArtigoId == novo.Id);
+            Assert.Equal((TipoMovimentoStock.MudancaUnidade, 2m), (entrada.Tipo, entrada.Quantidade));
+            Assert.True(await db.RegistosAuditoria.AnyAsync(r => r.Accao == "artigo.mudar-unidade" && r.EntidadeId == novo.Id.ToString()));
+        }
 
-        // Com movimentos e da mesma natureza (kg → g): o stock continua em kg e cada venda de 1 g baixa 0,001 kg.
-        await g.Post("/api/stock/ajustes", new AjustarStock(novo.Id, principal, TipoMovimentoStock.Ajuste, 2, "Entrada")).Esperar(HttpStatusCode.OK);
-        var emGramas = await (await g.Put($"/api/produtos/{produto.Id}", Produto(emKg, U("g"))).Esperar(HttpStatusCode.OK)).Ler<ProdutoDto>();
-        Assert.Equal(("g", novo.Id), (emGramas.Unidade, emGramas.ArtigoId));
-        Assert.Equal("kg", (await g.Obter<ArtigoDto>($"/api/stock/artigos/{novo.Id}")).Unidade);
-        var pedido = await c.AbrirMesaAsync(g, c.Mesa1, (emGramas, 500));
+        // Cada venda baixa 1 × a unidade do produto: 1,5 kg.
+        pedido = await c.AbrirMesaAsync(g, c.Mesa1, (emKg, 1.5m));
         await c.PagarAsync(g, pedido.Id, "DINHEIRO", pedido.Total).Esperar(HttpStatusCode.Created);
-        Assert.Equal(1.5m, (await g.Obter<ArtigoDto>($"/api/stock/artigos/{novo.Id}")).Saldo);
+        Assert.Equal(0.5m, (await g.Obter<ArtigoDto>($"/api/stock/artigos/{novo.Id}")).Saldo);
+
+        // kg → g (mesmo tipo): conversão automática, 0,5 kg = 500 g; vende-se 200 g.
+        emKg = await g.Obter<ProdutoDto>($"/api/produtos/{produto.Id}");
+        var emGramas = await (await g.Put($"/api/produtos/{produto.Id}", Produto(emKg, U("g"))).Esperar(HttpStatusCode.OK)).Ler<ProdutoDto>();
+        var gramas = await g.Obter<ArtigoDto>($"/api/stock/artigos/{emGramas.ArtigoId}");
+        Assert.Equal(("g", 500m, 0.2m), (gramas.Unidade, gramas.Saldo, gramas.CustoMedio));
+        pedido = await c.AbrirMesaAsync(g, c.Mesa1, (emGramas, 200));
+        await c.PagarAsync(g, pedido.Id, "DINHEIRO", pedido.Total).Esperar(HttpStatusCode.Created);
+        Assert.Equal(300m, (await g.Obter<ArtigoDto>($"/api/stock/artigos/{gramas.Id}")).Saldo);
+
+        // As vendas guardam a unidade em que foram feitas (o relatório separa-as).
+        await using (var db = app.CriarContexto())
+            Assert.Equal(["un", "kg", "g"], await db.PedidoItens.Where(i => i.ProdutoId == produto.Id).OrderBy(i => i.Id).Select(i => i.Unidade).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Mudar_a_unidade_de_um_artigo_converte_o_stock_e_as_fichas_tecnicas()
+    {
+        var c = await CenarioVenda.CriarAsync(app);
+        var g = c.Gerente;
+        var unidades = await g.Obter<List<UnidadeDto>>("/api/stock/unidades");
+        int U(string codigo) => unidades.Single(u => u.Codigo == codigo).Id;
+        GuardarArtigo Edicao(ArtigoDto a, int unidade, decimal? factor = null) => new(null, a.Nome, a.Tipo, unidade, a.StockMinimo, false, FactorUnidade: factor);
+
+        // Sem movimentos: muda no próprio artigo, sem pedir a conversão.
+        var livre = await (await g.Post("/api/stock/artigos", new GuardarArtigo(null, Unico("Ovos ", 20), TipoArtigo.Ingrediente, U("un"), 0, false))
+            .Esperar(HttpStatusCode.OK)).Ler<ArtigoDto>();
+        var livreKg = await (await g.Put($"/api/stock/artigos/{livre.Id}", Edicao(livre, U("kg"))).Esperar(HttpStatusCode.OK)).Ler<ArtigoDto>();
+        Assert.Equal((livre.Id, "kg"), (livreKg.Id, livreKg.Unidade));
+
+        // Farinha: 10 kg a 50 MT/kg e uma ficha com 300 g por prato. Passa a pacotes (un) de 0,5 kg: 1 kg = 2 un.
+        var farinha = await (await g.Post("/api/stock/artigos", new GuardarArtigo(null, Unico("Farinha ", 20), TipoArtigo.Ingrediente, U("kg"), 1, false,
+            StockInicial: new StockInicialArtigo(10, 50m))).Esperar(HttpStatusCode.OK)).Ler<ArtigoDto>();
+        await g.Put($"/api/receitas/produtos/{c.Prato.Id}", new GuardarReceita([new NovaLinhaReceita(farinha.Id, 300, U("g"))], null)).Esperar(HttpStatusCode.OK);
+        var recusa = await g.Put($"/api/stock/artigos/{farinha.Id}", Edicao(farinha, U("un"))).Esperar(HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("FactorUnidade", await CampoDoErroAsync(recusa));
+        var pacotes = await (await g.Put($"/api/stock/artigos/{farinha.Id}", Edicao(farinha, U("un"), 2m)).Esperar(HttpStatusCode.OK)).Ler<ArtigoDto>();
+        Assert.NotEqual(farinha.Id, pacotes.Id);
+        Assert.Equal(("un", 20m, 25m, 2m, farinha.Codigo), (pacotes.Unidade, pacotes.Saldo, pacotes.CustoMedio, pacotes.StockMinimo, pacotes.Codigo));
+
+        // Ficha técnica: versão nova com 0,6 un (300 g = 0,3 kg = 0,6 un); a anterior fica no histórico.
+        var versoes = await g.Obter<List<ReceitaDto>>($"/api/receitas/produtos/{c.Prato.Id}");
+        var activa = versoes.Single(v => v.Activa).Linhas.Single();
+        var anterior = versoes.Single(v => v.Versao == versoes.Single(x => x.Activa).Versao - 1).Linhas.Single();
+        Assert.Equal((pacotes.Id, 0.6m, "un"), (activa.ArtigoId, activa.Quantidade, activa.Unidade));
+        Assert.Equal((farinha.Id, 300m, "g"), (anterior.ArtigoId, anterior.Quantidade, anterior.Unidade));
+        var pedido = await c.AbrirMesaAsync(g, c.Mesa1, (c.Prato, 2));
+        await c.PagarAsync(g, pedido.Id, "DINHEIRO", pedido.Total).Esperar(HttpStatusCode.Created);
+        Assert.Equal(18.8m, (await g.Obter<ArtigoDto>($"/api/stock/artigos/{pacotes.Id}")).Saldo);
+
+        // A unidade padrão não se desactiva.
+        await g.Post($"/api/stock/unidades/{U("un")}/activo", new { activo = false }).Esperar(HttpStatusCode.UnprocessableEntity);
     }
 
     [Fact]

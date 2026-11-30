@@ -79,6 +79,8 @@ public class PedidoItem : EntidadeAuditavel
     public string NomeProduto { get; set; } = string.Empty;
     public decimal PrecoUnitario { get; set; }
     public decimal TaxaImpostoPercentagem { get; set; }
+    /// <summary>Unidade de venda (código, ex.: «un», «kg») no momento da venda: o produto pode mudar de unidade depois.</summary>
+    public string Unidade { get; set; } = "un";
 
     public decimal Quantidade { get; set; }
     /// <summary>Desconto da linha (hoje: o da promoção, recalculado por <see cref="CalculoPedido"/>).</summary>

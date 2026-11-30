@@ -170,6 +170,7 @@ public class PedidoItemConfig : IEntityTypeConfiguration<PedidoItem>
     public void Configure(EntityTypeBuilder<PedidoItem> e)
     {
         e.Property(x => x.NomeProduto).HasMaxLength(150).IsRequired();
+        e.Property(x => x.Unidade).HasMaxLength(10).IsRequired().HasDefaultValue("un");
         e.Property(x => x.Acompanhamentos).HasMaxLength(500);
         e.HasOne(x => x.Promocao).WithMany().HasForeignKey(x => x.PromocaoId).OnDelete(DeleteBehavior.Restrict);
         e.Property(x => x.PromocaoValor).HasPrecision(18, 2);

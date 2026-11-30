@@ -120,7 +120,9 @@ public record GuardarProduto(
     /// <summary>Código do produto na balança (PLU) das etiquetas com peso ou preço.</summary>
     [Range(1, 999999, ErrorMessage = "O código na balança é um número de 1 a 999999.")] int? CodigoBalanca = null,
     /// <summary>Preços nas tabelas de preço (vazio = preço normal). Null = não mexe nos preços por tabela.</summary>
-    IReadOnlyList<PrecoTabelaProduto>? Precos = null);
+    IReadOnlyList<PrecoTabelaProduto>? Precos = null,
+    /// <summary>Mudança de unidade (edição): quanto vale 1 unidade antiga na nova (ex.: 1 un = 0,25 kg). Só entre tipos diferentes e quando há stock ou fichas a converter.</summary>
+    [Range(typeof(decimal), "0.000001", "1000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true, ErrorMessage = "A conversão tem de ser um número positivo.")] decimal? FactorUnidade = null);
 
 public record FiltroProdutos(
     string? Pesquisa,

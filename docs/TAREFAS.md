@@ -696,3 +696,13 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Impressão directa (Windows): drivers que indicam quase a largura do papel ficam limitados a 72/48 mm e centrados
 - [x] Rótulo e valor que não cabem lado a lado: o valor passa para a linha de baixo; palavras muito compridas partem
 - [ ] Verificar no restaurante com a térmica real (linha A3 de `VERIFICACAO_RESTAURANTE.md`)
+
+## Mudar a unidade dos produtos e dos artigos quando se quiser (30/11/2026)
+- [x] Produto e artigo de stock mudam de unidade a qualquer momento, com ou sem stock; o histórico nunca muda
+- [x] Com movimentos: nasce um artigo novo na unidade nova com o mesmo código; o antigo fica inactivo com o código arquivado («A0003-UN») e os movimentos na unidade dele; o stock de cada armazém passa para o novo, convertido e com o mesmo valor (movimentos «Mudança de unidade»)
+- [x] Conversão automática no mesmo tipo (kg ↔ g, l ↔ ml); entre tipos diferentes (un → kg) o ecrã pede «1 un equivale a … kg», só obrigatória quando há stock, movimentos ou fichas a converter
+- [x] Fichas técnicas activas passam ao artigo novo numa versão nova, com as quantidades convertidas; acompanhamentos também; compras por confirmar e inventários abertos com o artigo impedem a mudança (mensagem clara)
+- [x] Ficha do artigo mostra o artigo anterior e o seguinte; auditoria «artigo.mudar-unidade»
+- [x] Cada linha vendida guarda a unidade da venda; o relatório de vendas separa o produto por unidade; vendas antigas preenchidas com a unidade actual (migration `MudancaUnidade` só aditiva)
+- [x] «Unidade» é a unidade padrão: proposta nos produtos e nos artigos novos (os artigos começavam em kg), na importação sem coluna de unidade; assinalada em Stock → Unidades, não se desactiva nem muda de tipo; o arranque reactiva-a
+- [ ] Verificar no restaurante: mudar a unidade de um produto com stock e ver o stock convertido e o histórico no artigo anterior
