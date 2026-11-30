@@ -8,7 +8,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LAMGestRestaurant.Application.Pessoal;
 
-public record LeitorAssiduidadeDto(int Id, string NumeroSerie, string Nome, bool Activo, DateTime CriadoEmUtc, DateTime? UltimoContactoUtc, string? EnderecoIp, int Marcacoes);
+public record LeitorAssiduidadeDto(int Id, string NumeroSerie, string Nome, bool Activo, DateTime CriadoEmUtc, DateTime? UltimoContactoUtc, string? EnderecoIp, int Marcacoes,
+    ModoLeitor Modo, int? Porta, bool TemChave, string? Modelo, DateTime? UltimaLeituraUtc, string? UltimoErro, DateTime? UltimoErroUtc);
+
+/// <summary>Leitor pela rede: o servidor liga-se a este IP e porta. Palavra-passe (Comm Key): null = manter a actual; 0 = sem palavra-passe.</summary>
+public record GuardarLeitorRede([Required(ErrorMessage = "Indique o nome.")][StringLength(100)] string Nome,
+    [Required(ErrorMessage = "Indique o endereço IP do leitor.")][StringLength(45)] string Ip,
+    [Range(1, 65535, ErrorMessage = "Porta de 1 a 65535.")] int Porta,
+    [Range(0, 999999, ErrorMessage = "A palavra-passe de comunicação é um número de 0 a 999999.")] int? ChaveComunicacao);
+
+public record TesteLeitorRede(LeitorAssiduidadeDto Leitor, InfoLeitorRede Info, int? DiferencaHoraSegundos);
+public record LeituraLeitorRede(LeitorAssiduidadeDto Leitor, int Lidas, int Novas);
 public record AlterarLeitor([Required, StringLength(100)] string Nome, bool Activo);
 
 public record MarcacaoDto(int Id, int? FuncionarioId, string? Funcionario, string NumeroLeitor, DateTime DataUtc, string? Leitor, OrigemMarcacao Origem,
@@ -57,8 +67,11 @@ public record ResultadoImportacaoMarcacoes(int Linhas, int Novas, int Repetidas,
 /// justificações nunca se apagam: anulam-se com motivo. Só contam as marcações de leitores activos (ou importadas/manuais).
 /// </summary>
 public partial class ServicoAssiduidade(IAppDbContext db, IUtilizadorActual actual, IAuditoria auditoria, ConfiguracoesSistema config,
-    IConsultaUtilizadores utilizadores, TimeProvider relogio)
+    IConsultaUtilizadores utilizadores, TimeProvider relogio, IClienteLeitorRede clienteRede, ICifraSegredos cifra)
 {
+    /// <summary>Uma leitura de cada vez por leitor (a automática e o «Ler agora» não se cruzam).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, SemaphoreSlim> AALer = new();
+
     public const int MaximoDias = 92;
 
     [GeneratedRegex(@"^\s*""?([0-9A-Za-z]{1,20})""?\s*[\t,; ]\s*""?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?|\d{2}/\d{2}/\d{4} \d{2}:\d{2}(?::\d{2})?)")]
@@ -111,7 +124,7 @@ public partial class ServicoAssiduidade(IAppDbContext db, IUtilizadorActual actu
             auditoria.Registar("assiduidade.leitor-novo", "LeitorAssiduidade", null, new { NumeroSerie = sn, Ip = ip });
         }
         leitor.UltimoContactoUtc = Agora;
-        leitor.EnderecoIp = ip;
+        if (leitor.Modo == ModoLeitor.Envio) leitor.EnderecoIp = ip;
         await db.SaveChangesAsync();
         return leitor;
     }
@@ -119,8 +132,11 @@ public partial class ServicoAssiduidade(IAppDbContext db, IUtilizadorActual actu
     public async Task<IReadOnlyList<LeitorAssiduidadeDto>> LeitoresAsync(CancellationToken ct) =>
         await db.LeitoresAssiduidade.AsNoTracking().OrderByDescending(l => l.Activo).ThenBy(l => l.Nome)
             .Select(l => new LeitorAssiduidadeDto(l.Id, l.NumeroSerie, l.Nome, l.Activo, l.CriadoEmUtc, l.UltimoContactoUtc, l.EnderecoIp,
-                db.MarcacoesAssiduidade.Count(m => m.LeitorAssiduidadeId == l.Id)))
+                db.MarcacoesAssiduidade.Count(m => m.LeitorAssiduidadeId == l.Id), l.Modo, l.Porta, l.ChaveCifrada != null, l.Modelo,
+                l.UltimaLeituraUtc, l.UltimoErro, l.UltimoErroUtc))
             .ToListAsync(ct);
+
+    private async Task<LeitorAssiduidadeDto> LeitorDtoAsync(int id) => (await LeitoresAsync(default)).Single(x => x.Id == id);
 
     public async Task<LeitorAssiduidadeDto> AlterarLeitorAsync(int id, AlterarLeitor dados)
     {
@@ -130,8 +146,215 @@ public partial class ServicoAssiduidade(IAppDbContext db, IUtilizadorActual actu
         l.Nome = dados.Nome.Trim();
         l.Activo = dados.Activo;
         await db.SaveChangesAsync();
-        return (await LeitoresAsync(default)).Single(x => x.Id == id);
+        return await LeitorDtoAsync(id);
     }
+
+    // ---------------- Leitores pela rede (o servidor liga-se ao IP do leitor) ----------------
+
+    /// <summary>
+    /// Novo leitor pela rede, já activo. Tenta logo ligar-se para saber o número de série e o modelo; se o leitor não responder,
+    /// fica registado com o erro (e um número provisório) e a leitura automática tenta de novo.
+    /// </summary>
+    public async Task<LeitorAssiduidadeDto> CriarLeitorRedeAsync(GuardarLeitorRede dados, CancellationToken ct)
+    {
+        var ip = ValidarIp(dados.Ip);
+        if (await db.LeitoresAssiduidade.AnyAsync(l => l.Modo == ModoLeitor.Rede && l.EnderecoIp == ip && l.Porta == dados.Porta, ct))
+            throw new RegraNegocioException($"Já existe um leitor em {ip}:{dados.Porta}.");
+        var chave = dados.ChaveComunicacao ?? 0;
+        var provisorio = "REDE" + new string(ip.Where(char.IsAsciiLetterOrDigit).ToArray()) + dados.Porta.ToString(CultureInfo.InvariantCulture);
+        var leitor = new LeitorAssiduidade
+        {
+            NumeroSerie = provisorio.Length > 50 ? provisorio[..50] : provisorio, Nome = dados.Nome.Trim(), Activo = true, CriadoEmUtc = Agora,
+            Modo = ModoLeitor.Rede, EnderecoIp = ip, Porta = dados.Porta, ChaveCifrada = chave == 0 ? null : cifra.Cifrar(chave.ToString(CultureInfo.InvariantCulture)),
+        };
+        try
+        {
+            var info = await clienteRede.InfoAsync(new EnderecoLeitorRede(ip, dados.Porta, chave), ct);
+            if (NumeroSerieValido(info.NumeroSerie) is { } sn)
+            {
+                var outro = await db.LeitoresAssiduidade.AsNoTracking().FirstOrDefaultAsync(l => l.NumeroSerie == sn, ct);
+                if (outro is not null)
+                    throw new RegraNegocioException($"Este leitor (n.º de série {sn}) já está registado como «{outro.Nome}».");
+                leitor.NumeroSerie = sn;
+            }
+            leitor.Modelo = Cortar(info.Modelo, 100);
+            leitor.UltimoContactoUtc = Agora;
+        }
+        catch (FalhaLeitorRedeException ex)
+        {
+            leitor.UltimoErro = Cortar(ex.Message, 300);
+            leitor.UltimoErroUtc = Agora;
+        }
+        if (await db.LeitoresAssiduidade.AnyAsync(l => l.NumeroSerie == leitor.NumeroSerie, ct))
+            throw new RegraNegocioException($"Já existe um leitor em {ip}:{dados.Porta}.");
+        db.LeitoresAssiduidade.Add(leitor);
+        await db.SaveChangesAsync(ct);
+        auditoria.Registar("assiduidade.leitor-rede-criar", "LeitorAssiduidade", leitor.Id,
+            new { leitor.Nome, leitor.NumeroSerie, Ip = ip, dados.Porta, ComPalavraPasse = chave != 0, leitor.UltimoErro });
+        await db.SaveChangesAsync(ct);
+        return await LeitorDtoAsync(leitor.Id);
+    }
+
+    public async Task<LeitorAssiduidadeDto> EditarLeitorRedeAsync(int id, GuardarLeitorRede dados, CancellationToken ct)
+    {
+        var l = await LeitorRedeAsync(id, ct);
+        var ip = ValidarIp(dados.Ip);
+        if (await db.LeitoresAssiduidade.AnyAsync(o => o.Id != id && o.Modo == ModoLeitor.Rede && o.EnderecoIp == ip && o.Porta == dados.Porta, ct))
+            throw new RegraNegocioException($"Já existe um leitor em {ip}:{dados.Porta}.");
+        auditoria.Registar("assiduidade.leitor-rede-editar", "LeitorAssiduidade", id,
+            new { l.NumeroSerie, Nome = dados.Nome.Trim(), Ip = ip, dados.Porta, PalavraPasseAlterada = dados.ChaveComunicacao is not null });
+        l.Nome = dados.Nome.Trim();
+        l.EnderecoIp = ip;
+        l.Porta = dados.Porta;
+        if (dados.ChaveComunicacao is int chave)
+            l.ChaveCifrada = chave == 0 ? null : cifra.Cifrar(chave.ToString(CultureInfo.InvariantCulture));
+        await db.SaveChangesAsync(ct);
+        return await LeitorDtoAsync(id);
+    }
+
+    /// <summary>Liga-se ao leitor e devolve o que ele diz de si (série, modelo, registos, hora); actualiza o estado.</summary>
+    public async Task<TesteLeitorRede> TestarLeitorRedeAsync(int id, CancellationToken ct)
+    {
+        var l = await LeitorRedeAsync(id, ct);
+        var info = await ComLeitorAsync(l, e => clienteRede.InfoAsync(e, ct), ct);
+        l.Modelo = Cortar(info.Modelo, 100) ?? l.Modelo;
+        if (l.NumeroSerie.StartsWith("REDE", StringComparison.Ordinal) && NumeroSerieValido(info.NumeroSerie) is { } sn
+            && !await db.LeitoresAssiduidade.AnyAsync(o => o.NumeroSerie == sn, ct))
+            l.NumeroSerie = sn;
+        await db.SaveChangesAsync(ct);
+        int? diferenca = null;
+        if (info.HoraLeitor is DateTime hora)
+        {
+            var agoraLocal = TimeZoneInfo.ConvertTimeFromUtc(Agora, await config.FusoAsync());
+            diferenca = (int)Math.Round((hora - agoraLocal).TotalSeconds);
+        }
+        return new TesteLeitorRede(await LeitorDtoAsync(id), info, diferenca);
+    }
+
+    /// <summary>Acerta o relógio do leitor pela hora do servidor (no fuso configurado).</summary>
+    public async Task<LeitorAssiduidadeDto> AcertarHoraLeitorAsync(int id, CancellationToken ct)
+    {
+        var l = await LeitorRedeAsync(id, ct);
+        var agoraLocal = TimeZoneInfo.ConvertTimeFromUtc(Agora, await config.FusoAsync());
+        await ComLeitorAsync(l, async e => { await clienteRede.AcertarHoraAsync(e, agoraLocal, ct); return true; }, ct);
+        auditoria.Registar("assiduidade.leitor-hora", "LeitorAssiduidade", id, new { l.NumeroSerie, Hora = agoraLocal });
+        await db.SaveChangesAsync(ct);
+        return await LeitorDtoAsync(id);
+    }
+
+    /// <summary>«Ler agora»: lê as marcações do leitor (só as novas entram).</summary>
+    public async Task<LeituraLeitorRede> LerLeitorRedeAsync(int id, CancellationToken ct)
+    {
+        var l = await LeitorRedeAsync(id, ct);
+        var (lidas, novas) = await LerAsync(l, ct);
+        return new LeituraLeitorRede(await LeitorDtoAsync(id), lidas, novas);
+    }
+
+    /// <summary>Leitura automática (em segundo plano): todos os leitores activos pela rede; um leitor desligado não impede os outros.</summary>
+    public async Task<int> LerTodosLeitoresRedeAsync(CancellationToken ct)
+    {
+        var ids = await db.LeitoresAssiduidade.Where(l => l.Activo && l.Modo == ModoLeitor.Rede).Select(l => l.Id).ToListAsync(ct);
+        var novas = 0;
+        foreach (var id in ids)
+        {
+            try
+            {
+                var l = await db.LeitoresAssiduidade.FirstAsync(x => x.Id == id, ct);
+                novas += (await LerAsync(l, ct)).Novas;
+            }
+            catch (RegraNegocioException)
+            {
+                // o erro ficou gravado no leitor e aparece em Assiduidade → Leitores
+            }
+        }
+        return novas;
+    }
+
+    private async Task<(int Lidas, int Novas)> LerAsync(LeitorAssiduidade l, CancellationToken ct)
+    {
+        var trinco = AALer.GetOrAdd(l.Id, _ => new SemaphoreSlim(1, 1));
+        await trinco.WaitAsync(ct);
+        try
+        {
+            await db.Entry(l).ReloadAsync(ct); // outra leitura pode ter acabado entretanto
+            var lidas = await ComLeitorAsync(l, e => clienteRede.MarcacoesAsync(e, ct), ct);
+            var fuso = await config.FusoAsync();
+            var limite = l.UltimaMarcacaoUtc?.AddDays(-1);
+            var maximo = Agora.AddDays(1); // relógio do leitor muito adiantado: não entra
+            var validas = new List<(string Numero, DateTime Utc)>();
+            foreach (var m in lidas)
+            {
+                if (m.Numero.Length is 0 or > 20 || !m.Numero.All(char.IsAsciiLetterOrDigit)) continue;
+                DateTime utc;
+                try { utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(m.Local, DateTimeKind.Unspecified), fuso); }
+                catch (ArgumentException) { continue; }
+                if (utc > maximo || (limite is DateTime li && utc < li)) continue;
+                validas.Add((m.Numero, utc));
+            }
+            var novas = await GravarAsync(validas, OrigemMarcacao.Leitor, l.Id);
+            if (validas.Count > 0)
+            {
+                var maisRecente = validas.Max(v => v.Utc);
+                if (l.UltimaMarcacaoUtc is not DateTime u || maisRecente > u) l.UltimaMarcacaoUtc = maisRecente;
+            }
+            l.UltimaLeituraUtc = Agora;
+            await db.SaveChangesAsync(ct);
+            return (lidas.Count, novas);
+        }
+        finally
+        {
+            trinco.Release();
+        }
+    }
+
+    /// <summary>Fala com o leitor; o sucesso limpa o erro e o insucesso fica gravado no leitor (e chega ao utilizador como aviso).</summary>
+    private async Task<T> ComLeitorAsync<T>(LeitorAssiduidade l, Func<EnderecoLeitorRede, Task<T>> accao, CancellationToken ct)
+    {
+        try
+        {
+            var chave = 0;
+            if (l.ChaveCifrada is not null)
+            {
+                var texto = cifra.Decifrar(l.ChaveCifrada);
+                if (!int.TryParse(texto, NumberStyles.None, CultureInfo.InvariantCulture, out chave))
+                    throw new FalhaLeitorRedeException("Não foi possível ler a palavra-passe de comunicação guardada: volte a escrevê-la em Editar.");
+            }
+            var resultado = await accao(new EnderecoLeitorRede(l.EnderecoIp ?? "", l.Porta ?? 4370, chave));
+            l.UltimoContactoUtc = Agora;
+            l.UltimoErro = null;
+            l.UltimoErroUtc = null;
+            return resultado;
+        }
+        catch (FalhaLeitorRedeException ex)
+        {
+            l.UltimoErro = Cortar(ex.Message, 300);
+            l.UltimoErroUtc = Agora;
+            await db.SaveChangesAsync(ct);
+            throw new RegraNegocioException($"{l.Nome}: {ex.Message}");
+        }
+    }
+
+    private async Task<LeitorAssiduidade> LeitorRedeAsync(int id, CancellationToken ct)
+    {
+        var l = await db.LeitoresAssiduidade.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw new NaoEncontradoException("Leitor não encontrado.");
+        if (l.Modo != ModoLeitor.Rede) throw new RegraNegocioException("Este leitor envia as marcações sozinho (não é lido pela rede).");
+        return l;
+    }
+
+    /// <summary>Só endereços IP (sem nomes): o servidor liga-se apenas ao aparelho indicado por quem gere as configurações.</summary>
+    private static string ValidarIp(string texto)
+    {
+        var t = texto.Trim();
+        if (!System.Net.IPAddress.TryParse(t, out var ip) || (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && t.Count(c => c == '.') != 3)
+            || ip.Equals(System.Net.IPAddress.Any) || ip.Equals(System.Net.IPAddress.Broadcast) || ip.Equals(System.Net.IPAddress.IPv6Any))
+            throw new RegraNegocioException("Endereço IP inválido (ex.: 192.168.1.50).");
+        return ip.ToString();
+    }
+
+    private static string? NumeroSerieValido(string? sn) =>
+        sn?.Trim() is { Length: > 0 and <= 50 } t && t.All(char.IsAsciiLetterOrDigit) ? t : null;
+
+    private static string? Cortar(string? t, int n) => t is null ? null : t.Length > n ? t[..n] : t;
 
     // ---------------- Marcações ----------------
 

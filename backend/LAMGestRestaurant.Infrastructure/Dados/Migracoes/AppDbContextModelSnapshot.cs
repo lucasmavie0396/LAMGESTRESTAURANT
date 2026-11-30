@@ -2495,12 +2495,25 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<bool>("Activo")
                         .HasColumnType("bit");
 
+                    b.Property<string>("ChaveCifrada")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<DateTime>("CriadoEmUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("EnderecoIp")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Modelo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Modo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("Nome")
                         .IsRequired()
@@ -2512,7 +2525,23 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<int?>("Porta")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UltimaLeituraUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UltimaMarcacaoUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("UltimoContactoUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UltimoErro")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime?>("UltimoErroUtc")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");

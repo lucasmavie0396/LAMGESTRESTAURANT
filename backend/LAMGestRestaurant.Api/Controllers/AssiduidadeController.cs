@@ -82,6 +82,27 @@ public class AssiduidadeController(ServicoAssiduidade assiduidade) : ControllerB
     [HttpPut("leitores/{id:int}")]
     [ExigePermissao(Permissoes.ConfiguracoesGerir)]
     public Task<LeitorAssiduidadeDto> AlterarLeitor(int id, AlterarLeitor dados) => assiduidade.AlterarLeitorAsync(id, dados);
+
+    /// <summary>Leitor pela rede: o servidor liga-se ao IP do leitor (ZKTeco, TCP 4370) e lê as marcações de x em x minutos.</summary>
+    [HttpPost("leitores/rede")]
+    [ExigePermissao(Permissoes.ConfiguracoesGerir)]
+    public Task<LeitorAssiduidadeDto> CriarLeitorRede(GuardarLeitorRede dados, CancellationToken ct) => assiduidade.CriarLeitorRedeAsync(dados, ct);
+
+    [HttpPut("leitores/{id:int}/rede")]
+    [ExigePermissao(Permissoes.ConfiguracoesGerir)]
+    public Task<LeitorAssiduidadeDto> EditarLeitorRede(int id, GuardarLeitorRede dados, CancellationToken ct) => assiduidade.EditarLeitorRedeAsync(id, dados, ct);
+
+    [HttpPost("leitores/{id:int}/testar")]
+    [ExigePermissao(Permissoes.ConfiguracoesGerir)]
+    public Task<TesteLeitorRede> TestarLeitor(int id, CancellationToken ct) => assiduidade.TestarLeitorRedeAsync(id, ct);
+
+    [HttpPost("leitores/{id:int}/acertar-hora")]
+    [ExigePermissao(Permissoes.ConfiguracoesGerir)]
+    public Task<LeitorAssiduidadeDto> AcertarHora(int id, CancellationToken ct) => assiduidade.AcertarHoraLeitorAsync(id, ct);
+
+    [HttpPost("leitores/{id:int}/ler")]
+    [ExigeAlgumaPermissao(Permissoes.AssiduidadeCorrigir, Permissoes.ConfiguracoesGerir)]
+    public Task<LeituraLeitorRede> LerLeitor(int id, CancellationToken ct) => assiduidade.LerLeitorRedeAsync(id, ct);
 }
 
 /// <summary>

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { CalendarX, Clock, Fingerprint, Loader2, Pencil, Plus, Upload } from 'lucide-react'
+import { CalendarX, Clock, Fingerprint, Loader2, Network, Pencil, PlugZap, Plus, RefreshCw, Upload } from 'lucide-react'
 import { api, query } from '../../api/cliente'
 import { ExportarLista } from '../../components/ExportarLista'
 import { Alerta, Carregando, Etiqueta, Modal, Vazio } from '../../components/ui'
@@ -8,7 +8,8 @@ import { useLigacao } from '../../contexts/LigacaoContext'
 import { useSessao } from '../../contexts/SessaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import type {
-  EstadoHoje, FolhaPonto, Funcionario, HorarioDia, HorarioFuncionario, LeitorAssiduidade, MarcacaoAssiduidade, ResultadoImportacaoMarcacoes, SituacaoDia,
+  EstadoHoje, FolhaPonto, Funcionario, HorarioDia, HorarioFuncionario, LeitorAssiduidade, LeituraLeitorRede, MarcacaoAssiduidade, ResultadoImportacaoMarcacoes, SituacaoDia,
+  TesteLeitorRede,
   TipoJustificacao,
 } from '../../types/api'
 import { dataCurta, hojeIso, horaLocal, somarDias } from '../../utils/datas'
@@ -45,7 +46,7 @@ export function Assiduidade() {
       {vista === 'folha' && <Folha podeCorrigir={tem('assiduidade.corrigir')} />}
       {vista === 'marcacoes' && <Marcacoes podeCorrigir={tem('assiduidade.corrigir')} />}
       {vista === 'horarios' && <Horarios podeCorrigir={tem('assiduidade.corrigir')} />}
-      {vista === 'leitores' && <Leitores podeGerir={tem('configuracoes.gerir')} />}
+      {vista === 'leitores' && <Leitores podeGerir={tem('configuracoes.gerir')} podeLer={tem('configuracoes.gerir') || tem('assiduidade.corrigir')} />}
     </div>
   )
 }
@@ -367,46 +368,153 @@ function EditarHorario({ horario, aoFechar }: { horario: HorarioFuncionario; aoF
   )
 }
 
-function Leitores({ podeGerir }: { podeGerir: boolean }) {
+function Leitores({ podeGerir, podeLer }: { podeGerir: boolean; podeLer: boolean }) {
   const avisos = useAvisos()
   const lista = useDados(() => api.get<LeitorAssiduidade[]>('/api/assiduidade/leitores'), [])
+  const [form, setForm] = useState<LeitorAssiduidade | 'novo' | null>(null)
+  const [aTrabalhar, setATrabalhar] = useState<string | null>(null)
   const servidor = `${window.location.protocol === 'https:' ? 'http' : window.location.protocol.replace(':', '')}://${window.location.hostname}`
-  const alterar = async (l: LeitorAssiduidade, activo: boolean, nome = l.nome) => {
+
+  const executar = async (chave: string, accao: () => Promise<void>) => {
+    setATrabalhar(chave)
     try {
-      await api.put(`/api/assiduidade/leitores/${l.id}`, { nome, activo })
-      avisos.sucesso(activo ? 'Leitor activado: as marcações dele passam a contar.' : 'Leitor desactivado.')
-      await lista.recarregar()
+      await accao()
     } catch (e) {
       avisos.erro(mensagemErro(e))
+    } finally {
+      setATrabalhar(null)
+      await lista.recarregar()
     }
   }
+  const alterar = (l: LeitorAssiduidade, activo: boolean, nome = l.nome) => executar(`a${l.id}`, async () => {
+    await api.put(`/api/assiduidade/leitores/${l.id}`, { nome, activo })
+    avisos.sucesso(activo ? 'Leitor activado: as marcações dele passam a contar.' : 'Leitor desactivado.')
+  })
+  const ler = (l: LeitorAssiduidade) => executar(`l${l.id}`, async () => {
+    const r = await api.post<LeituraLeitorRede>(`/api/assiduidade/leitores/${l.id}/ler`, {})
+    avisos.sucesso(`${l.nome}: ${r.lidas} marcação(ões) no leitor, ${r.novas} nova(s).`)
+  })
+  const testar = (l: LeitorAssiduidade) => executar(`t${l.id}`, async () => {
+    const r = await api.post<TesteLeitorRede>(`/api/assiduidade/leitores/${l.id}/testar`, {})
+    const d = r.diferencaHoraSegundos
+    const relogio = d === null ? '' : Math.abs(d) <= 120 ? ' · relógio certo' : ` · relógio ${d > 0 ? 'adiantado' : 'atrasado'} ${Math.round(Math.abs(d) / 60)} min: use «Acertar hora»`
+    avisos.sucesso(`Ligado: ${r.info.modelo ?? 'leitor'} · n.º de série ${r.info.numeroSerie ?? '—'} · ${r.info.utilizadores} utilizador(es), ${r.info.registos} marcação(ões)${relogio}`)
+  })
+  const acertarHora = (l: LeitorAssiduidade) => executar(`h${l.id}`, async () => {
+    await api.post(`/api/assiduidade/leitores/${l.id}/acertar-hora`, {})
+    avisos.sucesso('Hora do leitor acertada pela do servidor.')
+  })
+  const girar = (chave: string) => aTrabalhar === chave && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+
   return (
     <section className="cartao space-y-3 p-4">
-      <Alerta tipo="info" titulo="Ligar um leitor ZKTeco (ADMS / Push)">
-        No leitor: Menu → Comunicação → Cloud Server (ou ADMS): endereço do servidor <code>{servidor}</code>, porta <code>8080</code> (HTTP), HTTPS desligado.
-        O leitor aparece aqui sozinho, inactivo: active-o para as marcações contarem. Leitores sem esta função: exporte as marcações para uma pen e use
-        «Importar do leitor (ficheiro)» em Marcações.
-      </Alerta>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="max-w-3xl space-y-1 text-sm text-slate-600">
+          <p><strong>Pela rede</strong>: o servidor liga-se ao IP do leitor (ZKTeco, porta 4370) e lê as marcações a cada 2 minutos. Dê ao leitor um IP fixo (no leitor: Menu → Comunicação → Ethernet, ou reserve-o no router).</p>
+          <details>
+            <summary className="cursor-pointer text-primaria-700">Leitor que envia sozinho (ADMS / Cloud Server) ou sem rede</summary>
+            <p className="mt-1">No leitor: Menu → Comunicação → Cloud Server (ou ADMS): endereço do servidor <code>{servidor}</code>, porta <code>8080</code> (HTTP), HTTPS desligado.
+              O leitor aparece aqui sozinho, inactivo: active-o para as marcações contarem. Leitores sem rede: exporte as marcações para uma pen e use
+              «Importar do leitor (ficheiro)» em Marcações.</p>
+          </details>
+        </div>
+        {podeGerir && <button type="button" className="btn-primario" onClick={() => setForm('novo')}><Plus className="h-4 w-4" aria-hidden /> Adicionar leitor por IP</button>}
+      </div>
       {lista.erro && <Alerta tipo="erro">{lista.erro}</Alerta>}
       {!lista.dados && !lista.erro && <Carregando />}
-      {lista.dados?.length === 0 && <Vazio texto="Nenhum leitor contactou o servidor ainda." />}
+      {lista.dados?.length === 0 && <Vazio texto="Nenhum leitor ainda." />}
       <ul className="divide-y divide-slate-100">
         {lista.dados?.map((l) => (
           <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <div>
-              <p className="font-medium">{l.nome} {l.activo ? <Etiqueta cor="verde">Activo</Etiqueta> : <Etiqueta cor="amarelo">Inactivo</Etiqueta>}</p>
-              <p className="text-sm text-slate-600">N.º de série {l.numeroSerie}{l.enderecoIp && ` · ${l.enderecoIp}`} · último contacto {l.ultimoContactoUtc ? formatarDataHora(l.ultimoContactoUtc) : '—'} · {l.marcacoes} marcações</p>
+            <div className="min-w-0">
+              <p className="font-medium">{l.nome} {l.activo ? <Etiqueta cor="verde">Activo</Etiqueta> : <Etiqueta cor="amarelo">Inactivo</Etiqueta>}{' '}
+                {l.modo === 'Rede' ? <Etiqueta cor="azul">Pela rede</Etiqueta> : <Etiqueta cor="cinza">Envia sozinho</Etiqueta>}</p>
+              <p className="text-sm text-slate-600">
+                {l.modo === 'Rede' ? `${l.enderecoIp}:${l.porta}${l.temChave ? ' · com palavra-passe' : ''}` : l.enderecoIp ?? ''}
+                {l.modelo && ` · ${l.modelo}`} · n.º de série {l.numeroSerie} · {l.marcacoes} marcações
+              </p>
+              <p className="text-sm text-slate-600">
+                {l.modo === 'Rede' ? <>Última leitura {l.ultimaLeituraUtc ? formatarDataHora(l.ultimaLeituraUtc) : '—'}</> : <>Último contacto {l.ultimoContactoUtc ? formatarDataHora(l.ultimoContactoUtc) : '—'}</>}
+              </p>
+              {l.ultimoErro && <p className="text-sm text-red-700">{l.ultimoErroUtc && `${formatarDataHora(l.ultimoErroUtc)}: `}{l.ultimoErro}</p>}
             </div>
-            {podeGerir && (
-              <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {l.modo === 'Rede' && podeLer && (
+                <button type="button" className="btn-secundario" disabled={aTrabalhar !== null || !l.activo} onClick={() => void ler(l)}>
+                  {girar(`l${l.id}`) || <RefreshCw className="h-4 w-4" aria-hidden />} Ler agora</button>
+              )}
+              {l.modo === 'Rede' && podeGerir && (
+                <>
+                  <button type="button" className="btn-secundario" disabled={aTrabalhar !== null} onClick={() => void testar(l)}>
+                    {girar(`t${l.id}`) || <PlugZap className="h-4 w-4" aria-hidden />} Testar ligação</button>
+                  <button type="button" className="btn-secundario" disabled={aTrabalhar !== null} onClick={() => void acertarHora(l)}>
+                    {girar(`h${l.id}`) || <Clock className="h-4 w-4" aria-hidden />} Acertar hora</button>
+                  <button type="button" className="btn-secundario" onClick={() => setForm(l)}><Pencil className="h-4 w-4" aria-hidden /> Editar</button>
+                </>
+              )}
+              {l.modo === 'Envio' && podeGerir && (
                 <button type="button" className="btn-secundario" onClick={() => { const n = window.prompt('Nome do leitor (ex.: Entrada da cozinha)', l.nome); if (n?.trim()) void alterar(l, l.activo, n.trim()) }}>
                   <Pencil className="h-4 w-4" aria-hidden /> Nome</button>
-                <button type="button" className={l.activo ? 'btn-secundario' : 'btn-primario'} onClick={() => void alterar(l, !l.activo)}>{l.activo ? 'Desactivar' : 'Activar'}</button>
-              </div>
-            )}
+              )}
+              {podeGerir && (
+                <button type="button" className={l.activo ? 'btn-secundario' : 'btn-primario'} disabled={aTrabalhar !== null} onClick={() => void alterar(l, !l.activo)}>
+                  {girar(`a${l.id}`)} {l.activo ? 'Desactivar' : 'Activar'}</button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
+      {form && <FormLeitorRede leitor={form === 'novo' ? null : form} aoFechar={(ok) => { setForm(null); if (ok) void lista.recarregar() }} />}
     </section>
+  )
+}
+
+/** Leitor pela rede: nome, IP, porta e palavra-passe de comunicação (Comm Key; na edição, vazio = manter a actual). */
+function FormLeitorRede({ leitor, aoFechar }: { leitor: LeitorAssiduidade | null; aoFechar: (ok?: boolean) => void }) {
+  const avisos = useAvisos()
+  const [d, setD] = useState({ nome: leitor?.nome ?? '', ip: leitor?.enderecoIp ?? '', porta: String(leitor?.porta ?? 4370), chave: '' })
+  const [semChave, setSemChave] = useState(false)
+  const [aGuardar, setAGuardar] = useState(false)
+  const chaveValida = d.chave === '' || /^\d{1,6}$/.test(d.chave)
+  const guardar = async () => {
+    setAGuardar(true)
+    try {
+      const chave = semChave ? 0 : d.chave === '' ? (leitor ? null : 0) : Number(d.chave)
+      const corpo = { nome: d.nome.trim(), ip: d.ip.trim(), porta: Number(d.porta) || 4370, chaveComunicacao: chave }
+      const r = leitor
+        ? await api.put<LeitorAssiduidade>(`/api/assiduidade/leitores/${leitor.id}/rede`, corpo)
+        : await api.post<LeitorAssiduidade>('/api/assiduidade/leitores/rede', corpo)
+      if (r.ultimoErro) avisos.erro(`Leitor guardado, mas ainda sem ligação: ${r.ultimoErro}`)
+      else avisos.sucesso(leitor ? 'Leitor guardado.' : `Leitor ligado${r.modelo ? ` (${r.modelo})` : ''}: as marcações passam a ser lidas a cada 2 minutos.`)
+      aoFechar(true)
+    } catch (e) {
+      avisos.erro(mensagemErro(e))
+    } finally {
+      setAGuardar(false)
+    }
+  }
+  return (
+    <Modal titulo={leitor ? `Editar ${leitor.nome}` : 'Adicionar leitor por IP'} aoFechar={() => aoFechar()}
+      rodape={<><button type="button" className="btn-secundario" onClick={() => aoFechar()}>Cancelar</button>
+        <button type="button" className="btn-primario" disabled={aGuardar || !d.nome.trim() || !d.ip.trim() || !chaveValida} onClick={() => void guardar()}>
+          {aGuardar && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {leitor ? 'Guardar' : 'Ligar e guardar'}</button></>}>
+      <div className="space-y-3">
+        <label className="block text-sm">Nome<input className="campo" maxLength={100} value={d.nome} placeholder="Ex.: Entrada do pessoal" onChange={(e) => setD((x) => ({ ...x, nome: e.target.value }))} /></label>
+        <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+          <label className="block text-sm"><Network className="mr-1 inline h-4 w-4" aria-hidden />Endereço IP do leitor
+            <input className="campo" inputMode="decimal" maxLength={45} value={d.ip} placeholder="192.168.1.201" onChange={(e) => setD((x) => ({ ...x, ip: e.target.value }))} /></label>
+          <label className="block text-sm">Porta<input type="number" min={1} max={65535} className="campo" value={d.porta} onChange={(e) => setD((x) => ({ ...x, porta: e.target.value }))} /></label>
+        </div>
+        <label className="block text-sm">Palavra-passe de comunicação (Comm Key)
+          <input type="password" inputMode="numeric" autoComplete="off" className="campo" maxLength={6} disabled={semChave} value={d.chave}
+            placeholder={leitor?.temChave ? 'Vazio = manter a actual' : 'Vazio = sem palavra-passe'} onChange={(e) => setD((x) => ({ ...x, chave: e.target.value }))} />
+        </label>
+        {!chaveValida && <p className="text-sm text-red-700">A palavra-passe de comunicação é um número até 6 algarismos.</p>}
+        {leitor?.temChave && (
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={semChave} onChange={(e) => setSemChave(e.target.checked)} /> Tirar a palavra-passe</label>
+        )}
+        <p className="text-xs text-slate-500">Os dados ficam no leitor: o servidor só lê as marcações (nunca as apaga). A palavra-passe está no leitor em Menu → Comunicação → Comm Key (0 = sem).</p>
+      </div>
+    </Modal>
   )
 }

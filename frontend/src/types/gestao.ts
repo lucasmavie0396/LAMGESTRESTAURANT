@@ -138,7 +138,14 @@ export interface ResultadoLimpeza { tipo: TipoLimpeza; apagados: number; mbLiber
 
 export type SituacaoDia = 'Normal' | 'Atraso' | 'Incompleta' | 'Falta' | 'Justificada' | 'Folga' | 'SemHorario' | 'Futuro' | 'Presente'
 export type TipoJustificacao = 'Doenca' | 'Ferias' | 'Folga' | 'Outro'
-export interface LeitorAssiduidade { id: number; numeroSerie: string; nome: string; activo: boolean; criadoEmUtc: string; ultimoContactoUtc: string | null; enderecoIp: string | null; marcacoes: number }
+export interface LeitorAssiduidade {
+  id: number; numeroSerie: string; nome: string; activo: boolean; criadoEmUtc: string; ultimoContactoUtc: string | null; enderecoIp: string | null; marcacoes: number
+  /** Envio: o leitor envia (ADMS). Rede: o servidor liga-se ao IP do leitor e lê. */
+  modo: 'Envio' | 'Rede'; porta: number | null; temChave: boolean; modelo: string | null; ultimaLeituraUtc: string | null; ultimoErro: string | null; ultimoErroUtc: string | null
+}
+export interface InfoLeitorRede { numeroSerie: string | null; modelo: string | null; firmware: string | null; utilizadores: number; registos: number; horaLeitor: string | null }
+export interface TesteLeitorRede { leitor: LeitorAssiduidade; info: InfoLeitorRede; diferencaHoraSegundos: number | null }
+export interface LeituraLeitorRede { leitor: LeitorAssiduidade; lidas: number; novas: number }
 export interface MarcacaoAssiduidade {
   id: number; funcionarioId: number | null; funcionario: string | null; numeroLeitor: string; dataUtc: string; leitor: string | null
   origem: 'Leitor' | 'Importacao' | 'Manual'; motivo: string | null; utilizador: string | null; anulada: boolean; motivoAnulacao: string | null

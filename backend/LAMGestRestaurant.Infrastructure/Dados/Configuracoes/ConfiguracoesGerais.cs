@@ -151,6 +151,9 @@ public class LeitorAssiduidadeConfig : IEntityTypeConfiguration<LeitorAssiduidad
         e.Property(x => x.NumeroSerie).HasMaxLength(50).IsRequired();
         e.Property(x => x.Nome).HasMaxLength(100).IsRequired();
         e.Property(x => x.EnderecoIp).HasMaxLength(64);
+        e.Property(x => x.ChaveCifrada).HasMaxLength(1000);
+        e.Property(x => x.Modelo).HasMaxLength(100);
+        e.Property(x => x.UltimoErro).HasMaxLength(300);
         e.HasIndex(x => x.NumeroSerie).IsUnique();
     }
 }

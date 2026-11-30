@@ -681,3 +681,11 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Permissões novas `assiduidade.ver` e `assiduidade.corrigir`; activar leitores exige `configuracoes.gerir`
 - [x] Migration `Assiduidade` só aditiva
 - [ ] Verificar no restaurante: no leitor, Menu → Comunicação → Cloud Server: endereço IP do servidor, porta 8080 (a do LAMGest em HTTP); activar o leitor e ver as marcações chegarem
+
+## Leitores de impressão digital pela rede (30/11/2026)
+- [x] Assiduidade → Leitores → «Adicionar leitor por IP»: nome, IP, porta (4370) e palavra-passe de comunicação (Comm Key, cifrada na base de dados com a protecção de dados do servidor); o servidor liga-se logo e guarda o n.º de série e o modelo (sem resposta: fica guardado com o erro)
+- [x] Protocolo ZKTeco por TCP (ligar, autenticar, opções, tamanhos, hora, marcações em registos de 40/16/8 bytes, leitura por blocos); só lê: nunca apaga marcações nem utilizadores do leitor
+- [x] Leitura automática a cada 2 minutos (`Assiduidade:MinutosLeitura`; `Assiduidade:LeituraAutomatica=false` desliga), só das marcações novas; um leitor desligado mostra o erro e não atrasa os outros
+- [x] Botões «Ler agora», «Testar ligação» (modelo, série, registos e se o relógio está certo), «Acertar hora» (pela do servidor) e «Editar»; o modo ADMS continua para os leitores que enviam sozinhos
+- [x] Testes contra um leitor ZKTeco simulado; migration `LeitoresRede` só aditiva
+- [ ] Verificar no restaurante: leitor com IP fixo, «Adicionar leitor por IP», «Testar ligação» e ver as marcações chegarem sozinhas (modelos antigos só por UDP não são suportados)

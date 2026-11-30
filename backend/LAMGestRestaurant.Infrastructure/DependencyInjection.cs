@@ -74,6 +74,9 @@ public static class DependencyInjection
         services.AddSingleton<FilaImpressao>();
         services.AddSingleton<IFilaImpressao>(sp => sp.GetRequiredService<FilaImpressao>());
         services.AddHostedService(sp => sp.GetRequiredService<FilaImpressao>());
+        services.AddSingleton<Application.Pessoal.IClienteLeitorRede, Assiduidade.ClienteZkTcp>();
+        services.AddSingleton<Application.Pessoal.ICifraSegredos, Assiduidade.CifraSegredos>();
+        services.AddHostedService<Assiduidade.LeituraLeitoresRede>();
         return services;
     }
 }

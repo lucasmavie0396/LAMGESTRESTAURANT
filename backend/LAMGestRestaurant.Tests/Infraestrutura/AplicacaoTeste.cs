@@ -123,6 +123,7 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
         // Os testes entram centenas de vezes a partir do mesmo «computador»: o limite próprio tem o seu teste.
         builder.UseSetting("Seguranca:EntradasPorMinuto", "100000");
         builder.UseSetting("Impressao:TempoMaximoSegundos", "2"); // a impressora «Pendurada» dá erro depressa
+        builder.UseSetting("Assiduidade:LeituraAutomatica", "false"); // os testes lêem os leitores simulados com «Ler agora»
         builder.UseSetting("Licenciamento:ChavePublicaTeste", Licenciamento.ChavesLicenca.ExportarPublica(ChaveLicencasTeste));
         builder.ConfigureServices(s =>
         {

@@ -31,6 +31,8 @@ export const NOMES_ACCAO: Record<string, string> = {
   'assiduidade.leitor-novo': 'Novo leitor de impressão digital ligou-se', 'assiduidade.leitor-editar': 'Editou um leitor de impressão digital',
   'assiduidade.leitor-activar': 'Activou um leitor de impressão digital', 'assiduidade.leitor-desactivar': 'Desactivou um leitor de impressão digital',
   'assiduidade.importar': 'Importou marcações de ponto', 'assiduidade.marcar': 'Registou uma marcação de ponto à mão', 'assiduidade.anular-marcacao': 'Anulou uma marcação de ponto',
+  'assiduidade.leitor-rede-criar': 'Acrescentou um leitor de impressão digital pela rede', 'assiduidade.leitor-rede-editar': 'Editou um leitor pela rede',
+  'assiduidade.leitor-hora': 'Acertou a hora de um leitor de impressão digital',
   'assiduidade.horario': 'Alterou o horário de um funcionário', 'assiduidade.justificar': 'Justificou uma ausência', 'assiduidade.anular-justificacao': 'Anulou uma justificação de ausência',
   'produto.activar': 'Activou um produto', 'produto.desactivar': 'Desactivou um produto', 'produto.disponibilidade': 'Mudou a disponibilidade',
   'stock.ajuste': 'Ajuste de stock', 'stock.perda': 'Perda de stock', 'stock.transferencia': 'Transferência entre armazéns',

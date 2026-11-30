@@ -59,8 +59,23 @@ public class LeitorAssiduidade : Entidade
     public bool Activo { get; set; }
     public DateTime CriadoEmUtc { get; set; }
     public DateTime? UltimoContactoUtc { get; set; }
+    /// <summary>Envio automático: o último IP de onde o leitor falou. Pela rede: o IP configurado a que o servidor se liga.</summary>
     public string? EnderecoIp { get; set; }
+    public ModoLeitor Modo { get; set; }
+    /// <summary>Pela rede: porta TCP do leitor (ZKTeco: 4370).</summary>
+    public int? Porta { get; set; }
+    /// <summary>Pela rede: palavra-passe de comunicação («Comm Key») cifrada; null = sem palavra-passe.</summary>
+    public string? ChaveCifrada { get; set; }
+    public string? Modelo { get; set; }
+    /// <summary>Pela rede: última leitura com sucesso, último erro e a marcação mais recente já lida (para não reler o histórico todo).</summary>
+    public DateTime? UltimaLeituraUtc { get; set; }
+    public string? UltimoErro { get; set; }
+    public DateTime? UltimoErroUtc { get; set; }
+    public DateTime? UltimaMarcacaoUtc { get; set; }
 }
+
+/// <summary>Envio: o leitor envia as marcações ao servidor (ZKTeco ADMS/Push). Rede: o servidor liga-se ao IP do leitor e lê-as (TCP 4370).</summary>
+public enum ModoLeitor { Envio, Rede }
 
 public enum OrigemMarcacao { Leitor, Importacao, Manual }
 
