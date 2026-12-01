@@ -686,8 +686,8 @@ public sealed class Assistente : Form
         if (https.Checked && portaHttps.Value == porta.Value)
             return "A porta HTTPS tem de ser diferente da porta HTTP.";
         return Requisitos.AvisoEspaco(Requisitos.EspacoLivre(pasta))
-               ?? Requisitos.AvisoPorta((int)porta.Value, Requisitos.PortaOcupada((int)porta.Value), Requisitos.LamgestInstalado())
-               ?? (https.Checked ? Requisitos.AvisoPorta((int)portaHttps.Value, Requisitos.PortaOcupada((int)portaHttps.Value), Requisitos.LamgestInstalado()) : null)
+               ?? Requisitos.AvisoPorta((int)porta.Value, Requisitos.DonoPorta((int)porta.Value))
+               ?? (https.Checked ? Requisitos.AvisoPorta((int)portaHttps.Value, Requisitos.DonoPorta((int)portaHttps.Value)) : null)
                ?? Requisitos.AvisoSqlcmd(backup.Checked, Requisitos.ProcurarSqlcmd());
     }
 

@@ -124,15 +124,81 @@ public static class Requisitos
         _ => null,
     };
 
-    /// <summary>A porta já está a ser usada por outro programa (fora uma instalação anterior do LAMGest, que é substituída).</summary>
+    /// <summary>Nome do processo do LAMGest (o serviço): numa actualização, a porta ocupada por ele não é um problema.</summary>
+    public const string ProcessoLamgest = "LAMGestRestaurant.Api";
+
     public static bool PortaOcupada(int porta) =>
         IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == porta);
 
-    /// <summary>O serviço do LAMGest já existe (actualização): a porta ocupada por ele não é um problema.</summary>
-    public static bool LamgestInstalado() => ServiceController.GetServices().Any(s => s.ServiceName == InstalacaoServidor.NomeServico);
+    /// <summary>
+    /// Programa que está à escuta na porta: null = porta livre; "" = ocupada por um programa que não se consegue identificar.
+    /// Antes só se via se o serviço do LAMGest existia, e outro programa na mesma porta (ex.: o Apache do XAMPP na 8443)
+    /// passava sem aviso e o serviço deixava de arrancar depois da instalação.
+    /// </summary>
+    public static string? DonoPorta(int porta)
+    {
+        if (!PortaOcupada(porta)) return null;
+        foreach (var pid in TabelaTcp.ProcessosAEscutar(porta))
+        {
+            try
+            {
+                using var p = System.Diagnostics.Process.GetProcessById(pid);
+                return p.ProcessName;
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // terminou entretanto ou sem acesso: tenta o seguinte
+            }
+        }
+        return "";
+    }
 
-    public static string? AvisoPorta(int porta, bool ocupada, bool lamgestJaInstalado) =>
-        ocupada && !lamgestJaInstalado
-            ? $"A porta {porta} já está a ser usada por outro programa neste computador. Escolha outra porta (ex.: 8090)."
-            : null;
+    /// <summary>A porta serve se estiver livre ou se for do próprio LAMGest (actualização: o serviço é parado e substituído).</summary>
+    public static string? AvisoPorta(int porta, string? dono) => dono switch
+    {
+        null => null,
+        _ when string.Equals(dono, ProcessoLamgest, StringComparison.OrdinalIgnoreCase) => null,
+        "" => $"A porta {porta} já está a ser usada por outro programa neste computador. Escolha outra porta (ex.: 8090) ou feche esse programa.",
+        _ => $"A porta {porta} já está a ser usada pelo programa «{dono}» neste computador. Escolha outra porta (ex.: 8090) ou mude a porta desse programa: "
+             + "se o LAMGest for instalado nesta porta, o serviço não consegue arrancar.",
+    };
+}
+
+/// <summary>Tabela de ligações TCP do Windows com o processo dono de cada uma (GetExtendedTcpTable, IPv4 e IPv6).</summary>
+internal static class TabelaTcp
+{
+    private const int AfInet = 2, AfInet6 = 23, TcpTableOwnerPidListener = 3;
+
+    [System.Runtime.InteropServices.DllImport("iphlpapi.dll", SetLastError = true)]
+    private static extern uint GetExtendedTcpTable(IntPtr tabela, ref int tamanho, bool ordenar, int familia, int classe, int reservado);
+
+    public static IEnumerable<int> ProcessosAEscutar(int porta) =>
+        Ler(AfInet, 24, 8, 20).Concat(Ler(AfInet6, 56, 20, 52)).Where(l => l.Porta == porta).Select(l => l.Pid).Distinct().ToList();
+
+    /// <summary>Linhas da tabela: tamanho de cada linha, posição da porta local e posição do PID (MIB_TCPROW_OWNER_PID / MIB_TCP6ROW_OWNER_PID).</summary>
+    private static List<(int Porta, int Pid)> Ler(int familia, int tamanhoLinha, int posPorta, int posPid)
+    {
+        var linhas = new List<(int, int)>();
+        var tamanho = 0;
+        GetExtendedTcpTable(IntPtr.Zero, ref tamanho, false, familia, TcpTableOwnerPidListener, 0);
+        if (tamanho <= 0) return linhas;
+        var memoria = System.Runtime.InteropServices.Marshal.AllocHGlobal(tamanho);
+        try
+        {
+            if (GetExtendedTcpTable(memoria, ref tamanho, false, familia, TcpTableOwnerPidListener, 0) != 0) return linhas;
+            var n = System.Runtime.InteropServices.Marshal.ReadInt32(memoria);
+            for (var i = 0; i < n; i++)
+            {
+                var linha = memoria + 4 + i * tamanhoLinha;
+                var bruto = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(linha + posPorta);
+                var porta = (int)(((bruto & 0xFF) << 8) | ((bruto >> 8) & 0xFF)); // ordem de rede nos 2 primeiros bytes
+                linhas.Add((porta, System.Runtime.InteropServices.Marshal.ReadInt32(linha + posPid)));
+            }
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(memoria);
+        }
+        return linhas;
+    }
 }

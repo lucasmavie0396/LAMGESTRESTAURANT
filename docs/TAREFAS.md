@@ -716,3 +716,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Configurações só aditivas (chaves novas semeadas), alterações na auditoria «configuracoes.alterar»
 - [ ] QR na impressora do PDA (app Android): não sai
 - [ ] Verificar no restaurante: ler o QR impresso com a app M-Pesa e e-Mola num talão de 80 mm e de 58 mm
+
+## Instalador: porta ocupada por outro programa (01/12/2026)
+- [x] O instalador identifica o programa que está à escuta na porta HTTP/HTTPS (tabela TCP do Windows, IPv4 e IPv6) e recusa a porta se não for o próprio LAMGest, também numa actualização (antes, o Apache do XAMPP na 8443 passava sem aviso e o serviço deixava de arrancar)
+- [x] A mensagem diz o nome do programa (ex.: «httpd») e sugere outra porta ou mudar a porta desse programa; testes do instalador (51) a passar

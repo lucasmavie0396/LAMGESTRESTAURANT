@@ -50,9 +50,22 @@ public class RequisitosTests
         ouvinte.Start();
         var porta = ((IPEndPoint)ouvinte.LocalEndpoint).Port;
         Assert.True(Requisitos.PortaOcupada(porta));
-        Assert.Contains($"porta {porta}", Requisitos.AvisoPorta(porta, ocupada: true, lamgestJaInstalado: false));
-        Assert.Null(Requisitos.AvisoPorta(porta, ocupada: true, lamgestJaInstalado: true)); // é a instalação anterior a actualizar
-        Assert.Null(Requisitos.AvisoPorta(porta, ocupada: false, lamgestJaInstalado: false));
+        // O dono da porta é identificado: aqui é o próprio processo dos testes.
+        Assert.Equal(System.Diagnostics.Process.GetCurrentProcess().ProcessName, Requisitos.DonoPorta(porta));
+        Assert.Contains($"porta {porta}", Requisitos.AvisoPorta(porta, Requisitos.DonoPorta(porta)));
+        // Outro programa (ex.: o Apache do XAMPP na 8443) é recusado mesmo numa actualização, com o nome dele.
+        Assert.Contains("«httpd»", Requisitos.AvisoPorta(8443, "httpd"));
+        Assert.Contains("outro programa", Requisitos.AvisoPorta(8443, ""));
+        Assert.Null(Requisitos.AvisoPorta(porta, Requisitos.ProcessoLamgest)); // é a instalação anterior a actualizar
+        Assert.Null(Requisitos.AvisoPorta(porta, null));
+        ouvinte.Stop();
+        Assert.Null(Requisitos.DonoPorta(porta));
+
+        // IPv6: a tabela do Windows também traz as portas só em IPv6.
+        using var ouvinte6 = new TcpListener(IPAddress.IPv6Loopback, 0);
+        ouvinte6.Start();
+        var porta6 = ((IPEndPoint)ouvinte6.LocalEndpoint).Port;
+        Assert.Equal(System.Diagnostics.Process.GetCurrentProcess().ProcessName, Requisitos.DonoPorta(porta6));
     }
 
     [Fact]
