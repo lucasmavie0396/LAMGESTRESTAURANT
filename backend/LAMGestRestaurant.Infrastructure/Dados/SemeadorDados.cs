@@ -145,6 +145,7 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.Telefone, "", "Contactos"),
             (ChavesConfiguracao.Nuit, "", "NUIT do estabelecimento"),
             (ChavesConfiguracao.LogotipoUrl, "", "Logótipo (URL relativo)"),
+            (ChavesConfiguracao.FundoEntrada, "", "Foto de fundo do ecrã de entrada (URL relativo)"),
             (ChavesConfiguracao.Moeda, "MZN", "Código ISO da moeda"),
             (ChavesConfiguracao.SimboloMoeda, "MT", "Símbolo da moeda"),
             (ChavesConfiguracao.FusoHorario, "Africa/Maputo", "Fuso horário (IANA)"),

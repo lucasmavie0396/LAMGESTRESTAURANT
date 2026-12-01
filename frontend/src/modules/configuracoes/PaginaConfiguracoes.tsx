@@ -142,6 +142,7 @@ export function PaginaConfiguracoes() {
         <section key={s.titulo} className="cartao p-4">
           <h2 className="mb-3 font-semibold">{s.titulo}</h2>
           {indice === 0 && <Logotipo inicial={config.dados?.find((c) => c.chave === 'estabelecimento.logotipo')?.valor ?? ''} />}
+          {indice === 0 && <FundoEntrada inicial={config.dados?.find((c) => c.chave === 'estabelecimento.fundo-entrada')?.valor ?? ''} />}
           <div className="grid gap-4 sm:grid-cols-2">
             {s.campos.map((c) => (
               <div key={c.chave} className={c.tipo === 'longo' ? 'sm:col-span-2' : ''}>
@@ -182,6 +183,37 @@ export function PaginaConfiguracoes() {
  * Grava-se logo ao carregar/retirar, sem mexer nas outras alterações por guardar desta página.
  */
 function Logotipo({ inicial }: { inicial: string }) {
+  return (
+    <ImagemConfigurada inicial={inicial} chave="estabelecimento.logotipo" titulo="Logótipo" uso={null}
+      ajuda="Aparece nos documentos A4 e nos recibos de 80 mm. Use uma imagem com fundo branco ou transparente, recortada à volta do logótipo (PNG ou JPG)."
+      textos={{ carregar: 'Carregar logótipo', ficheiro: 'Ficheiro do logótipo', imagem: 'Logótipo do estabelecimento', sem: 'Sem logótipo', guardada: 'Logótipo guardado.', retirada: 'Logótipo retirado.' }} />
+  )
+}
+
+/** Foto de fundo do ecrã de entrada (antes de iniciar sessão); sem foto, fica o fundo azul. */
+function FundoEntrada({ inicial }: { inicial: string }) {
+  return (
+    <ImagemConfigurada inicial={inicial} chave="estabelecimento.fundo-entrada" titulo="Foto de fundo do ecrã de entrada" uso="fundo" cobrir
+      ajuda="Aparece atrás do quadro de entrada, em todos os postos e tablets. Use uma foto na horizontal (ex.: a sala do restaurante), de preferência com 1920 píxeis de largura (JPG ou PNG). Sem foto, fica o fundo azul."
+      textos={{ carregar: 'Carregar foto', ficheiro: 'Ficheiro da foto de fundo', imagem: 'Foto de fundo do ecrã de entrada', sem: 'Sem foto de fundo', guardada: 'Foto de fundo guardada.', retirada: 'Foto de fundo retirada.' }} />
+  )
+}
+
+/**
+ * Uma imagem das configurações (logótipo, foto de fundo da entrada).
+ * Grava-se logo ao carregar/retirar, sem mexer nas outras alterações por guardar desta página.
+ */
+function ImagemConfigurada({ inicial, chave, titulo, ajuda, uso, cobrir, textos }: {
+  inicial: string
+  chave: string
+  titulo: string
+  ajuda: string
+  /** Tamanho com que o servidor guarda a imagem: null = o das imagens dos produtos; «fundo» = até 1920 píxeis. */
+  uso: 'fundo' | null
+  /** Pré-visualização a ocupar o quadro (fotos), em vez de inteira (logótipos). */
+  cobrir?: boolean
+  textos: { carregar: string; ficheiro: string; imagem: string; sem: string; guardada: string; retirada: string }
+}) {
   const { podeGravar } = useLigacao()
   const avisos = useAvisos()
   const [url, setUrl] = useState(inicial)
@@ -192,9 +224,9 @@ function Logotipo({ inicial }: { inicial: string }) {
     setAGuardar(true)
     try {
       const valor = accao ? await accao() : novo
-      await api.put('/api/configuracoes', { valores: { 'estabelecimento.logotipo': valor } })
+      await api.put('/api/configuracoes', { valores: { [chave]: valor } })
       setUrl(valor)
-      avisos.sucesso(valor ? 'Logótipo guardado.' : 'Logótipo retirado.')
+      avisos.sucesso(valor ? textos.guardada : textos.retirada)
     } catch (e) {
       avisos.erro(mensagemErro(e))
     } finally {
@@ -205,29 +237,29 @@ function Logotipo({ inicial }: { inicial: string }) {
   const carregar = (f: File) => {
     const dados = new FormData()
     dados.append('ficheiro', f)
-    void definir('', async () => (await api.post<ImagemGuardada>('/api/imagens/carregar', dados)).url)
+    void definir('', async () => (await api.post<ImagemGuardada>(`/api/imagens/carregar${uso ? `?uso=${uso}` : ''}`, dados)).url)
   }
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-4 rounded-lg border border-slate-200 p-3">
       <div className="flex h-20 w-40 items-center justify-center overflow-hidden rounded bg-superficie ring-1 ring-slate-200">
         {aGuardar ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="A guardar" />
-          : url ? <img src={url} alt="Logótipo do estabelecimento" className="max-h-full max-w-full object-contain" />
-          : <ImageOff className="h-6 w-6 text-slate-300" aria-label="Sem logótipo" />}
+          : url ? <img src={url} alt={textos.imagem} className={cobrir ? 'h-full w-full object-cover' : 'max-h-full max-w-full object-contain'} />
+          : <ImageOff className="h-6 w-6 text-slate-300" aria-label={textos.sem} />}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="font-medium">Logótipo</p>
-        <p className="text-xs text-slate-500">Aparece nos documentos A4 e nos recibos de 80 mm. Use uma imagem com fundo branco ou transparente, recortada à volta do logótipo (PNG ou JPG).</p>
+        <p className="font-medium">{titulo}</p>
+        <p className="text-xs text-slate-500">{ajuda}</p>
         <div className="mt-2 flex gap-2">
           <button type="button" className="btn-secundario min-h-9 text-sm" disabled={!podeGravar || aGuardar} onClick={() => ficheiro.current?.click()}>
-            <Upload className="h-4 w-4" aria-hidden /> {url ? 'Substituir' : 'Carregar logótipo'}
+            <Upload className="h-4 w-4" aria-hidden /> {url ? 'Substituir' : textos.carregar}
           </button>
           {url && (
             <button type="button" className="btn-secundario min-h-9 text-sm text-red-700" disabled={!podeGravar || aGuardar} onClick={() => void definir('')}>
               Retirar
             </button>
           )}
-          <input ref={ficheiro} type="file" accept="image/png,image/jpeg,image/gif,image/bmp" className="hidden" aria-label="Ficheiro do logótipo"
+          <input ref={ficheiro} type="file" accept="image/png,image/jpeg,image/gif,image/bmp" className="hidden" aria-label={textos.ficheiro}
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) carregar(f) }} />
         </div>
       </div>

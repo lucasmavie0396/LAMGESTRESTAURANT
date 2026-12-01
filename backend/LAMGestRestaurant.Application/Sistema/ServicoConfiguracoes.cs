@@ -93,6 +93,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         [ChavesConfiguracao.Telefone] = v => Texto(v, 200),
         [ChavesConfiguracao.Nuit] = v => v.Length == 0 || (v.Length == 9 && v.All(char.IsDigit)) ? null : "O NUIT tem 9 algarismos.",
         [ChavesConfiguracao.LogotipoUrl] = v => v.Length == 0 || EnderecoImagem.TentarId(v, out _) ? null : "Logótipo inválido: carregue a imagem nas configurações.",
+        [ChavesConfiguracao.FundoEntrada] = v => v.Length == 0 || EnderecoImagem.TentarId(v, out _) ? null : "Foto de fundo inválida: carregue a imagem nas configurações.",
         [ChavesConfiguracao.Moeda] = v => v.Length == 3 && v.All(char.IsLetter) ? null : "Código de moeda ISO com 3 letras (ex.: MZN).",
         [ChavesConfiguracao.SimboloMoeda] = v => v.Length is >= 1 and <= 5 ? null : "Símbolo com 1 a 5 caracteres.",
         [ChavesConfiguracao.FusoHorario] = v => FusoValido(v) ? null : "Fuso horário desconhecido (ex.: Africa/Maputo).",
@@ -113,6 +114,13 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
 
     public async Task<IReadOnlyList<ConfiguracaoDto>> ListarAsync(CancellationToken ct) =>
         await db.Configuracoes.AsNoTracking().OrderBy(c => c.Chave).Select(c => new ConfiguracaoDto(c.Chave, c.Valor, c.Descricao)).ToListAsync(ct);
+
+    /// <summary>Id da foto de fundo do ecrã de entrada (null = sem foto). Lido sem sessão: só esta imagem é servida assim.</summary>
+    public async Task<Guid?> FundoEntradaAsync(CancellationToken ct)
+    {
+        var valor = await db.Configuracoes.AsNoTracking().Where(c => c.Chave == ChavesConfiguracao.FundoEntrada).Select(c => c.Valor).FirstOrDefaultAsync(ct);
+        return EnderecoImagem.TentarId(valor, out var id) ? id : null;
+    }
 
     public async Task<ConfiguracoesPublicas> PublicasAsync(CancellationToken ct)
     {

@@ -43,6 +43,16 @@ describe('ecrã de entrada', () => {
     localStorage.clear()
   })
 
+  it('a foto de fundo escolhida em Configurações aparece atrás do quadro de entrada; sem foto fica o fundo azul', async () => {
+    const id = 'a'.repeat(32)
+    desenharLogin({ 'GET /api/entrada/aparencia': { fundo: `/api/entrada/fundo/${id}` } })
+    await waitFor(() => expect(screen.getByTestId('fundo-entrada').style.backgroundImage).toContain(`/api/entrada/fundo/${id}`))
+    cleanup()
+    desenharLogin({ 'GET /api/entrada/aparencia': { fundo: null } })
+    await screen.findByLabelText('Utilizador')
+    expect(screen.getByTestId('fundo-entrada').style.backgroundImage).toBe('')
+  })
+
   it('campos vazios mostram o que falta sem contactar o servidor', async () => {
     const pedidos = desenharLogin({})
     await preencher('', '')

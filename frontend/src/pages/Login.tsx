@@ -31,6 +31,7 @@ export function Login() {
   const local = useLocation()
   const [tactil, setTactil] = useState(lerLoginTactil)
   const { licenca } = useLigacao()
+  const fundo = useFundoEntrada()
 
   if (utilizador) return <Navigate to="/" replace />
 
@@ -40,7 +41,10 @@ export function Login() {
   }
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-4 bg-gradient-to-br from-primaria-800 to-primaria-600 p-4">
+    <div className="flex min-h-full flex-col items-center justify-center gap-4 bg-gradient-to-br from-primaria-800 to-primaria-600 bg-cover bg-center p-4"
+      data-testid="fundo-entrada"
+      // Foto escolhida em Configurações, com um véu escuro por cima para o quadro de entrada continuar legível.
+      style={fundo ? { backgroundImage: `linear-gradient(rgba(15, 23, 42, 0.35), rgba(15, 23, 42, 0.35)), url("${fundo}")` } : undefined}>
       {licenca && licenca.estado !== 'Valida' && (
         <div role="alert" className={`w-full max-w-4xl rounded-xl px-4 py-3 text-center text-sm font-medium ${licenca.bloqueada || licenca.estado === 'Tolerancia' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
           {licenca.mensagem}{licenca.bloqueada && ' Pode entrar para consultar; o administrador activa a licença em Configurações → Licença.'}
@@ -53,6 +57,19 @@ export function Login() {
         : <FormularioPalavraPasse aoEntrar={entrou} aoUsarTactil={() => { guardarLoginTactil(true); setTactil(true) }} />}
     </div>
   )
+}
+
+/** Endereço da foto de fundo escolhida em Configurações (lido sem sessão); null = fundo azul. Uma falha deixa o fundo azul. */
+function useFundoEntrada() {
+  const [fundo, setFundo] = useState<string | null>(null)
+  useEffect(() => {
+    let activo = true
+    api.get<{ fundo: string | null }>('/api/entrada/aparencia')
+      .then((a) => { if (activo && a.fundo && /^\/api\/entrada\/fundo\/[0-9a-f]{32}$/.test(a.fundo)) setFundo(a.fundo) })
+      .catch(() => { /* sem foto */ })
+    return () => { activo = false }
+  }, [])
+  return fundo
 }
 
 function Marca() {

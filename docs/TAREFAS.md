@@ -720,3 +720,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 ## Instalador: porta ocupada por outro programa (01/12/2026)
 - [x] O instalador identifica o programa que está à escuta na porta HTTP/HTTPS (tabela TCP do Windows, IPv4 e IPv6) e recusa a porta se não for o próprio LAMGest, também numa actualização (antes, o Apache do XAMPP na 8443 passava sem aviso e o serviço deixava de arrancar)
 - [x] A mensagem diz o nome do programa (ex.: «httpd») e sugere outra porta ou mudar a porta desse programa; testes do instalador (51) a passar
+
+## Foto de fundo do ecrã de entrada (01/12/2026)
+- [x] Configurações → Geral (Estabelecimento): «Foto de fundo do ecrã de entrada», com carregar, substituir e retirar (grava logo, como o logótipo); sem foto fica o fundo azul
+- [x] A foto é guardada com até 1920 píxeis (`/api/imagens/carregar?uso=fundo`, só com a permissão das configurações); as imagens dos produtos continuam com 640
+- [x] O ecrã de entrada lê `/api/entrada/aparencia` sem sessão; só a foto escolhida é servida sem sessão (`/api/entrada/fundo/{id}`), as outras imagens continuam a pedir sessão; véu escuro por cima para o quadro de entrada continuar legível
+- [x] Configuração nova só aditiva (`estabelecimento.fundo-entrada`, semeada vazia); testes do servidor e do site; verificado no ambiente E2E

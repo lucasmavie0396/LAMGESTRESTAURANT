@@ -26,6 +26,8 @@ public sealed record ImagemGuardada(string Url, int Largura, int Altura, string?
 public sealed class ServicoImagens(AppDbContext db, IUtilizadorActual actual, IAuditoria auditoria, ILogger<ServicoImagens> log)
 {
     public const int LadoMaximo = 640;
+    /// <summary>Foto de fundo do ecrã de entrada: ocupa o ecrã inteiro.</summary>
+    public const int LadoMaximoFundo = 1920;
     public const int BytesMaximos = 8 * 1024 * 1024;
     private const string Openverse = "api.openverse.org";
 
@@ -82,21 +84,21 @@ public sealed class ServicoImagens(AppDbContext db, IUtilizadorActual actual, IA
         return await GuardarAsync(dados, uri.ToString(), autor, licenca, ct);
     }
 
-    public async Task<ImagemGuardada> CarregarAsync(Stream ficheiro, string nome, CancellationToken ct)
+    public async Task<ImagemGuardada> CarregarAsync(Stream ficheiro, string nome, CancellationToken ct, int ladoMaximo = LadoMaximo)
     {
         var dados = await LerComLimiteAsync(ficheiro, ct);
-        return await GuardarAsync(dados, $"ficheiro: {Path.GetFileName(nome)}", null, null, ct);
+        return await GuardarAsync(dados, $"ficheiro: {Path.GetFileName(nome)}", null, null, ct, ladoMaximo);
     }
 
     public async Task<(byte[] Dados, string Tipo)?> ObterAsync(Guid id, CancellationToken ct) =>
         await db.ImagensProduto.AsNoTracking().Where(i => i.Id == id).Select(i => new { i.Dados, i.TipoConteudo }).FirstOrDefaultAsync(ct)
             is { } i ? (i.Dados, i.TipoConteudo) : null;
 
-    private async Task<ImagemGuardada> GuardarAsync(byte[] original, string origem, string? autor, string? licenca, CancellationToken ct)
+    private async Task<ImagemGuardada> GuardarAsync(byte[] original, string origem, string? autor, string? licenca, CancellationToken ct, int ladoMaximo = LadoMaximo)
     {
         if (!OperatingSystem.IsWindows())
             throw new RegraNegocioException("O tratamento de imagens só está disponível num servidor Windows.");
-        var (jpeg, largura, altura) = Reduzir(original);
+        var (jpeg, largura, altura) = Reduzir(original, ladoMaximo);
         var imagem = new ImagemProduto
         {
             Id = Guid.NewGuid(),
@@ -118,7 +120,7 @@ public sealed class ServicoImagens(AppDbContext db, IUtilizadorActual actual, IA
 
     /// <summary>Descodifica (valida que é imagem), corrige a rotação da câmara, reduz e grava em JPEG sem metadados.</summary>
     [SupportedOSPlatform("windows")]
-    internal static (byte[] Jpeg, int Largura, int Altura) Reduzir(byte[] original)
+    internal static (byte[] Jpeg, int Largura, int Altura) Reduzir(byte[] original, int ladoMaximo = LadoMaximo)
     {
         Image imagem;
         try
@@ -140,7 +142,7 @@ public sealed class ServicoImagens(AppDbContext db, IUtilizadorActual actual, IA
                     8 => RotateFlipType.Rotate270FlipNone,
                     _ => RotateFlipType.RotateNoneFlipNone,
                 });
-            var escala = Math.Min(1d, (double)LadoMaximo / Math.Max(imagem.Width, imagem.Height));
+            var escala = Math.Min(1d, (double)ladoMaximo / Math.Max(imagem.Width, imagem.Height));
             var largura = Math.Max(1, (int)Math.Round(imagem.Width * escala));
             var altura = Math.Max(1, (int)Math.Round(imagem.Height * escala));
             using var destino = new Bitmap(largura, altura);

@@ -34,14 +34,20 @@ public class ImagensController(ServicoImagens imagens) : ControllerBase
     [ExigePermissao(Permissoes.ProdutosGerir)]
     public Task<ImagemGuardada> Importar(ImportarImagem dados, CancellationToken ct) => imagens.ImportarAsync(dados.Url, dados.Autor, dados.Licenca, ct);
 
-    /// <summary>Imagens de produtos e o logótipo do estabelecimento (Configurações).</summary>
+    /// <summary>
+    /// Imagens de produtos e o logótipo do estabelecimento (Configurações). Com <c>uso=fundo</c> (foto de fundo do ecrã de entrada,
+    /// só com a permissão das configurações) a imagem fica com até 1920 píxeis, para não ficar desfocada no ecrã inteiro.
+    /// </summary>
     [HttpPost("carregar")]
     [ExigeAlgumaPermissao(Permissoes.ProdutosGerir, Permissoes.ConfiguracoesGerir)]
     [RequestSizeLimit(ServicoImagens.BytesMaximos + 64 * 1024)]
-    public async Task<ImagemGuardada> Carregar(IFormFile ficheiro, CancellationToken ct)
+    public async Task<IActionResult> Carregar(IFormFile ficheiro, [FromQuery] string? uso, CancellationToken ct)
     {
+        var fundo = string.Equals(uso, "fundo", StringComparison.Ordinal);
+        if (fundo && !User.HasClaim(Permissoes.ClaimType, Permissoes.ConfiguracoesGerir))
+            return Forbid();
         await using var conteudo = ficheiro.OpenReadStream();
-        return await imagens.CarregarAsync(conteudo, ficheiro.FileName, ct);
+        return Ok(await imagens.CarregarAsync(conteudo, ficheiro.FileName, ct, fundo ? ServicoImagens.LadoMaximoFundo : ServicoImagens.LadoMaximo));
     }
 
     /// <summary>Qualquer utilizador com sessão (o POS mostra as imagens). O conteúdo de um id nunca muda.</summary>

@@ -20,6 +20,8 @@ public static class ChavesConfiguracao
     public const string Telefone = "estabelecimento.telefone";
     public const string Nuit = "estabelecimento.nuit";
     public const string LogotipoUrl = "estabelecimento.logotipo";
+    /// <summary>Foto de fundo do ecrã de entrada (/api/imagens/{id}); vazio = o fundo azul de sempre. Servida sem sessão por /api/entrada/fundo/{id}.</summary>
+    public const string FundoEntrada = "estabelecimento.fundo-entrada";
     public const string Moeda = "geral.moeda";
     public const string SimboloMoeda = "geral.simbolo-moeda";
     public const string FusoHorario = "geral.fuso-horario";
