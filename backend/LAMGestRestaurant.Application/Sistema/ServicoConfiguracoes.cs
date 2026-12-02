@@ -81,6 +81,9 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         foreach (var qr in new[] { ChavesConfiguracao.QrMpesa, ChavesConfiguracao.QrEmola })
             validadores[qr] = v => v.Length > 300 ? "O QR code tem no máximo 300 caracteres: carregue o QR de pagamento do M-Pesa ou do e-Mola."
                 : v.Any(char.IsControl) ? "O conteúdo do QR code tem caracteres inválidos." : null;
+        validadores[ChavesConfiguracao.QrTamanho] = v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var mm)
+            && mm >= Impressao.DocumentoImpressao.LadoQrMinimo && mm <= Impressao.DocumentoImpressao.LadoQrMaximo
+            ? null : $"O tamanho dos QR codes é de {(int)Impressao.DocumentoImpressao.LadoQrMinimo} a {(int)Impressao.DocumentoImpressao.LadoQrMaximo} mm.";
         foreach (var legenda in new[] { ChavesConfiguracao.QrMpesaLegenda, ChavesConfiguracao.QrEmolaLegenda })
             validadores[legenda] = v => Texto(v, 60);
         return validadores;

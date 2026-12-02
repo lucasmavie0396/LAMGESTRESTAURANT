@@ -197,6 +197,7 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.QrConta, "true", "A conta imprime os QR codes de pagamento no rodapé"),
             (ChavesConfiguracao.QrVendaDinheiro, "false", "A venda a dinheiro imprime os QR codes de pagamento no rodapé"),
             (ChavesConfiguracao.QrFactura, "false", "A factura imprime os QR codes de pagamento no rodapé"),
+            (ChavesConfiguracao.QrTamanho, "22", "Tamanho dos QR codes de pagamento nos talões de 58/80 mm (mm, de 15 a 32)"),
             (ChavesConfiguracao.EtiquetaLargura, "50", "Largura da etiqueta de produto (mm)"),
             (ChavesConfiguracao.EtiquetaAltura, "30", "Altura da etiqueta de produto (mm)"),
             (ChavesConfiguracao.EtiquetaCampos, "nome,preco,codigo-barras", "Dados do produto na etiqueta"),

@@ -726,3 +726,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] A foto é guardada com até 1920 píxeis (`/api/imagens/carregar?uso=fundo`, só com a permissão das configurações); as imagens dos produtos continuam com 640
 - [x] O ecrã de entrada lê `/api/entrada/aparencia` sem sessão; só a foto escolhida é servida sem sessão (`/api/entrada/fundo/{id}`), as outras imagens continuam a pedir sessão; véu escuro por cima para o quadro de entrada continuar legível
 - [x] Configuração nova só aditiva (`estabelecimento.fundo-entrada`, semeada vazia); testes do servidor e do site; verificado no ambiente E2E
+
+## Talões mais compactos: logótipo, dados para factura e QR (02/12/2026)
+- [x] Logótipo nos talões de 58 e 80 mm mais pequeno: metade da largura, até 12 mm (58) e 15 mm (80) de altura (antes 75%, 18 e 23 mm); em A4 sem alteração
+- [x] Conta: «Dados para factura» com a linha à frente da designação («Nome comercial: ____», mais uma linha para nomes compridos, «NUIT: ____»), em vez de linhas separadas por traços
+- [x] Tamanho dos QR de pagamento nos talões escolhido em Configurações → Documentos e POS (18, 22, 26 ou 32 mm; por omissão 22, antes 32); em A4 sempre 35 mm
+- [x] Igual na impressão directa, no PDF, na impressão pelo navegador e no PDA (campo com «____»); configuração nova só aditiva (`impressao.qr-tamanho`, semeada com 22)
+- [ ] Confirmar no restaurante que os QR de 22 mm (ou 18 mm) se lêem bem com os telemóveis dos clientes

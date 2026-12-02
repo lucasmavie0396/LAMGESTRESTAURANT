@@ -68,6 +68,14 @@ const QR_DOCUMENTOS: Opcao[] = [
   { chave: 'impressao.qr.venda-dinheiro', rotulo: 'Na venda a dinheiro (recibo do pagamento)' },
   { chave: 'impressao.qr.factura', rotulo: 'Na factura' },
 ]
+/** Lado dos QR nos talões (mm): mais pequeno gasta menos papel; todos se lêem bem com o telemóvel. */
+const QR_TAMANHO = 'impressao.qr-tamanho'
+const TAMANHOS_QR = [
+  { valor: '18', rotulo: 'Pequeno (18 mm)' },
+  { valor: '22', rotulo: 'Médio (22 mm)' },
+  { valor: '26', rotulo: 'Grande (26 mm)' },
+  { valor: '32', rotulo: 'Muito grande (32 mm)' },
+]
 
 /** Talões de pedido e de anulação: a impressora é a do produto, da categoria ou da estação (não se escolhe aqui). */
 const SEM_DESTINO = ['talao', 'anulacao']
@@ -118,7 +126,7 @@ export function DocumentosPos() {
 
   const definir = (chave: string, valor: string) => setValores((v) => ({ ...v, [chave]: valor }))
   const comDestino = COPIAS.filter((c) => !SEM_DESTINO.includes(c.documento))
-  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, RETALHO, ...Object.values(BALANCA),
+  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, RETALHO, QR_TAMANHO, ...Object.values(BALANCA),
     ...QR.flatMap((q) => [q.conteudo, q.legenda]), ...comDestino.flatMap((c) => [impressoraDe(c.documento), papelDe(c.documento)])]
   const alterados = config.dados.filter((c) => nossas.includes(c.chave) && valores[c.chave] !== undefined && valores[c.chave] !== c.valor)
   const semModos = MODOS_POS.every((m) => valores[m.chave] === 'false')
@@ -203,7 +211,13 @@ export function DocumentosPos() {
             </label>
           ))}
         </div>
-        <p className="text-xs text-slate-500">Em 80 mm e A4 os dois QR ficam lado a lado; em 58 mm, um por baixo do outro. Na impressora do PDA não saem.</p>
+        <label className="mt-2 flex flex-wrap items-center gap-2 text-sm" htmlFor="qrTamanho">
+          Tamanho nos talões de 58 e 80 mm
+          <select id="qrTamanho" className="campo w-auto" value={valores[QR_TAMANHO] || '22'} onChange={(e) => definir(QR_TAMANHO, e.target.value)}>
+            {TAMANHOS_QR.map((t) => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}
+          </select>
+        </label>
+        <p className="text-xs text-slate-500">Em 80 mm e A4 os dois QR ficam lado a lado; em 58 mm, um por baixo do outro. Em A4 têm sempre 35 mm. Na impressora do PDA não saem.</p>
       </section>
 
       <section className="cartao p-4">

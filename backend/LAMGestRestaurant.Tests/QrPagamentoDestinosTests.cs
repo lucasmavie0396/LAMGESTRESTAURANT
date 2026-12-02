@@ -66,6 +66,52 @@ public class QrPagamentoDestinosTests(AplicacaoTeste app)
     }
 
     [Fact]
+    public void Tamanho_dos_QR_nos_taloes_vem_das_configuracoes_e_em_A4_fica_em_35_mm()
+    {
+        double Lado(DocumentoImpressao d, int papel) => Disposicao.Dispor(d, papel, null, new Medidor(), papel == 58 ? 48 : null)
+            .SelectMany(p => p.Operacoes).OfType<OpMatriz>().Select(q => q.LadoModulo * q.Modulos.Count).First();
+        var conta = Conta(new QrPagamento("M-Pesa", Mpesa), new QrPagamento("e-Mola", Emola));
+        Assert.Equal(22, Lado(conta, 80), 3); // por omissão: 22 mm (antes 32)
+        Assert.Equal(18, Lado(conta with { LadoQr = 18 }, 80), 3);
+        Assert.Equal(18, Lado(conta with { LadoQr = 18 }, 58), 3);
+        Assert.Equal(32, Lado(conta with { LadoQr = 50 }, 80), 3); // limitado a 32 mm
+        Assert.Equal(35, Lado(conta with { LadoQr = 18 }, 210), 3);
+    }
+
+    [Fact]
+    public void Dados_para_factura_com_a_linha_a_frente_da_designacao_e_logotipo_discreto_nos_taloes()
+    {
+        var conta = new DocumentoImpressao("Conta",
+        [
+            new("DADOS PARA FACTURA", Alinhamento: Alinhamento.Centro, Negrito: true),
+            new("Nome comercial:", Campo: true),
+            new("", Campo: true),
+            new("NUIT:", Campo: true),
+        ], [new("Restaurante", Negrito: true, Grande: true)]);
+        foreach (var papel in new[] { 58, 80, 210 })
+        {
+            var ops = Disposicao.Dispor(conta, papel, 1, new Medidor(), papel == 58 ? 48 : papel == 80 ? 72 : null).SelectMany(p => p.Operacoes).ToList();
+            var linhas = ops.OfType<OpLinha>().Where(l => !l.Tracejada && !l.Clara && !l.Forte).ToList();
+            Assert.Equal(3, linhas.Count);
+            foreach (var rotulo in new[] { "Nome comercial:", "NUIT:" })
+            {
+                var texto = ops.OfType<OpTexto>().Single(t => t.Texto == rotulo);
+                // A linha começa logo a seguir à designação, na mesma linha (na base do texto), e vai até à margem direita.
+                var linha = Assert.Single(linhas, l => l.Y > texto.Y && l.Y < texto.Y + 4);
+                Assert.Equal(texto.X + texto.Largura, linha.X1, 3);
+                Assert.True(linha.X2 > linha.X1 + 10);
+            }
+            Assert.Contains(linhas, l => l.X1 < ops.OfType<OpTexto>().Single(t => t.Texto == "NUIT:").X + 1); // a continuação do nome ocupa a largura toda
+            if (papel < 210)
+            {
+                // Logótipo quadrado: até 12 mm de altura em 58 mm e 15 mm em 80 mm (antes 18 e 23).
+                var logo = ops.OfType<OpLogotipo>().Single();
+                Assert.Equal(papel == 58 ? 12 : 15, logo.Altura, 3);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Conta_sai_na_impressora_e_no_papel_escolhidos_com_os_QR_de_pagamento()
     {
         var c = await CenarioVenda.CriarAsync(app);
@@ -78,9 +124,12 @@ public class QrPagamentoDestinosTests(AplicacaoTeste app)
             await Definir(g, (ChavesConfiguracao.PrefixoImpressora + "fecho", caixa.Id.ToString()), (ChavesConfiguracao.PrefixoPapel + "fecho", "210"))
                 .Esperar(HttpStatusCode.UnprocessableEntity);
             await Definir(g, (ChavesConfiguracao.QrMpesa, new string('9', 301))).Esperar(HttpStatusCode.UnprocessableEntity);
+            foreach (var errado in new[] { "14", "33", "2x", "" })
+                await Definir(g, (ChavesConfiguracao.QrTamanho, errado)).Esperar(HttpStatusCode.UnprocessableEntity);
 
             await Definir(g, (ChavesConfiguracao.QrMpesa, Mpesa), (ChavesConfiguracao.QrMpesaLegenda, "84 123 4567 · Restaurante"), (ChavesConfiguracao.QrEmola, Emola),
-                (ChavesConfiguracao.PrefixoImpressora + "conta", a4.Id.ToString()), (ChavesConfiguracao.PrefixoPapel + "conta", "210")).Esperar(HttpStatusCode.OK);
+                (ChavesConfiguracao.PrefixoImpressora + "conta", a4.Id.ToString()), (ChavesConfiguracao.PrefixoPapel + "conta", "210"),
+                (ChavesConfiguracao.QrTamanho, "18")).Esperar(HttpStatusCode.OK);
             var publicas = await g.Obter<ConfiguracoesPublicas>("/api/configuracoes/publicas");
             Assert.Equal(new DestinoConfigurado(a4.Id, 210), publicas.Destinos!["conta"]);
             Assert.Equal(new DestinoConfigurado(null, null), publicas.Destinos["venda-dinheiro"]);
@@ -92,6 +141,7 @@ public class QrPagamentoDestinosTests(AplicacaoTeste app)
             Assert.Equal((ImpressorasTeste.A4, 210), (conta.Impressora, conta.LarguraPapelMm));
             Assert.Equal([("M-Pesa", Mpesa, "84 123 4567 · Restaurante"), ("e-Mola", Emola, null)],
                 conta.Documento.Qr!.Select(q => (q.Nome, q.Conteudo, q.Legenda)).ToList());
+            Assert.Equal(18, conta.Documento.LadoQr); // o tamanho escolhido para os talões segue no documento
 
             // A venda a dinheiro fica na automática (a de caixa) e, por omissão, sem QR.
             pedido = await g.Obter<PedidoDto>($"/api/pedidos/{pedido.Id}");
@@ -109,7 +159,7 @@ public class QrPagamentoDestinosTests(AplicacaoTeste app)
         finally
         {
             await Definir(g, (ChavesConfiguracao.QrMpesa, ""), (ChavesConfiguracao.QrMpesaLegenda, ""), (ChavesConfiguracao.QrEmola, ""), (ChavesConfiguracao.QrConta, "true"),
-                (ChavesConfiguracao.PrefixoImpressora + "conta", ""), (ChavesConfiguracao.PrefixoPapel + "conta", ""),
+                (ChavesConfiguracao.QrTamanho, "22"), (ChavesConfiguracao.PrefixoImpressora + "conta", ""), (ChavesConfiguracao.PrefixoPapel + "conta", ""),
                 (ChavesConfiguracao.PrefixoImpressora + "fecho", ""), (ChavesConfiguracao.PrefixoPapel + "fecho", "")).Esperar(HttpStatusCode.OK);
             foreach (var i in new[] { caixa, a4 })
                 await g.Post($"{Url}/{i.Id}/activo", new { activo = false }).Esperar(HttpStatusCode.NoContent);

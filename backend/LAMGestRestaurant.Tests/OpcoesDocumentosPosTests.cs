@@ -80,7 +80,7 @@ public class OpcoesDocumentosPosTests(AplicacaoTeste app)
         Assert.True(texto.IndexOf("Documento de consulta", StringComparison.Ordinal) < texto.IndexOf("DADOS PARA FACTURA", StringComparison.Ordinal));
         Assert.Contains("Nome comercial:", texto);
         Assert.Contains("NUIT:", texto);
-        Assert.True(documento.Linhas.Last(l => !l.SoTalao).Separador); // a última linha da conta é onde se escreve o NUIT (depois só o provedor do sistema, nos talões)
+        Assert.True(documento.Linhas.Last(l => !l.SoTalao) is { Campo: true, Texto: "NUIT:" }); // a última linha da conta é o NUIT, com a linha à frente (depois só o provedor do sistema, nos talões)
     }
 
     [Fact]

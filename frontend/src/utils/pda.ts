@@ -118,7 +118,11 @@ export function linhasPda(documento: DocumentoImpressao, colunas: number): Linha
   for (let i = 0; i < todas.length; i++) {
     const l = todas[i]
     if (l.separador) saida.push({ t: '-'.repeat(colunas), a: 0, n: false, g: false })
-    else if (l.celulas && l.celulas.length > 2) {
+    else if (l.campo) {
+      // Campo a preencher: uma linha em branco para a letra e o rótulo com a linha à frente («NUIT: ______»).
+      const rotulo = l.texto ? `${l.texto} ` : ''
+      saida.push({ t: '', a: 0, n: false, g: false }, { t: rotulo + '_'.repeat(Math.max(4, colunas - rotulo.length)), a: 0, n: l.negrito, g: false })
+    } else if (l.celulas && l.celulas.length > 2) {
       const bloco: LinhaImpressao[] = [l]
       while ((todas[i + 1]?.celulas?.length ?? 0) > 2) bloco.push(todas[++i])
       saida.push(...tabela(bloco, colunas))

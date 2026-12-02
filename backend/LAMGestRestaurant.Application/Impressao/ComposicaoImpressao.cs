@@ -128,18 +128,10 @@ public static class ComposicaoImpressao
             l.Add(LinhaImpressao.Traco);
             l.Add(new("DADOS PARA FACTURA", Alinhamento: Alinhamento.Centro, Negrito: true));
             l.Add(new("Preencha se pretender factura.", Alinhamento: Alinhamento.Centro));
-            l.Add(new(""));
-            l.Add(new("Nome comercial:"));
-            l.Add(new(""));
-            l.Add(new(""));
-            l.Add(LinhaImpressao.Traco);
-            l.Add(new(""));
-            l.Add(new(""));
-            l.Add(LinhaImpressao.Traco);
-            l.Add(new("NUIT:"));
-            l.Add(new(""));
-            l.Add(new(""));
-            l.Add(LinhaImpressao.Traco);
+            // Cada designação com a linha à frente, para escrever na mesma linha (o nome comercial tem mais uma linha, se for comprido).
+            l.Add(new("Nome comercial:", Campo: true));
+            l.Add(new("", Campo: true));
+            l.Add(new("NUIT:", Campo: true));
         }
         if (provedor) l.AddRange(LinhasProvedor());
         return new DocumentoImpressao($"Conta {p.Numero}", l, Estabelecimento(e.Nome, e.Endereco, e.Telefone, e.Nuit));

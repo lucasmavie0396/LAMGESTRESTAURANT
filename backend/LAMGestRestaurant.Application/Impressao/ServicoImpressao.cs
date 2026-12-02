@@ -128,6 +128,17 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
         return lista.Count > 0 ? lista : null;
     }
 
+    /// <summary>O documento com os QR codes de pagamento do rodapé (se o documento os leva) e o tamanho escolhido para os talões.</summary>
+    public async Task<DocumentoImpressao> ComQrAsync(DocumentoImpressao documento, string chaveDocumento)
+    {
+        var qr = await QrAsync(chaveDocumento);
+        if (qr is null)
+            return documento;
+        var tamanho = int.TryParse(await config.TextoAsync(ChavesConfiguracao.QrTamanho), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var mm) ? mm : DocumentoImpressao.LadoQrPadrao;
+        return documento with { Qr = qr, LadoQr = Math.Clamp(tamanho, DocumentoImpressao.LadoQrMinimo, DocumentoImpressao.LadoQrMaximo) };
+    }
+
     private async Task<TrabalhoImpressao> ComLogotipoAsync(Impressora impressora, DocumentoImpressao documento, string? chaveCopias, CancellationToken ct, int? larguraPapelMm = null)
     {
         var largura = larguraPapelMm ?? impressora.LarguraPapelMm;
@@ -225,7 +236,7 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
             Domain.Facturacao.TipoDocumento.Factura => ChavesConfiguracao.QrFactura,
             _ => null,
         };
-        return chaveQr is null ? composto : composto with { Qr = await QrAsync(chaveQr) };
+        return chaveQr is null ? composto : await ComQrAsync(composto, chaveQr);
     }
 
     /// <summary>
@@ -257,9 +268,9 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
             Vazio(await config.TextoAsync(ChavesConfiguracao.Telefone)),
             Vazio(await config.TextoAsync(ChavesConfiguracao.Nuit)),
             await config.TextoAsync(ChavesConfiguracao.SimboloMoeda, "MT"));
-        return ComposicaoImpressao.Conta(pedido, estabelecimento, TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, fuso),
-            await config.BoolAsync(ChavesConfiguracao.ContaDadosFactura, padrao: true), await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true))
-            with { Qr = await QrAsync(ChavesConfiguracao.QrConta) };
+        return await ComQrAsync(ComposicaoImpressao.Conta(pedido, estabelecimento, TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, fuso),
+            await config.BoolAsync(ChavesConfiguracao.ContaDadosFactura, padrao: true), await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true)),
+            ChavesConfiguracao.QrConta);
     }
 
     private static string? Vazio(string texto) => string.IsNullOrWhiteSpace(texto) ? null : texto;
@@ -270,8 +281,8 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
         var recibo = await pagamentos.ObterReciboAsync(pedidoId); // 404 se o pedido ainda não está pago
         return await documentos.VendaDinheiroDoPedidoAsync(pedidoId) is int vd
             ? await DocumentoFiscalAsync(vd)
-            : ComposicaoImpressao.Recibo(recibo, await config.FusoAsync(), await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true))
-                with { Qr = await QrAsync(ChavesConfiguracao.QrVendaDinheiro) };
+            : await ComQrAsync(ComposicaoImpressao.Recibo(recibo, await config.FusoAsync(), await config.BoolAsync(ChavesConfiguracao.PublicidadeProvedor, padrao: true)),
+                ChavesConfiguracao.QrVendaDinheiro);
     }
 
     /// <summary>Impressora de recibos para o terminal (o do pagamento, se não for indicado), ou null se não houver.</summary>

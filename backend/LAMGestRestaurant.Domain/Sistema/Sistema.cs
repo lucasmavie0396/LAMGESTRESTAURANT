@@ -105,6 +105,8 @@ public static class ChavesConfiguracao
     public const string QrConta = "impressao.qr.conta";
     public const string QrVendaDinheiro = "impressao.qr.venda-dinheiro";
     public const string QrFactura = "impressao.qr.factura";
+    /// <summary>Lado dos QR codes de pagamento nos talões de 58/80 mm, em mm (15 a 32; em A4 têm sempre 35 mm).</summary>
+    public const string QrTamanho = "impressao.qr-tamanho";
 
     /// <summary>Data (UTC, ISO 8601) em que o sistema entrou em produção; sem ela está em modo de testes. Não se altera pelas Configurações.</summary>
     public const string ProducaoDesde = "sistema.producao-desde";

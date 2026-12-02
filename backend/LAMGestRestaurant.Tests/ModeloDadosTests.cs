@@ -85,6 +85,6 @@ public class ModeloDadosTests(AplicacaoTeste app)
         await using var dados = app.CriarContexto();
         Assert.Equal(6, await dados.Roles.CountAsync(r => r.Sistema));
         Assert.True(segunda.Item3 >= 7); // 7 semeados; outros testes podem criar modos de pagamento
-        Assert.Equal(82, segunda.Item4); // inclui a foto de fundo da entrada, a tabela do retalho, o fim do dia comercial, as 2 do visor do cliente, as 3 da facturação, as 23 de Documentos e POS, as 23 dos QR de pagamento e da impressora/papel por documento, o endereço externo dos tablets, as 3 das etiquetas, as 2 do dia de operação, as 5 das etiquetas da balança e o registo das permissões distribuídas
+        Assert.Equal(83, segunda.Item4); // inclui o tamanho dos QR nos talões, a foto de fundo da entrada, a tabela do retalho, o fim do dia comercial, as 2 do visor do cliente, as 3 da facturação, as 23 de Documentos e POS, as 23 dos QR de pagamento e da impressora/papel por documento, o endereço externo dos tablets, as 3 das etiquetas, as 2 do dia de operação, as 5 das etiquetas da balança e o registo das permissões distribuídas
     }
 }

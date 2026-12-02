@@ -25,6 +25,11 @@ describe('linhasPda', () => {
     expect(r[1].t).toBe('-'.repeat(32))
   })
 
+  it('campo a preencher: linha em branco e a designação com a linha à frente', () => {
+    expect(linhasPda(doc(linha('NUIT:', { campo: true }), linha('', { campo: true })), 32).map((l) => l.t))
+      .toEqual(['', `NUIT: ${'_'.repeat(26)}`, '', '_'.repeat(32)])
+  })
+
   it('centra e parte palavras maiores do que o papel', () => {
     expect(linhasPda(doc(linha('Centro', { alinhamento: 'Centro' })), 32)[0].a).toBe(1)
     expect(linhasPda(doc(linha('x'.repeat(40))), 32).map((l) => l.t)).toEqual(['x'.repeat(32), 'x'.repeat(8)])

@@ -85,6 +85,8 @@ public static class Disposicao
     /// </summary>
     public static double MargemTalao(int larguraPapelMm) => (larguraPapelMm - ImprimivelPadrao(larguraPapelMm)) / 2 + 1;
     private const double EspacoLinha = 0.35, RodapeA4 = 9;
+    /// <summary>Altura máxima do logótipo nos talões de 58 e 80 mm.</summary>
+    public const double AlturaLogoTalao58 = 12, AlturaLogoTalao80 = 15;
 
     public static double TamanhoFonte(int larguraPapelMm) =>
         larguraPapelMm >= LarguraA4 ? 10 : larguraPapelMm <= Largura58 ? 7.5 : 9;
@@ -134,7 +136,8 @@ public static class Disposicao
         {
             if (proporcaoLogotipo is double p)
             {
-                var (l, a) = Ajustar(p, util * 0.75, larguraPapelMm <= Largura58 ? 18 : 23);
+                // Logótipo discreto nos talões (metade da largura, até 12/15 mm de altura): o papel é para o conteúdo.
+                var (l, a) = Ajustar(p, util * 0.5, larguraPapelMm <= Largura58 ? AlturaLogoTalao58 : AlturaLogoTalao80);
                 topo.Add(new OpLogotipo(margem + (util - l) / 2, y, l, a));
                 y += a + 2;
             }
@@ -153,7 +156,7 @@ public static class Disposicao
         var rodape = DocumentoImpressao.PosicaoRodape(documento.Linhas);
         var blocos = corpo.Blocos([.. documento.Linhas.Take(rodape)]);
         if (documento.Qr is { Count: > 0 } qr)
-            blocos.AddRange(corpo.BlocosQr(qr));
+            blocos.AddRange(corpo.BlocosQr(qr, documento.LadoQr));
         if (rodape < documento.Linhas.Count)
             blocos.AddRange(corpo.Blocos([.. documento.Linhas.Skip(rodape)]));
         if (!a4)
@@ -329,6 +332,8 @@ public static class Disposicao
                     var altura = m.Altura(EstiloTexto.Normal) * 0.9;
                     blocos.Add(new Bloco(altura, (ops, y) => ops.Add(new OpLinha(margem, margem + util, y + altura / 2, Tracejada: !a4, Clara: a4))));
                 }
+                else if (linha.Campo)
+                    blocos.Add(Campo(linha));
                 else if (linha.Cartao && a4)
                 {
                     var fim = i;
@@ -546,6 +551,26 @@ public static class Disposicao
             });
         }
 
+        /// <summary>
+        /// Campo a preencher à mão («NUIT: ______»): o rótulo e, à frente, uma linha contínua até à margem direita, na base do texto.
+        /// Com espaço por cima para a letra de quem escreve; sem rótulo, a linha ocupa a largura toda (continuação do campo anterior).
+        /// </summary>
+        private Bloco Campo(LinhaImpressao linha)
+        {
+            var estilo = Estilo(linha);
+            var h = m.Altura(estilo);
+            var rotulo = linha.Texto.Length == 0 ? 0 : Math.Min(m.Largura(linha.Texto, estilo) + 1, util * 0.6);
+            var espaco = h * 0.9;
+            var altura = espaco + h + EspacoLinha;
+            return new Bloco(altura, (ops, y) =>
+            {
+                var yTexto = y + espaco;
+                if (rotulo > 0)
+                    ops.Add(new OpTexto(linha.Texto, estilo, margem, yTexto, rotulo, Alinhamento.Esquerda));
+                ops.Add(new OpLinha(margem + rotulo, margem + util, yTexto + h * 0.85, Tracejada: false));
+            });
+        }
+
         private IEnumerable<Bloco> Tabela(IReadOnlyList<LinhaImpressao> linhas)
         {
             var colunas = linhas.Max(l => l.Celulas!.Count);
@@ -607,7 +632,7 @@ public static class Disposicao
         /// QR codes de pagamento: traço, «Pague por M-Pesa ou e-Mola» e os QR lado a lado (no talão de 58 mm, um por baixo do outro),
         /// cada um com o nome e a legenda por baixo. Os QR são gerados de novo a partir do conteúdo (nítidos em qualquer impressora).
         /// </summary>
-        public List<Bloco> BlocosQr(IReadOnlyList<QrPagamento> qr)
+        public List<Bloco> BlocosQr(IReadOnlyList<QrPagamento> qr, double? ladoTalao = null)
         {
             const double Intervalo = 4;
             var blocos = new List<Bloco>();
@@ -618,7 +643,8 @@ public static class Disposicao
             blocos.Add(new Bloco(alturaTitulo, (ops, y) => Paragrafo(ops, titulo, EstiloTexto.Negrito, margem, y, util, Alinhamento.Centro)));
             var porLinha = qr.Count > 1 && (util - Intervalo) / 2 >= 25 ? 2 : 1;
             var coluna = a4 ? 70 : porLinha == 2 ? (util - Intervalo) / 2 : util;
-            var lado = Math.Min(coluna, a4 ? 35 : 32);
+            // Talões: o tamanho escolhido nas Configurações (por omissão 22 mm: lê-se bem e não gasta papel); A4: 35 mm.
+            var lado = Math.Min(coluna, a4 ? 35 : Math.Clamp(ladoTalao ?? DocumentoImpressao.LadoQrPadrao, DocumentoImpressao.LadoQrMinimo, DocumentoImpressao.LadoQrMaximo));
             double Textos(QrPagamento q) => m.Altura(EstiloTexto.Negrito)
                 + (q.Legenda is { Length: > 0 } l ? Quebrar(l, EstiloTexto.Normal, coluna).Count * m.Altura(EstiloTexto.Normal) : 0);
             foreach (var grupo in qr.Chunk(porLinha))

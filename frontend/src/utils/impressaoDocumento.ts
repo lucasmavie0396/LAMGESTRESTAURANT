@@ -67,6 +67,7 @@ function classes(l: LinhaImpressao) {
 
 function linhaHtml(l: LinhaImpressao, extra = '') {
   if (l.separador) return '<hr>'
+  if (l.campo) return `<div class="campo ${classes(l)}">${l.texto ? `<span>${esc(l.texto)}</span>` : ''}<span class="risco"></span></div>`
   const c = [classes(l), extra].filter(Boolean).join(' ')
   return l.direita === null || l.direita === undefined
     ? `<div class="${c}">${esc(l.texto) || '&nbsp;'}</div>`
@@ -244,11 +245,12 @@ export function posicaoRodape(linhas: LinhaImpressao[]) {
 }
 
 /** QR codes de pagamento: «Pague por M-Pesa ou e-Mola» e os QR lado a lado (no talão de 58 mm, um por baixo do outro). */
-function qrHtml(qr: QrPagamento[] | null | undefined, largura: LarguraPapel) {
+function qrHtml(qr: QrPagamento[] | null | undefined, largura: LarguraPapel, ladoTalao: number | null | undefined) {
   if (!qr?.length) return ''
   const a4 = largura >= 210
   const coluna = a4 ? '70mm' : qr.length > 1 && largura >= 80 ? '33mm' : '100%'
-  const lado = a4 ? '35mm' : '32mm'
+  // Talões: o tamanho escolhido nas Configurações (15 a 32 mm; por omissão 22), como no servidor.
+  const lado = a4 ? '35mm' : `${Math.min(32, Math.max(15, ladoTalao ?? 22))}mm`
   return `<hr><div class="n c">Pague por ${esc(qr.map((q) => q.nome).join(' ou '))}</div><div class="qrs">${qr.map((q) =>
     `<div class="qr" style="width:${coluna}">${svgQr(q.conteudo, lado)}<div class="n c">${esc(q.nome)}</div>${q.legenda ? `<div class="c">${esc(q.legenda)}</div>` : ''}</div>`).join('')}</div>`
 }
@@ -275,7 +277,7 @@ export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPap
   const topo = logo || cabecalho ? `<header class="${a4 && logo ? 'lado' : ''}">${logo}<div class="emp">${cabecalho}</div></header>` : ''
   const corpoDe = (linhas: LinhaImpressao[]) => (linhas.length === 0 ? '' : a4 ? corpoA4(linhas) : corpoTalao(linhas))
   const rodape = posicaoRodape(documento.linhas)
-  const corpo = corpoDe(documento.linhas.slice(0, rodape)) + qrHtml(documento.qr, largura) + corpoDe(documento.linhas.slice(rodape))
+  const corpo = corpoDe(documento.linhas.slice(0, rodape)) + qrHtml(documento.qr, largura, documento.ladoQr) + corpoDe(documento.linhas.slice(rodape))
 
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(documento.titulo)}</title>
 <style>
@@ -291,7 +293,7 @@ export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPap
   .alerta { font-weight: bold; ${a4 ? 'color: #a61b1b;' : ''} }
   hr { border: 0; border-top: 1px ${a4 ? 'solid #cdd4e0' : 'dashed #000'}; margin: 3px 0; }
   header { text-align: center; margin-bottom: 4px; padding-bottom: 4px; border-bottom: ${a4 ? '2px solid #1f3a68' : '1px dashed #000'}; }
-  header .logo { display: block; margin: 0 auto 4px; max-width: 75%; max-height: ${largura <= 58 ? '18mm' : '23mm'}; }
+  header .logo { display: block; margin: 0 auto 4px; max-width: 50%; max-height: ${largura <= 58 ? '12mm' : '15mm'}; }
   header.lado { display: flex; justify-content: space-between; align-items: flex-start; text-align: right; }
   header.lado .logo { margin: 0; max-width: 55mm; max-height: 28mm; }
   table { width: 100%; border-collapse: collapse; margin: 2px 0; }
@@ -304,6 +306,7 @@ export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPap
   .copia + .copia { break-before: page; }
   .qrs { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4mm; margin-top: 1mm; }
   .qr { break-inside: avoid; text-align: center; } .qr svg { display: block; margin: 0 auto; }
+  .campo { display: flex; align-items: flex-end; gap: 1mm; padding-top: 1.2em; } .campo .risco { flex: 1; border-bottom: 1px solid #000; margin-bottom: 0.25em; }
   .quebra { break-before: page; padding: 0; }
   /* A4: título, quadros de resumo, grelhas com faixa e total */
   .titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 6mm; margin: 2mm 0 3mm; }

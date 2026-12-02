@@ -120,10 +120,13 @@ export interface DestinoConfigurado { impressoraId: number | null; papel: 58 | 8
 /** Linha de documento impresso. Com `celulas`: linha de tabela (1.ª célula = descrição, restantes = valores); `cabecalho` = títulos das colunas. */
 export interface LinhaImpressao { texto: string; direita: string | null; alinhamento: 'Esquerda' | 'Centro' | 'Direita'; negrito: boolean; grande: boolean; separador: boolean; celulas?: string[] | null; cabecalho?: boolean; quebraPagina?: boolean; soTalao?: boolean
   /** Relatórios em grelha: faixa no topo da grelha, linha de alerta, subtotal, n.º de colunas de texto, quadro de resumo, título, total e só A4. */
-  faixa?: boolean; alerta?: boolean; subtotal?: boolean; colunasTexto?: number; cartao?: boolean; titulo?: boolean; total?: boolean; soA4?: boolean }
+  faixa?: boolean; alerta?: boolean; subtotal?: boolean; colunasTexto?: number; cartao?: boolean; titulo?: boolean; total?: boolean; soA4?: boolean
+  /** Campo a preencher à mão: o rótulo e uma linha à frente até à margem (ex.: «NUIT: ____»). */
+  campo?: boolean }
 /** `cabecalho`: identificação do estabelecimento (ao lado do logótipo em A4; centrada nos talões). */
 /** `qr`: QR codes de pagamento (M-Pesa, e-Mola) no rodapé, antes das linhas finais só de talão (provedor do sistema). */
-export interface DocumentoImpressao { titulo: string; linhas: LinhaImpressao[]; cabecalho?: LinhaImpressao[] | null; qr?: QrPagamento[] | null }
+/** `ladoQr`: lado de cada QR nos talões, em mm (Configurações → Documentos e POS); sem valor, 22 mm. */
+export interface DocumentoImpressao { titulo: string; linhas: LinhaImpressao[]; cabecalho?: LinhaImpressao[] | null; qr?: QrPagamento[] | null; ladoQr?: number | null }
 export interface QrPagamento { nome: string; conteudo: string; legenda?: string | null }
 export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Despesas' | 'Financeiro' | 'Stock' | 'FechoCaixa'
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'

@@ -100,6 +100,19 @@ describe('documentos impressos pelo navegador', () => {
     expect(htmlDocumento(conta, 58, null)).toContain('Provedor do sistema: LAM Company')
     expect(htmlDocumento(conta, 210, null)).not.toContain('LAM Company')
   })
+
+  it('dados para factura com a linha à frente da designação, QR no tamanho escolhido e logótipo discreto nos talões', () => {
+    const qr = [{ nome: 'M-Pesa', conteudo: 'MPESA:841234567' }]
+    const conta: DocumentoImpressao = { titulo: 'Conta', linhas: [{ ...linha('NUIT:'), campo: true }, { ...linha(''), campo: true }], qr }
+    const html = htmlDocumento(conta, 80, null)
+    expect(html).toContain('<div class="campo "><span>NUIT:</span><span class="risco"></span></div>')
+    expect(html).toContain('<div class="campo "><span class="risco"></span></div>')
+    expect(html).toContain('width="22mm"') // por omissão
+    expect(htmlDocumento({ ...conta, ladoQr: 18 }, 58, null)).toContain('width="18mm"')
+    expect(htmlDocumento({ ...conta, ladoQr: 18 }, 210, null)).toContain('width="35mm"')
+    expect(htmlDocumento(conta, 80, '/logo')).toContain('max-width: 50%; max-height: 15mm')
+    expect(htmlDocumento(conta, 58, '/logo')).toContain('max-height: 12mm')
+  })
 })
 
 describe('impressão no programa do posto (LAMGest, WebView2)', () => {

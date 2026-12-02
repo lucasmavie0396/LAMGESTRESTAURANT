@@ -36,7 +36,9 @@ public sealed record LinhaImpressao(
     /// <summary>Total do documento: em A4 num quadro com o valor em destaque.</summary>
     bool Total = false,
     /// <summary>Só em A4 (nos talões não sai): ex.: a legenda das cores.</summary>
-    bool SoA4 = false)
+    bool SoA4 = false,
+    /// <summary>Campo a preencher à mão: o rótulo (<see cref="Texto"/>, pode ser vazio) e uma linha à frente até à margem direita.</summary>
+    bool Campo = false)
 {
     public static LinhaImpressao Traco { get; } = new("", Separador: true);
 
@@ -58,10 +60,14 @@ public sealed record LinhaImpressao(
 /// Sem linhas nem etiquetas só se envia o comando (ex.: abrir a gaveta).
 /// </summary>
 /// <see cref="Qr"/>: QR codes de pagamento (M-Pesa, e-Mola) no rodapé, antes das linhas finais só de talão (provedor do sistema).
+/// <see cref="LadoQr"/>: lado de cada QR nos talões de 58/80 mm, em mm (Configurações → Documentos e POS); null = o padrão.
 public sealed record DocumentoImpressao(string Titulo, IReadOnlyList<LinhaImpressao> Linhas, IReadOnlyList<LinhaImpressao>? Cabecalho = null,
     IReadOnlyList<EtiquetaImpressao>? Etiquetas = null, FormatoEtiqueta? Formato = null, bool Cortar = false, bool AbrirGaveta = false,
-    IReadOnlyList<QrPagamento>? Qr = null)
+    IReadOnlyList<QrPagamento>? Qr = null, double? LadoQr = null)
 {
+    /// <summary>Lado dos QR de pagamento nos talões: por omissão e limites (mm).</summary>
+    public const double LadoQrPadrao = 22, LadoQrMinimo = 15, LadoQrMaximo = 32;
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool SoComandos => Linhas.Count == 0 && Etiquetas is null && Cabecalho is null;
 

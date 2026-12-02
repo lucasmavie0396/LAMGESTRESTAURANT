@@ -220,10 +220,11 @@ public static class ImpressaoWindows
     /// Primeira página do documento em PNG, à resolução de uma impressora térmica (203 ppp), com o mesmo desenho da impressão:
     /// pré-visualização das etiquetas nas Configurações.
     /// </summary>
-    public static byte[] Png(DocumentoImpressao documento, int larguraPapelMm, double pontosPorPolegada = 203)
+    public static byte[] Png(DocumentoImpressao documento, int larguraPapelMm, double pontosPorPolegada = 203, byte[]? logotipo = null)
     {
         using var fontes = new Fontes(larguraPapelMm);
-        var pagina = Disposicao.Dispor(documento, larguraPapelMm, null, fontes)[0];
+        using var logo = CarregarLogotipo(logotipo);
+        var pagina = Disposicao.Dispor(documento, larguraPapelMm, logo is null ? null : (double)logo.Width / logo.Height, fontes)[0];
         var escala = pontosPorPolegada / 25.4;
         using var imagem = new Bitmap(Math.Max(1, (int)Math.Ceiling(pagina.Largura * escala)), Math.Max(1, (int)Math.Ceiling(pagina.Altura * escala)));
         imagem.SetResolution((float)pontosPorPolegada, (float)pontosPorPolegada);
@@ -232,7 +233,7 @@ public static class ImpressaoWindows
             g.Clear(Color.White);
             g.PageUnit = GraphicsUnit.Millimeter;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            Desenhar(g, pagina, fontes, null);
+            Desenhar(g, pagina, fontes, logo);
         }
         using var saida = new MemoryStream();
         imagem.Save(saida, System.Drawing.Imaging.ImageFormat.Png);
