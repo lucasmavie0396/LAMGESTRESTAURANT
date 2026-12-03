@@ -73,6 +73,17 @@ public partial class ServicoDocumentosRelatorio
                 l.Add(new("Total contado", Valor(s.TotalContado ?? 0)));
                 l.Add(new("DIFERENÇA", (s.TotalDiferenca > 0 ? "+" : "") + Valor(s.TotalDiferenca ?? 0), Negrito: true, Alerta: s.TotalDiferenca is not (null or 0)));
             }
+            if (!contagemCega && await config.BoolAsync(ChavesConfiguracao.FechoPorZona))
+            {
+                var zonas = ServicoRelatorios.PorGrupo(await db.Pedidos.AsNoTracking()
+                    .Where(p => p.SessaoCaixaId == s.Id && p.Estado == EstadoPedido.Pago)
+                    .Select(p => new { Zona = p.ZonaId != null ? db.Zonas.Where(z => z.Id == p.ZonaId).Select(z => z.Nome).FirstOrDefault() : null, p.Total })
+                    .ToListAsync(ct) is var lista ? lista.Select(p => (p.Zona ?? ServicoRelatorios.SemZona, p.Total)) : []);
+                if (zonas.Count > 0)
+                    Grelha(l, "Vendas por zona", null, ["Zona", "Pedidos", "Total"],
+                        zonas.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor))),
+                        subtotal: ["Total", Inteiro(zonas.Sum(m => m.Quantidade)), Valor(zonas.Sum(m => m.Valor))]);
+            }
             if (imprimeProdutos)
                 await ProdutosDaSessaoAsync(l, s.Id, ct);
         }
@@ -142,6 +153,16 @@ public partial class ServicoDocumentosRelatorio
             Grelha(l, "3. Vendas por meio de pagamento", null, ["Meio de pagamento", "Total", "%"],
                 r.Metodos.Select(m => Lin(m.Metodo, Num(m.Total), Pct(m.Total, totalMetodos))),
                 subtotal: ["Total", Num(totalMetodos), "100,0"], vazio: "Sem pagamentos.");
+
+        // Opções do fecho (Documentos e POS): vendas por posto e por zona da mesa.
+        if (r.PorPosto is { Count: > 0 } postos)
+            Grelha(l, "Vendas por posto", null, ["Posto", "Pedidos", "Total", "%"],
+                postos.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Num(m.Valor), Pct(m.Valor, r.VendasLiquidas))),
+                subtotal: ["Total", Inteiro(postos.Sum(m => m.Quantidade)), Num(postos.Sum(m => m.Valor)), "100,0"]);
+        if (r.PorZona is { Count: > 0 } zonas)
+            Grelha(l, "Vendas por zona", null, ["Zona", "Pedidos", "Total", "%"],
+                zonas.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Num(m.Valor), Pct(m.Valor, r.VendasLiquidas))),
+                subtotal: ["Total", Inteiro(zonas.Sum(m => m.Quantidade)), Num(zonas.Sum(m => m.Valor)), "100,0"]);
 
         Grelha(l, "4. Outros movimentos de caixa", null, ["Movimento", "Quantidade", "Valor"],
             r.Movimentos.Select(m => Lin(NomeMovimento(m.Tipo), Inteiro(m.Quantidade), (m.Valor > 0 ? "+" : "") + Valor(m.Valor))),

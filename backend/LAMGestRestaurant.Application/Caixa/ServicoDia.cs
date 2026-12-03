@@ -60,7 +60,10 @@ public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Esta
     IReadOnlyList<CaixaDoDia> Caixas, IReadOnlyList<MetodoDoDia> Metodos, IReadOnlyList<MovimentoDoDia> Movimentos,
     IReadOnlyList<CategoriaDoDia> Categorias, ControloDia Controlo, IReadOnlyList<string> Pendencias,
     /// <summary>Pedidos (contas) ainda abertos: no fecho, transitam para o dia seguinte (se a configuração o permitir).</summary>
-    IReadOnlyList<PedidoAbertoDoDia>? PedidosAbertos = null);
+    IReadOnlyList<PedidoAbertoDoDia>? PedidosAbertos = null,
+    /// <summary>Vendas por posto e por zona (calculadas sempre; só se mostram com as opções do fecho ligadas).</summary>
+    IReadOnlyList<Relatorios.LinhaValor>? PorPosto = null,
+    IReadOnlyList<Relatorios.LinhaValor>? PorZona = null);
 
 /// <summary>Conta ainda aberta no momento do resumo/fecho do dia.</summary>
 public record PedidoAbertoDoDia(int PedidoId, string Numero, string Local, string? Responsavel, decimal Total, decimal Pago);
@@ -173,9 +176,16 @@ public class ServicoDia(
     {
         var dia = await db.DiasOperacao.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct) ?? throw new NaoEncontradoException("Dia não encontrado.");
         if (dia.Estado == EstadoDia.Fechado && dia.Resumo is not null)
-            return JsonSerializer.Deserialize<ResumoDia>(dia.Resumo)!;
-        return await CalcularAsync(dia, ct);
+            return await VisivelAsync(JsonSerializer.Deserialize<ResumoDia>(dia.Resumo)!);
+        return await VisivelAsync(await CalcularAsync(dia, ct));
     }
+
+    /// <summary>As vendas por posto e por zona ficam gravadas no fecho; só se mostram com as opções do fecho ligadas.</summary>
+    private async Task<ResumoDia> VisivelAsync(ResumoDia r) => r with
+    {
+        PorPosto = await config.BoolAsync(ChavesConfiguracao.FechoPorPosto) ? r.PorPosto : null,
+        PorZona = await config.BoolAsync(ChavesConfiguracao.FechoPorZona) ? r.PorZona : null,
+    };
 
     public async Task<ResumoDia> FecharAsync(int id, FecharDia dados)
     {
@@ -207,7 +217,7 @@ public class ServicoDia(
         });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
-        return resumo;
+        return await VisivelAsync(resumo);
     }
 
     // ---------- Cálculo ----------
@@ -232,7 +242,8 @@ public class ServicoDia(
             .ToListAsync(ct);
         var pedidos = await db.Pedidos.AsNoTracking()
             .Where(p => p.SessaoCaixaId != null && ids.Contains(p.SessaoCaixaId.Value) && (p.Estado == EstadoPedido.Pago || p.Estado == EstadoPedido.Estornado))
-            .Select(p => new { p.Estado, p.Subtotal, p.Desconto, p.TaxaEntrega, p.Impostos, p.Total })
+            .Select(p => new { p.Estado, p.Subtotal, p.Desconto, p.TaxaEntrega, p.Impostos, p.Total, p.SessaoCaixaId,
+                Zona = p.ZonaId != null ? db.Zonas.Where(z => z.Id == p.ZonaId).Select(z => z.Nome).FirstOrDefault() : null })
             .ToListAsync(ct);
         var pagos = pedidos.Where(p => p.Estado == EstadoPedido.Pago).ToList();
         var produtos = await db.PedidoItens.AsNoTracking()
@@ -301,7 +312,9 @@ public class ServicoDia(
             [.. caixas.Where(c => c.Aberta).Select(c => $"caixa {c.Terminal} de {c.Operador} (sessão n.º {c.SessaoId}) ainda aberto"),
                 // Sem permissão para fechar com contas abertas, cada conta aberta impede o fecho.
                 .. comContasAbertas ? [] : listaAbertos.Select(p => $"conta {p.Numero} ({p.Local}{(p.Responsavel is null ? "" : $", {p.Responsavel}")}) ainda aberta: {p.Total - p.Pago:N2} por pagar")],
-            listaAbertos);
+            listaAbertos,
+            Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (sessoes.FirstOrDefault(s => s.Id == p.SessaoCaixaId)?.Terminal ?? Relatorios.ServicoRelatorios.SemPosto, p.Total))),
+            Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (p.Zona ?? Relatorios.ServicoRelatorios.SemZona, p.Total))));
     }
 
     private async Task<DateOnly> HojeAsync() =>

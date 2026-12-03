@@ -116,7 +116,9 @@ public record NovoPedido(
     /// <summary>Delivery: nome de quem recebe (obrigatório, salvo com cliente associado).</summary>
     [StringLength(150, ErrorMessage = "O nome não pode exceder 150 caracteres.")] string? NomeEntrega = null,
     /// <summary>Balcão: vender com a tabela de preço do retalho (permissão pos.tabela-precos).</summary>
-    bool Retalho = false);
+    bool Retalho = false,
+    /// <summary>Posto onde o pedido é aberto: a mesa tem de ser de uma zona disponível nesse posto (vazio = sem verificação, ex.: tablets).</summary>
+    int? TerminalId = null);
 
 /// <summary>Balcão: muda entre o preço normal e o de retalho; os itens do pedido são recalculados (só sem pagamentos).</summary>
 public record MudarTabelaPreco(bool Retalho, byte[]? RowVersion);

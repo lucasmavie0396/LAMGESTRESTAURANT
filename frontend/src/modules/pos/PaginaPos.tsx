@@ -14,7 +14,7 @@ import { precoComPromocao, precoNaTabela, type PromocaoProdutoAgora } from '../.
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
 import { DialogoAcompanhamentos } from './DialogoAcompanhamentos'
 import { DialogoDesconto,DialogoEntrega, DialogoMesa, DialogoMotivo, DialogoObservacoes, DialogoPassarMesa, DialogoQuantidade } from './Dialogos'
-import { avisoMesaDeOutro, mesaDeOutro } from '../../utils/mesas'
+import { avisoMesaDeOutro, mesaDeOutro, mesasDoPosto } from '../../utils/mesas'
 import { DialogoCliente } from './DialogoCliente'
 import { BotaoCamara } from '../../components/BotaoCamara'
 import { DialogoEstorno } from './DialogoEstorno'
@@ -60,6 +60,8 @@ export function PaginaPos() {
   const mesas = useDados(() => api.get<Mesa[]>('/api/mesas'), [])
   // Tabelas de preço: a da zona da mesa e o «Retalho» do balcão (Configurações → Documentos e POS).
   const zonas = useDados(() => api.get<Zona[]>('/api/zonas'), [])
+  // Mesas para escolher neste posto: só as das zonas que aparecem aqui (Mesas → zona → Postos).
+  const mesasPosto = mesas.dados ? mesasDoPosto(mesas.dados, zonas.dados, lerTerminalLocal()) : null
   const [retalho, setRetalho] = useState(false)
   // Relógio de minuto a minuto: as promoções começam e acabam a horas certas.
   const [minuto, setMinuto] = useState(() => Math.floor(Date.now() / 60_000))
@@ -219,6 +221,7 @@ export function PaginaPos() {
         enderecoEntrega: novo.endereco || null,
         confirmarMesaReservada: novo.confirmarReservada ?? false,
         retalho: novo.tipo === 'Balcao' && retalho && podeRetalho,
+        terminalId: lerTerminalLocal(),
         itens: [item],
       }, { 'Idempotency-Key': novo.chave }),
     )
@@ -431,7 +434,7 @@ export function PaginaPos() {
         </div>
 
         {!modo ? (
-          <InicioVenda mesas={mesas.dados} erroMesas={mesas.erro} podeGravar={podeGravar} opcoes={opcoes}
+          <InicioVenda mesas={mesasPosto} erroMesas={mesas.erro} podeGravar={podeGravar} opcoes={opcoes}
             aoBalcao={iniciarBalcao}
             aoEscolherMesa={(m) => void escolherMesa(m)}
             aoEscolherEntrega={(t) => setDialogo({ tipo: 'entrega', pedido: t })} />
@@ -545,8 +548,8 @@ export function PaginaPos() {
         />
       </div>
 
-      {dialogo?.tipo === 'mesa' && mesas.dados && (
-        <DialogoMesa titulo="Escolher mesa" mesas={mesas.dados} aoFechar={() => setDialogo(null)} aoEscolher={(m) => void escolherMesa(m)} />
+      {dialogo?.tipo === 'mesa' && mesasPosto && (
+        <DialogoMesa titulo="Escolher mesa" mesas={mesasPosto} aoFechar={() => setDialogo(null)} aoEscolher={(m) => void escolherMesa(m)} />
       )}
       {dialogo?.tipo === 'reservada' && (
         <Modal titulo={`Mesa ${dialogo.mesa.nome} reservada`} aoFechar={() => setDialogo(null)}
@@ -555,8 +558,8 @@ export function PaginaPos() {
           <p className="text-sm">Esta mesa está reservada. Confirme que pretende ocupá-la com um novo pedido.</p>
         </Modal>
       )}
-      {dialogo?.tipo === 'transferir' && mesas.dados && p && (
-        <DialogoMesa titulo="Transferir para a mesa…" apenasLivres mesas={mesas.dados.filter((m) => m.id !== p.mesaId)} aoFechar={() => setDialogo(null)}
+      {dialogo?.tipo === 'transferir' && mesasPosto && p && (
+        <DialogoMesa titulo="Transferir para a mesa…" apenasLivres mesas={mesasPosto.filter((m) => m.id !== p.mesaId)} aoFechar={() => setDialogo(null)}
           aoEscolher={(m) => { setDialogo(null); void executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/transferir`, { mesaDestinoId: m.id, motivo: null, rowVersion: p.rowVersion }), `Pedido transferido para a mesa ${m.nome}.`) }} />
       )}
       {dialogo?.tipo === 'passar-mesa' && p && (

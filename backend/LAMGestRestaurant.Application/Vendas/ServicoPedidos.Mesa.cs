@@ -46,6 +46,7 @@ public partial class ServicoPedidos
         origem.Estado = EstadoMesa.Livre;
         origem.OcupadaDesdeUtc = null;
         pedido.MesaId = destino.Id;
+        pedido.ZonaId = destino.ZonaId;
         // Os itens já lançados mantêm o preço da zona onde foram servidos; os novos usam a tabela da zona de destino.
         pedido.TabelaPrecoId = await TabelaDaZonaAsync(destino.ZonaId);
         db.TransferenciasMesa.Add(new TransferenciaMesa

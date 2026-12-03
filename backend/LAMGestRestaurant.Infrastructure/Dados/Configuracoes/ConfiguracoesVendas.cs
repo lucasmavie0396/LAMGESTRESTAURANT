@@ -79,6 +79,17 @@ public class ZonaConfig : IEntityTypeConfiguration<Zona>
     {
         e.HasIndex(x => x.Nome).IsUnique();
         e.HasOne(x => x.TabelaPreco).WithMany().HasForeignKey(x => x.TabelaPrecoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasMany(x => x.Postos).WithOne().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class ZonaPostoConfig : IEntityTypeConfiguration<ZonaPosto>
+{
+    public void Configure(EntityTypeBuilder<ZonaPosto> e)
+    {
+        e.ToTable("ZonasPostos");
+        e.HasOne<Terminal>().WithMany().HasForeignKey(x => x.TerminalId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.ZonaId, x.TerminalId }).IsUnique();
     }
 }
 
@@ -144,6 +155,7 @@ public class PedidoConfig : IEntityTypeConfiguration<Pedido>
         e.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
         e.HasIndex(x => new { x.Estado, x.Tipo });
         e.HasIndex(x => new { x.MesaId, x.Estado });
+        e.HasOne<Zona>().WithMany().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Restrict);
         // Uma mesa só pode ter um pedido aberto (protege contra dois terminais a abrir a mesma mesa).
         e.HasIndex(x => x.MesaId).IsUnique().HasFilter("[MesaId] IS NOT NULL AND [Estado] = 'Aberto'").HasDatabaseName("UX_Pedidos_MesaAberta");
         e.HasIndex(x => x.CriadoEmUtc);

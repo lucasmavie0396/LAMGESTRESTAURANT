@@ -399,6 +399,13 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
         )}
       </section>
 
+      {(!!r.porPosto?.length || !!r.porZona?.length) && (
+        <div className="grid gap-5 md:grid-cols-2">
+          {!!r.porPosto?.length && <VendasAgrupadas titulo="Vendas por posto" coluna="Posto" linhas={r.porPosto} total={r.vendasLiquidas} />}
+          {!!r.porZona?.length && <VendasAgrupadas titulo="Vendas por zona" coluna="Zona" linhas={r.porZona} total={r.vendasLiquidas} />}
+        </div>
+      )}
+
       <div className="grid gap-5 md:grid-cols-2">
         <section>
           <h3 className="mb-1 font-semibold">Outros movimentos de caixa</h3>
@@ -454,6 +461,33 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
       </section>
       {r.observacoes && <p className="text-slate-600">Obs.: {r.observacoes}</p>}
     </div>
+  )
+}
+
+/** Vendas do dia agrupadas (por posto ou por zona), com o número de pedidos e a percentagem. */
+function VendasAgrupadas({ titulo, coluna, linhas, total }: { titulo: string; coluna: string; linhas: { rotulo: string; valor: number; quantidade: number }[]; total: number }) {
+  return (
+    <section>
+      <h3 className="mb-1 font-semibold">{titulo}</h3>
+      <table className="w-full text-left">
+        <thead className="border-b border-slate-300 text-slate-600"><tr>
+          <th scope="col" className="py-1 pr-2">{coluna}</th>
+          <th scope="col" className="py-1 pr-2 text-right">Pedidos</th>
+          <th scope="col" className="py-1 pr-2 text-right">Total</th>
+          <th scope="col" className="py-1 text-right">%</th>
+        </tr></thead>
+        <tbody className="divide-y divide-slate-100">
+          {linhas.map((l) => (
+            <tr key={l.rotulo}>
+              <td className="py-1 pr-2">{l.rotulo}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{l.quantidade}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{formatarMoeda(l.valor)}</td>
+              <td className="py-1 text-right tabular-nums">{total ? `${((l.valor / total) * 100).toFixed(1).replace('.', ',')}` : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   )
 }
 

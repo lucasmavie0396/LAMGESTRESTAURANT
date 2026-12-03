@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Clock, Loader2, Lock, Pencil, Plus, Power, Settings2, UserRound, Users } from 'lucide-react'
-import { api, ErroApi } from '../../api/cliente'
+import { api, ErroApi, query } from '../../api/cliente'
+import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { Alerta, Carregando, Etiqueta, Modal, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
@@ -8,7 +9,7 @@ import { useSessao } from '../../contexts/SessaoContext'
 import { useEvento } from '../../contexts/TempoRealContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import { useNavigate } from 'react-router-dom'
-import type { EstadoMesa, Mesa, TabelaPreco, Zona } from '../../types/api'
+import type { EstadoMesa, Mesa, TabelaPreco, Terminal, Zona } from '../../types/api'
 import { formatarMoeda } from '../../utils/formatar'
 import { P } from '../../utils/permissoes'
 import { avisoMesaDeOutro, mesaDeOutro } from '../../utils/mesas'
@@ -35,8 +36,10 @@ export function PaginaMesas() {
   const [zonaFiltro, setZonaFiltro] = useState<number | 'todas'>('todas')
   const [agora, setAgora] = useState(() => Date.now())
 
-  const zonas = useDados(() => api.get<Zona[]>(`/api/zonas${modoGestao ? '?incluirInactivas=true' : ''}`), [modoGestao])
-  const mesas = useDados(() => api.get<Mesa[]>(`/api/mesas${modoGestao ? '?incluirInactivas=true' : ''}`), [modoGestao])
+  // Fora da gestão, só as zonas que aparecem neste posto (Gerir → zona → Postos); na gestão, todas.
+  const filtro = modoGestao ? query({ incluirInactivas: true }) : query({ terminalId: lerTerminalLocal() })
+  const zonas = useDados(() => api.get<Zona[]>('/api/zonas' + filtro), [filtro])
+  const mesas = useDados(() => api.get<Mesa[]>('/api/mesas' + filtro), [filtro])
 
   // Estados em tempo real (SignalR); o relógio só actualiza as durações apresentadas.
   useEvento('mesasAlteradas', () => void mesas.recarregar())
@@ -207,6 +210,8 @@ function GestaoSala({ zonas, aoAlterar }: { zonas: Zona[]; aoAlterar: () => Prom
   const { podeGravar } = useLigacao()
   const avisos = useAvisos()
   const tabelas = useDados(() => api.get<TabelaPreco[]>('/api/tabelas-preco'), [])
+  const terminais = useDados(() => api.get<Terminal[]>('/api/terminais?incluirInactivos=true'), [])
+  const [postosZona, setPostosZona] = useState<Zona | null>(null)
   const mudarTabela = async (z: Zona, tabelaPrecoId: number | null) => {
     try {
       await api.put(`/api/zonas/${z.id}`, { nome: z.nome, ordem: z.ordem, tabelaPrecoId })
@@ -270,6 +275,12 @@ function GestaoSala({ zonas, aoAlterar }: { zonas: Zona[]; aoAlterar: () => Prom
                   {tabelas.dados.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
                 </select>
               )}
+              {!!terminais.dados?.length && (
+                <button type="button" className="rounded-full bg-white px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-200" disabled={!podeGravar}
+                  title="Postos onde as mesas desta zona aparecem" onClick={() => setPostosZona(z)}>
+                  {descreverPostos(z, terminais.dados)}
+                </button>
+              )}
               <button type="button" className="rounded-full px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200" disabled={!podeGravar} onClick={() => void alternarZona(z)}>
                 {z.activo ? 'Desactivar' : 'Activar'}
               </button>
@@ -278,7 +289,62 @@ function GestaoSala({ zonas, aoAlterar }: { zonas: Zona[]; aoAlterar: () => Prom
         </div>
       )}
       {novaMesa && <EditorMesa zonas={zonas} aoFechar={() => setNovaMesa(false)} aoGuardar={async () => { setNovaMesa(false); await aoAlterar() }} />}
+      {postosZona && terminais.dados && (
+        <EditorPostosZona zona={postosZona} terminais={terminais.dados} aoFechar={() => setPostosZona(null)}
+          aoGuardar={async () => { setPostosZona(null); await aoAlterar() }} />
+      )}
     </div>
+  )
+}
+
+function descreverPostos(zona: Zona, terminais: Terminal[]) {
+  if (!zona.postos?.length) return 'Todos os postos'
+  const nomes = zona.postos.map((id) => terminais.find((t) => t.id === id)?.nome ?? `#${id}`)
+  return nomes.length <= 2 ? nomes.join(', ') : `${nomes.length} postos`
+}
+
+/** Postos onde as mesas de uma zona aparecem (nenhum marcado = todos). */
+function EditorPostosZona({ zona, terminais, aoFechar, aoGuardar }: { zona: Zona; terminais: Terminal[]; aoFechar: () => void; aoGuardar: () => Promise<void> }) {
+  const avisos = useAvisos()
+  const { podeGravar } = useLigacao()
+  const [escolhidos, setEscolhidos] = useState<number[]>(zona.postos ?? [])
+  const [aGuardar, setAGuardar] = useState(false)
+  const alternar = (id: number) => setEscolhidos((e) => (e.includes(id) ? e.filter((x) => x !== id) : [...e, id]))
+  const guardar = async () => {
+    setAGuardar(true)
+    try {
+      await api.put(`/api/zonas/${zona.id}`, { nome: zona.nome, ordem: zona.ordem, tabelaPrecoId: zona.tabelaPrecoId ?? null, postos: escolhidos })
+      avisos.sucesso(escolhidos.length ? `As mesas de ${zona.nome} só aparecem nos postos escolhidos.` : `As mesas de ${zona.nome} aparecem em todos os postos.`)
+      await aoGuardar()
+    } catch (e) {
+      avisos.erro(mensagemErro(e))
+    } finally {
+      setAGuardar(false)
+    }
+  }
+  return (
+    <Modal titulo={`Postos da zona ${zona.nome}`} aoFechar={aoFechar}
+      rodape={
+        <>
+          <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>
+          <button type="button" className="btn-primario" onClick={() => void guardar()} disabled={aGuardar || !podeGravar}>
+            {aGuardar && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Guardar
+          </button>
+        </>
+      }>
+      <p className="mb-3 text-sm text-slate-600">
+        Escolha os postos onde as mesas desta zona aparecem para abrir contas. Sem nenhum marcado, aparecem em todos.
+        A gestão de mesas continua a mostrar todas as zonas.
+      </p>
+      <div className="space-y-2">
+        {terminais.filter((t) => t.activo || escolhidos.includes(t.id)).map((t) => (
+          <label key={t.id} className="flex min-h-11 items-center gap-3 rounded-lg px-2 ring-1 ring-slate-200">
+            <input type="checkbox" className="h-5 w-5" checked={escolhidos.includes(t.id)} onChange={() => alternar(t.id)} />
+            <span>{t.nome}{t.numero ? ` (posto ${t.numero})` : ''}{!t.activo && ' — inactivo'}</span>
+          </label>
+        ))}
+      </div>
+    </Modal>
   )
 }
 

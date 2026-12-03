@@ -18,6 +18,8 @@ public class Pedido : EntidadeAuditavel, IConcorrente
 
     public int? MesaId { get; set; }
     public Mesa? Mesa { get; set; }
+    /// <summary>Zona da mesa, gravada ao abrir e ao transferir (os relatórios por zona não mudam se a mesa mudar de zona).</summary>
+    public int? ZonaId { get; set; }
     /// <summary>Tabela de preço com que os itens novos são lançados (da zona da mesa ou «Retalho» no balcão); vazio = preço normal.</summary>
     public int? TabelaPrecoId { get; set; }
     public Catalogo.TabelaPreco? TabelaPreco { get; set; }

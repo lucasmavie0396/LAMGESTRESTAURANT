@@ -33,12 +33,15 @@ public sealed record RegistarCartao(
     [Range(typeof(decimal), "0", "1000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
         ErrorMessage = "O valor inicial vai de 0 a 1 000 000.")] decimal ValorInicial,
     int? MetodoPagamentoId,
-    int? ClienteId = null);
+    int? ClienteId = null,
+    /// <summary>Posto onde se recebe (no modo «um caixa por posto», o dinheiro entra no caixa desse posto).</summary>
+    int? TerminalId = null);
 
 public sealed record RecarregarCartao(
     [Range(typeof(decimal), "0.01", "1000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
         ErrorMessage = "O valor da recarga vai de 0,01 a 1 000 000.")] decimal Valor,
-    [Range(1, int.MaxValue, ErrorMessage = "Escolha como foi pago.")] int MetodoPagamentoId);
+    [Range(1, int.MaxValue, ErrorMessage = "Escolha como foi pago.")] int MetodoPagamentoId,
+    int? TerminalId = null);
 
 public sealed record AlterarCartao(bool Activo, byte[]? RowVersion);
 
@@ -191,7 +194,7 @@ public sealed partial class ServicoCartoes(IAppDbContext db, IUtilizadorActual a
         db.CartoesEvento.Add(cartao);
         await db.SaveChangesAsync();
         if (dados.ValorInicial > 0)
-            await CarregarAsync(cartao, TipoMovimentoCartao.Carregamento, dados.ValorInicial, dados.MetodoPagamentoId, chave);
+            await CarregarAsync(cartao, TipoMovimentoCartao.Carregamento, dados.ValorInicial, dados.MetodoPagamentoId, chave, dados.TerminalId);
         else
             db.MovimentosCartao.Add(Movimento(cartao, TipoMovimentoCartao.Carregamento, 0, "Cartão registado sem saldo", chave));
         auditoria.Registar("cartao.registar", "CartaoEvento", cartao.Id, new { cartao.Numero, cartao.Titular, dados.ValorInicial, cartao.ClienteId });
@@ -209,7 +212,7 @@ public sealed partial class ServicoCartoes(IAppDbContext db, IUtilizadorActual a
         var cartao = await db.CartoesEvento.FindAsync(id) ?? throw new NaoEncontradoException("Cartão não encontrado.");
         if (!cartao.Activo)
             throw new RegraNegocioException($"O cartão {cartao.Numero} está bloqueado.");
-        await CarregarAsync(cartao, TipoMovimentoCartao.Recarga, dados.Valor, dados.MetodoPagamentoId, chave);
+        await CarregarAsync(cartao, TipoMovimentoCartao.Recarga, dados.Valor, dados.MetodoPagamentoId, chave, dados.TerminalId);
         auditoria.Registar("cartao.recarregar", "CartaoEvento", cartao.Id, new { cartao.Numero, dados.Valor, Saldo = cartao.Saldo });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
@@ -296,14 +299,14 @@ public sealed partial class ServicoCartoes(IAppDbContext db, IUtilizadorActual a
 
     // ---------- Auxiliares ----------
 
-    private async Task CarregarAsync(CartaoEvento cartao, TipoMovimentoCartao tipo, decimal valor, int? metodoId, string chave)
+    private async Task CarregarAsync(CartaoEvento cartao, TipoMovimentoCartao tipo, decimal valor, int? metodoId, string chave, int? terminalId)
     {
         valor = decimal.Round(valor, 2, MidpointRounding.AwayFromZero);
         var metodo = metodoId is int id ? await db.MetodosPagamento.FirstOrDefaultAsync(m => m.Id == id && m.Activo) : null;
         if (metodo is null || metodo.Codigo is CodigoMetodo or Facturacao.ServicoDocumentos.CodigoFacturaCredito)
             throw new RegraNegocioException("Escolha como foi pago o carregamento (dinheiro, M-Pesa…).");
         var utilizador = actual.Id ?? throw new RegraNegocioException("Sessão de utilizador inválida.");
-        var sessao = await db.SessoesCaixa.FirstOrDefaultAsync(s => s.UtilizadorAberturaId == utilizador && s.Estado == EstadoSessaoCaixa.Aberta)
+        var sessao = await Caixa.ServicoCaixa.SessaoParaReceberAsync(db, config, utilizador, terminalId)
                      ?? throw new RegraNegocioException("Abra o seu caixa para receber o dinheiro do cartão.");
         var texto = tipo == TipoMovimentoCartao.Recarga ? "Recarga" : "Carregamento";
         var movimentoCaixa = new MovimentoCaixa

@@ -23,7 +23,9 @@ public sealed record NovaDescarga(
     int? MetodoPagamentoId,
     [StringLength(100, ErrorMessage = "A referência não pode exceder 100 caracteres.")] string? Referencia,
     [Required(ErrorMessage = "Indique o motivo.")]
-    [StringLength(250, MinimumLength = 3, ErrorMessage = "O motivo deve ter entre 3 e 250 caracteres.")] string Motivo);
+    [StringLength(250, MinimumLength = 3, ErrorMessage = "O motivo deve ter entre 3 e 250 caracteres.")] string Motivo,
+    /// <summary>Posto de onde sai o dinheiro (no modo «um caixa por posto»).</summary>
+    int? TerminalId = null);
 
 public sealed record LinhaDescarga(string Numero, string? Titular, decimal Saldo, decimal Acumulado);
 
@@ -104,7 +106,7 @@ public sealed partial class ServicoCartoes
                 var referencia = string.IsNullOrWhiteSpace(dados.Referencia) ? null : dados.Referencia.Trim();
                 if (metodo.ExigeReferencia && referencia is null)
                     throw new RegraNegocioException($"Indique a referência da transacção {metodo.Nome}.");
-                var sessao = await db.SessoesCaixa.FirstOrDefaultAsync(s => s.UtilizadorAberturaId == utilizador && s.Estado == EstadoSessaoCaixa.Aberta)
+                var sessao = await Caixa.ServicoCaixa.SessaoParaReceberAsync(db, config, utilizador, dados.TerminalId)
                              ?? throw new RegraNegocioException("Abra o seu caixa para devolver o dinheiro dos cartões.");
                 movimentoCaixa = new MovimentoCaixa
                 {

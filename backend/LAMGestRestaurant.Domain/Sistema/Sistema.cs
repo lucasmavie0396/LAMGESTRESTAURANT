@@ -48,6 +48,12 @@ public static class ChavesConfiguracao
     public const string FechoAutomatico = "impressao.fecho-automatico";
     /// <summary>Os caixas só abrem com o dia aberto (menu Caixa → «Abrir Dia»).</summary>
     public const string ExigirDiaAberto = "caixa.exigir-dia";
+    /// <summary>Sessão de caixa por posto: um caixa aberto por posto, onde todos os operadores desse posto recebem. Desligado: cada operador abre o seu.</summary>
+    public const string SessaoPorPosto = "caixa.sessao-por-posto";
+    /// <summary>O fecho do dia mostra as vendas por posto (terminal do caixa onde a conta foi paga).</summary>
+    public const string FechoPorPosto = "impressao.fecho-por-posto";
+    /// <summary>O fecho do dia e o fecho de caixa mostram as vendas por zona da mesa.</summary>
+    public const string FechoPorZona = "impressao.fecho-por-zona";
     /// <summary>«Fechar Dia» com pedidos (contas) ainda abertos: transitam para o dia seguinte. Desligado, o fecho é recusado.</summary>
     public const string FecharDiaComContasAbertas = "caixa.fechar-dia-contas-abertas";
     /// <summary>Os documentos em papel de 80 mm levam o logótipo.</summary>

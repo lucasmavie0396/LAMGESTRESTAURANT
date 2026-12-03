@@ -7,6 +7,7 @@ import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { CartaoEvento, DescargaCartoes, MetodoPagamento, SaldosDescarga } from '../../types/api'
 import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
 import { metodoDeDinheiro } from '../../utils/metodos'
+import { lerTerminalLocal } from '../../utils/terminalLocal'
 
 /** Tabela de saldos com o acumulado linha a linha. */
 function TabelaSaldos({ linhas, total }: { linhas: { numero: string; titular: string | null; saldo: number; acumulado: number; cliente?: string | null }[]; total: number }) {
@@ -62,7 +63,7 @@ export function DialogoDescarga({ cartao, aoFechar, aoConcluir }: { cartao?: Car
     try {
       setFeita(await api.post<DescargaCartoes>('/api/cartoes/descargas', {
         cartoes: dados.cartoes.map((c) => ({ id: c.id, saldo: c.saldo })),
-        devolverDinheiro: devolver, metodoPagamentoId: devolver ? metodo?.id ?? null : null, referencia: devolver ? referencia.trim() || null : null, motivo: motivo.trim(),
+        devolverDinheiro: devolver, metodoPagamentoId: devolver ? metodo?.id ?? null : null, referencia: devolver ? referencia.trim() || null : null, motivo: motivo.trim(), terminalId: lerTerminalLocal(),
       }, { 'Idempotency-Key': chave }))
       aoConcluir()
     } catch (e) {

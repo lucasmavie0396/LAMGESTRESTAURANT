@@ -14,7 +14,7 @@ namespace LAMGestRestaurant.Api.Controllers;
 public class TerminaisController(ServicoCaixa servico) : ControllerBase
 {
     [HttpGet]
-    [ExigeAlgumaPermissao(Permissoes.CaixaOperar, Permissoes.CaixaVerTodas, Permissoes.ConfiguracoesGerir)]
+    [ExigeAlgumaPermissao(Permissoes.CaixaOperar, Permissoes.CaixaVerTodas, Permissoes.ConfiguracoesGerir, Permissoes.MesasGerir)]
     public Task<IReadOnlyList<TerminalDto>> Listar(bool incluirInactivos = false, CancellationToken ct = default) =>
         servico.ListarTerminaisAsync(incluirInactivos, ct);
 

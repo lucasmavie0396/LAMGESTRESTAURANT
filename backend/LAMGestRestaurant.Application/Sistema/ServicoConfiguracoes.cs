@@ -55,7 +55,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
     private static Dictionary<string, Func<string, string?>> CriarValidadores()
     {
         var validadores = ValidadoresBase();
-        foreach (var chave in new[] { ChavesConfiguracao.FechoImprimeProdutos, ChavesConfiguracao.FechoContagemCega, ChavesConfiguracao.FechoAutomatico, ChavesConfiguracao.ExigirDiaAberto, ChavesConfiguracao.FecharDiaComContasAbertas, ChavesConfiguracao.Logotipo80mm, ChavesConfiguracao.ContaDadosFactura, ChavesConfiguracao.PublicidadeProvedor, ChavesConfiguracao.PosCodigoBarras, ChavesConfiguracao.PosMostrarStock, ChavesConfiguracao.BalancaEtiquetas, ChavesConfiguracao.QrConta, ChavesConfiguracao.QrVendaDinheiro, ChavesConfiguracao.QrFactura }.Concat(ChavesConfiguracao.ModosPos))
+        foreach (var chave in new[] { ChavesConfiguracao.FechoImprimeProdutos, ChavesConfiguracao.FechoContagemCega, ChavesConfiguracao.FechoAutomatico, ChavesConfiguracao.ExigirDiaAberto, ChavesConfiguracao.FecharDiaComContasAbertas, ChavesConfiguracao.SessaoPorPosto, ChavesConfiguracao.FechoPorPosto, ChavesConfiguracao.FechoPorZona, ChavesConfiguracao.Logotipo80mm, ChavesConfiguracao.ContaDadosFactura, ChavesConfiguracao.PublicidadeProvedor, ChavesConfiguracao.PosCodigoBarras, ChavesConfiguracao.PosMostrarStock, ChavesConfiguracao.BalancaEtiquetas, ChavesConfiguracao.QrConta, ChavesConfiguracao.QrVendaDinheiro, ChavesConfiguracao.QrFactura }.Concat(ChavesConfiguracao.ModosPos))
             validadores[chave] = v => v is "true" or "false" ? null : "Use true ou false.";
         validadores[ChavesConfiguracao.EtiquetaLargura] = v => Decimal(v, Impressao.ServicoEtiquetas.LarguraMinima) && Impressao.ServicoEtiquetas.Mm(v) <= Impressao.ServicoEtiquetas.LarguraMaxima
             ? null : "A largura da etiqueta é de 20 a 150 mm.";
@@ -167,6 +167,11 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
             && ChavesConfiguracao.ModosPos.All(k => (valores.TryGetValue(k, out var novo) ? novo?.Trim() : existentes.GetValueOrDefault(k)?.Valor) == "false"))
             throw new RegraNegocioException("Deixe pelo menos um botão activo no POS (Mesa, Take Away, Delivery ou Balcão).");
         await ValidarDestinosAsync(valores, existentes);
+        // Mudar entre «caixa por operador» e «caixa por posto» com caixas abertos misturaria as duas regras.
+        if (valores.TryGetValue(ChavesConfiguracao.SessaoPorPosto, out var porPosto)
+            && (porPosto ?? "").Trim() != (existentes.GetValueOrDefault(ChavesConfiguracao.SessaoPorPosto)?.Valor ?? "false")
+            && await db.SessoesCaixa.AnyAsync(s => s.Estado == Domain.Comum.EstadoSessaoCaixa.Aberta))
+            throw new RegraNegocioException("Feche todos os caixas antes de mudar entre caixa por operador e caixa por posto.");
         var alteracoes = new List<object>();
         var agora = relogio.GetUtcNow().UtcDateTime;
         foreach (var (chave, valorBruto) in valores)

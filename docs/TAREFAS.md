@@ -733,3 +733,12 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Tamanho dos QR de pagamento nos talões escolhido em Configurações → Documentos e POS (18, 22, 26 ou 32 mm; por omissão 22, antes 32); em A4 sempre 35 mm
 - [x] Igual na impressão directa, no PDF, na impressão pelo navegador e no PDA (campo com «____»); configuração nova só aditiva (`impressao.qr-tamanho`, semeada com 22)
 - [ ] Confirmar no restaurante que os QR de 22 mm (ou 18 mm) se lêem bem com os telemóveis dos clientes
+
+## Zonas por posto, vendas por posto/zona e caixa por posto (03/12/2026)
+- [x] Mesas → Gerir → zona → «Postos»: a zona só aparece nos postos escolhidos (nenhum = todos); o POS e o mapa de mesas filtram pelo posto; o servidor recusa abrir conta numa mesa de zona de outro posto (sem posto indicado, ex.: tablets, não verifica)
+- [x] O pedido grava a zona ao abrir e ao transferir (`Pedidos.ZonaId`, migration `ZonasPorPosto` só aditiva; pedidos antigos preenchidos com a zona actual da mesa)
+- [x] Relatório de vendas (ecrã e PDF): quadros «Por posto» (terminal do caixa onde a conta foi paga) e «Por zona» («Sem mesa» para balcão, take away e delivery)
+- [x] Documentos e POS → Fecho: «Mostrar as vendas por posto no fecho do dia» e «Mostrar as vendas por zona nos fechos» (dia e caixa), desligadas por omissão; ficam gravadas no resumo do fecho
+- [x] Documentos e POS → «Um caixa por posto, partilhado pelos operadores»: o primeiro abre o caixa do posto, os outros recebem e fecham nele (pagamentos, cartões, despesas, compras, recibos); só se muda com todos os caixas fechados; desligado por omissão (como antes)
+- [x] Testes: `PostosZonasCaixaTests` (3), fecho do dia com as opções, contagem do semeador (86); frontend `mesas.test.ts`
+- [ ] Confirmar no restaurante: zonas por posto nos tablets (hoje vêem todas as zonas) e o caixa partilhado com vários operadores no mesmo posto

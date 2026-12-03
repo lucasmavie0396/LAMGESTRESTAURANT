@@ -11,6 +11,15 @@ public class Zona : Entidade, IDesactivavel
     /// <summary>Tabela de preço das mesas desta zona (vazio = preço normal).</summary>
     public int? TabelaPrecoId { get; set; }
     public Catalogo.TabelaPreco? TabelaPreco { get; set; }
+    /// <summary>Postos onde as mesas desta zona aparecem (sem postos = em todos).</summary>
+    public List<ZonaPosto> Postos { get; set; } = [];
+}
+
+/// <summary>Posto (terminal) onde as mesas de uma zona aparecem.</summary>
+public class ZonaPosto : Entidade
+{
+    public int ZonaId { get; set; }
+    public int TerminalId { get; set; }
 }
 
 public class Mesa : EntidadeAuditavel, IDesactivavel, IConcorrente

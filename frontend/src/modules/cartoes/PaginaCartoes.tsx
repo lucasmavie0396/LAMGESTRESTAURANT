@@ -19,6 +19,7 @@ import { SeletorCliente } from '../facturacao/FormDocumento'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista, obterTodasPaginas } from '../../utils/exportarLista'
 import { COLUNAS_CARTOES } from '../../utils/colunasListas'
+import { lerTerminalLocal } from '../../utils/terminalLocal'
 
 /** Cartões Evento: consultar o saldo (passando o cartão), registar, recarregar, bloquear, extrato e etiquetas. */
 export function PaginaCartoes() {
@@ -392,7 +393,7 @@ export function Carregar({ titulo, url, minimo, aoFechar, aoConcluir }: { titulo
     setAGuardar(true)
     setErro(null)
     try {
-      aoConcluir(await api.post<CartaoEvento>(url, { valor: v, metodoPagamentoId: metodo }, { 'Idempotency-Key': chave }))
+      aoConcluir(await api.post<CartaoEvento>(url, { valor: v, metodoPagamentoId: metodo, terminalId: lerTerminalLocal() }, { 'Idempotency-Key': chave }))
     } catch (e) {
       setErro(e instanceof ErroApi && e.semLigacao ? `${e.message} Pode tentar de novo sem risco de carregar duas vezes.` : mensagemErro(e))
     } finally {
@@ -478,7 +479,7 @@ export function RegistarCartao({ aoFechar, aoRegistar, aoAbrir, cliente }: {
     setAGuardar(true)
     setErro(null)
     try {
-      const c = await api.post<CartaoEvento>('/api/cartoes', { numero: numero.trim() || null, titular: titular.trim() || null, valorInicial: v, metodoPagamentoId: v > 0 ? metodo : null, clienteId: cliente?.id ?? null },
+      const c = await api.post<CartaoEvento>('/api/cartoes', { numero: numero.trim() || null, titular: titular.trim() || null, valorInicial: v, metodoPagamentoId: v > 0 ? metodo : null, clienteId: cliente?.id ?? null, terminalId: lerTerminalLocal() },
         { 'Idempotency-Key': chave })
       avisos.sucesso(`Cartão ${c.numero} registado com ${formatarMoeda(c.saldo)}.`)
       aoRegistar(c)

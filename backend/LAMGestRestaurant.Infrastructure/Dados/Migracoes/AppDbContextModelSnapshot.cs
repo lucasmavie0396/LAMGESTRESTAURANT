@@ -2803,6 +2803,30 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.ToTable("Zonas");
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sala.ZonaPosto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("TerminalId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ZonaId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TerminalId");
+
+                    b.HasIndex("ZonaId", "TerminalId")
+                        .IsUnique();
+
+                    b.ToTable("ZonasPostos", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Sistema.Configuracao", b =>
                 {
                     b.Property<int>("Id")
@@ -3698,6 +3722,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<int?>("UtilizadorResponsavelId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ZonaId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AlteradoPorId");
@@ -3733,6 +3760,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasIndex("TabelaPrecoId");
 
                     b.HasIndex("UtilizadorResponsavelId");
+
+                    b.HasIndex("ZonaId");
 
                     b.HasIndex("Estado", "Tipo");
 
@@ -5141,6 +5170,21 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Navigation("TabelaPreco");
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sala.ZonaPosto", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Caixa.Terminal", null)
+                        .WithMany()
+                        .HasForeignKey("TerminalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Sala.Zona", null)
+                        .WithMany("Postos")
+                        .HasForeignKey("ZonaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Sistema.Configuracao", b =>
                 {
                     b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
@@ -5426,6 +5470,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasForeignKey("UtilizadorResponsavelId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("LAMGestRestaurant.Domain.Sala.Zona", null)
+                        .WithMany()
+                        .HasForeignKey("ZonaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Cliente");
 
                     b.Navigation("Estafeta");
@@ -5649,6 +5698,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Navigation("Linhas");
 
                     b.Navigation("Liquidacoes");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sala.Zona", b =>
+                {
+                    b.Navigation("Postos");
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Stock.Inventario", b =>

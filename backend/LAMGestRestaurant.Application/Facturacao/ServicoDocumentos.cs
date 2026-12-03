@@ -290,7 +290,7 @@ public class ServicoDocumentos(
             if (dados.SessaoCaixaId is int sessaoId)
             {
                 sessao = await db.SessoesCaixa.FirstOrDefaultAsync(s => s.Id == sessaoId) ?? throw new RegraNegocioException("Sessão de caixa inexistente.");
-                caixa.GarantirSessaoOperavel(sessao);
+                await caixa.GarantirSessaoOperavelAsync(sessao);
             }
             else if (metodo.ContaNaGaveta)
                 throw new RegraNegocioException($"Para receber em {metodo.Nome} abra o caixa: o valor entra na sessão de caixa.");

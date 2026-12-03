@@ -163,4 +163,7 @@ export interface ResumoDia {
   pendencias: string[]
   /** Contas ainda abertas (no fecho, transitam para o dia seguinte). */
   pedidosAbertos?: { pedidoId: number; numero: string; local: string; responsavel: string | null; total: number; pago: number }[] | null
+  /** Vendas por posto e por zona: só vêm com as opções do fecho ligadas (Documentos e POS). */
+  porPosto?: { rotulo: string; valor: number; quantidade: number }[] | null
+  porZona?: { rotulo: string; valor: number; quantidade: number }[] | null
 }

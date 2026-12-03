@@ -11,8 +11,8 @@ public class ZonasController(ServicoSala servico) : ControllerBase
 {
     [HttpGet]
     [ExigeAlgumaPermissao(Permissoes.MesasVer, Permissoes.MesasGerir, Permissoes.PosUsar)]
-    public Task<IReadOnlyList<ZonaDto>> Listar(bool incluirInactivas = false, CancellationToken ct = default) =>
-        servico.ListarZonasAsync(incluirInactivas, ct);
+    public Task<IReadOnlyList<ZonaDto>> Listar(bool incluirInactivas = false, int? terminalId = null, CancellationToken ct = default) =>
+        servico.ListarZonasAsync(incluirInactivas, ct, terminalId);
 
     [HttpPost]
     [ExigePermissao(Permissoes.MesasGerir)]
@@ -41,8 +41,8 @@ public class MesasController(ServicoSala servico) : ControllerBase
 {
     [HttpGet]
     [ExigeAlgumaPermissao(Permissoes.MesasVer, Permissoes.MesasGerir, Permissoes.PosUsar)]
-    public Task<IReadOnlyList<MesaDto>> Listar(int? zonaId, bool incluirInactivas = false, CancellationToken ct = default) =>
-        servico.ListarMesasAsync(zonaId, incluirInactivas, ct);
+    public Task<IReadOnlyList<MesaDto>> Listar(int? zonaId, bool incluirInactivas = false, int? terminalId = null, CancellationToken ct = default) =>
+        servico.ListarMesasAsync(zonaId, incluirInactivas, ct, terminalId);
 
     [HttpGet("{id:int}")]
     [ExigeAlgumaPermissao(Permissoes.MesasVer, Permissoes.MesasGerir, Permissoes.PosUsar)]

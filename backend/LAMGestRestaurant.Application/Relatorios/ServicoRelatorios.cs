@@ -55,7 +55,11 @@ public record RelatorioVendas(
     IReadOnlyList<VendaOperador>? Operadores = null,
     /// <summary>Vendas por tabela de preço (zona da mesa ou retalho); «Preço normal» quando nenhuma.</summary>
     IReadOnlyList<LinhaValor>? PorTabelaPreco = null,
-    IReadOnlyList<VendaPromocao>? PorPromocao = null);
+    IReadOnlyList<VendaPromocao>? PorPromocao = null,
+    /// <summary>Vendas por posto (o terminal do caixa onde a conta foi paga).</summary>
+    IReadOnlyList<LinhaValor>? PorPosto = null,
+    /// <summary>Vendas por zona da mesa; «Sem mesa» para balcão, take away e delivery.</summary>
+    IReadOnlyList<LinhaValor>? PorZona = null);
 
 /// <summary>Caixa aberto no painel. Sem valores: o esperado só se conhece depois do fecho (fecho cego).</summary>
 public record CaixaAberto(int SessaoId, string Terminal, string Operador, DateTime AbertaEmUtc);
@@ -117,7 +121,9 @@ public class ServicoRelatorios(
         var pedidos = await db.Pedidos.AsNoTracking()
             .Where(p => p.Estado == EstadoPedido.Pago && p.FechadoEmUtc >= inicio && p.FechadoEmUtc < fim)
             .Select(p => new { p.Id, Fechado = p.FechadoEmUtc!.Value, p.Total, p.Desconto, p.Impostos, p.TaxaEntrega, p.Tipo, p.CriadoPorId, Garcom = p.Garcom != null ? p.Garcom.Nome : null,
-                TabelaPreco = p.TabelaPreco != null ? p.TabelaPreco.Nome : null })
+                TabelaPreco = p.TabelaPreco != null ? p.TabelaPreco.Nome : null,
+                Posto = p.SessaoCaixa != null ? p.SessaoCaixa.Terminal.Nome : null,
+                Zona = p.ZonaId != null ? db.Zonas.Where(z => z.Id == p.ZonaId).Select(z => z.Nome).FirstOrDefault() : null })
             .ToListAsync(ct);
 
         // Linhas vendidas agrupadas por produto no próprio SQL (um ano tem centenas de milhares de linhas: não vêm para a memória).
@@ -218,7 +224,9 @@ public class ServicoRelatorios(
             semVendas,
             operadores,
             [.. pedidos.GroupBy(p => p.TabelaPreco ?? "Preço normal").Select(g => new LinhaValor(g.Key, g.Sum(p => p.Total), g.Count())).OrderByDescending(l => l.Valor)],
-            await VendasPorPromocaoAsync(inicio, fim, ct));
+            await VendasPorPromocaoAsync(inicio, fim, ct),
+            PorGrupo(pedidos.Select(p => (p.Posto ?? SemPosto, p.Total))),
+            PorGrupo(pedidos.Select(p => (p.Zona ?? SemZona, p.Total))));
     }
 
     /// <summary>Linhas pagas com promoção no período: unidades, valor cobrado e desconto concedido, por promoção.</summary>
@@ -299,6 +307,7 @@ public class ServicoRelatorios(
         if (actual.TemPermissao(Permissoes.CaixaVerTodas) || actual.TemPermissao(Permissoes.CaixaOperar))
         {
             var verTodas = actual.TemPermissao(Permissoes.CaixaVerTodas);
+            verTodas = verTodas || await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.SessaoPorPosto);
             var ids = await db.SessoesCaixa.AsNoTracking()
                 .Where(s => s.Estado == EstadoSessaoCaixa.Aberta && (verTodas || s.UtilizadorAberturaId == actual.Id))
                 .OrderBy(s => s.AbertaEmUtc).Select(s => s.Id).ToListAsync(ct);
@@ -363,6 +372,12 @@ public class ServicoRelatorios(
             .Select(p => p.TotalPago).ToListAsync(ct);
         return new ResumoCancelamentos(cancelados.Count, cancelados.Sum(), itens.Count, itens.Sum(), estornados.Count, estornados.Sum());
     }
+
+    public const string SemPosto = "Sem caixa", SemZona = "Sem mesa";
+
+    /// <summary>Total e número de vendas por rótulo, do maior para o menor (posto, zona…).</summary>
+    public static IReadOnlyList<LinhaValor> PorGrupo(IEnumerable<(string Rotulo, decimal Valor)> vendas) =>
+        [.. vendas.GroupBy(v => v.Rotulo).Select(g => new LinhaValor(g.Key, g.Sum(v => v.Valor), g.Count())).OrderByDescending(l => l.Valor).ThenBy(l => l.Rotulo)];
 
     private static string NomeTipo(TipoPedido tipo) => tipo switch
     {

@@ -8,3 +8,15 @@ export function mesaDeOutro(mesa: { responsavelId?: number | null }, utilizadorI
 
 export const avisoMesaDeOutro = (mesa: { nome: string; responsavel?: string | null }) =>
   `A mesa ${mesa.nome} foi aberta por ${mesa.responsavel ?? 'outro utilizador'}. Não tem permissão para ver nem lançar em mesas de outros utilizadores.`
+
+/** A zona aparece neste posto? Sem postos escolhidos (ou sem posto conhecido), aparece em todos. */
+export function zonaNoPosto(zona: { postos?: number[] | null }, terminalId: number | null) {
+  return !terminalId || !zona.postos?.length || zona.postos.includes(terminalId)
+}
+
+/** Mesas das zonas que aparecem neste posto (o servidor volta a verificar ao abrir a conta). */
+export function mesasDoPosto<M extends { zonaId: number }>(mesas: M[], zonas: { id: number; postos?: number[] | null }[] | null | undefined, terminalId: number | null) {
+  if (!terminalId || !zonas) return mesas
+  const fora = new Set(zonas.filter((z) => !zonaNoPosto(z, terminalId)).map((z) => z.id))
+  return fora.size === 0 ? mesas : mesas.filter((m) => !fora.has(m.zonaId))
+}

@@ -87,6 +87,12 @@ public partial class ServicoDocumentosRelatorio
         if (r.PorTabelaPreco is { Count: > 1 } tabelas)
             Grelha(l, "Por tabela de preço", null, ["Tabela", "Pedidos", "Valor", "%"],
                 tabelas.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor), Pct(m.Valor, totalTipos))));
+        if (r.PorPosto is { Count: > 0 } postos)
+            Grelha(l, "Por posto", "onde a conta foi paga", ["Posto", "Pedidos", "Valor", "%"],
+                postos.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor), Pct(m.Valor, totalTipos))));
+        if (r.PorZona is { } zonas && zonas.Any(z => z.Rotulo != ServicoRelatorios.SemZona))
+            Grelha(l, "Por zona", null, ["Zona", "Pedidos", "Valor", "%"],
+                zonas.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor), Pct(m.Valor, totalTipos))));
         var totalCategorias = r.PorCategoria.Sum(c => c.Total);
         Grelha(l, "Por categoria", null, ["Categoria", "Valor", "%"],
             r.PorCategoria.Select(c => Lin(c.Categoria, Valor(c.Total), Pct(c.Total, totalCategorias))));

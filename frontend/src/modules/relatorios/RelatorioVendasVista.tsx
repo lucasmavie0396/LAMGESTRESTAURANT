@@ -65,6 +65,17 @@ export function RelatorioVendasVista({ desde, ate }: { desde: string; ate: strin
             <BarrasHorizontais linhas={r.porTabelaPreco!.map((m) => ({ rotulo: m.rotulo, valor: m.valor, extra: `(${m.quantidade})` }))} />
           </Seccao>
         )}
+        {!!r.porPosto?.length && (
+          <Seccao titulo="Por posto" exportar={() => tabela(`postos_${sufixo}`, ['Posto', 'Pedidos', 'Total (MT)'], r.porPosto!.map((m) => [m.rotulo, m.quantidade, m.valor]))}>
+            <BarrasHorizontais linhas={r.porPosto.map((m) => ({ rotulo: m.rotulo, valor: m.valor, extra: `(${m.quantidade})` }))} />
+          </Seccao>
+        )}
+        {/* Só com vendas em mesas: sem elas tudo é «Sem mesa». */}
+        {!!r.porZona?.some((z) => z.rotulo !== 'Sem mesa') && (
+          <Seccao titulo="Por zona" exportar={() => tabela(`zonas_${sufixo}`, ['Zona', 'Pedidos', 'Total (MT)'], r.porZona!.map((m) => [m.rotulo, m.quantidade, m.valor]))}>
+            <BarrasHorizontais linhas={r.porZona!.map((m) => ({ rotulo: m.rotulo, valor: m.valor, extra: `(${m.quantidade})` }))} />
+          </Seccao>
+        )}
         <Seccao titulo="Categorias" exportar={() => tabela(`categorias_${sufixo}`, ['Categoria', 'Quantidade', 'Total (MT)', '% das vendas'],
           r.porCategoria.map((c) => [c.categoria, c.quantidade, c.total, percentagem(c.total, totalCategorias)]))}>
           <BarrasHorizontais linhas={r.porCategoria.map((c) => ({ rotulo: c.categoria, valor: c.total, extra: percentagem(c.total, totalCategorias) }))} />

@@ -28,6 +28,14 @@ public class DiaOperacaoTests(AplicacaoTeste app)
         await db.SaveChangesAsync();
     }
 
+    private async Task OpcaoAsync(string chave, bool ligada)
+    {
+        await using var db = app.CriarContexto();
+        var c = await db.Configuracoes.SingleAsync(x => x.Chave == chave);
+        c.Valor = ligada ? "true" : "false";
+        await db.SaveChangesAsync();
+    }
+
     private async Task ContasAbertasAsync(bool permitir)
     {
         await using var db = app.CriarContexto();
@@ -111,6 +119,27 @@ public class DiaOperacaoTests(AplicacaoTeste app)
             var categoria = Assert.Single(r.Categorias);
             Assert.Equal((3m, 961m), (categoria.Quantidade, categoria.Total));
             Assert.Equal(["Frango grelhado", "Refrigerante"], categoria.Produtos.Select(p => p.Produto));
+
+            // Vendas por posto e por zona: gravadas no fecho, só aparecem com as opções do fecho ligadas.
+            Assert.Equal(((object?)null, (object?)null), (r.PorPosto, r.PorZona));
+            await OpcaoAsync(ChavesConfiguracao.FechoPorPosto, true);
+            await OpcaoAsync(ChavesConfiguracao.FechoPorZona, true);
+            try
+            {
+                var comOpcoes = await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo");
+                var posto = Assert.Single(comOpcoes.PorPosto!);
+                Assert.Equal((c.Sessao.Terminal, 961m, 1), (posto.Rotulo, posto.Valor, posto.Quantidade));
+                var zona = Assert.Single(comOpcoes.PorZona!);
+                Assert.Equal((c.Mesa1.ZonaNome, 961m, 1), (zona.Rotulo, zona.Valor, zona.Quantidade));
+                var fecho = TextoDocumento.De(await admin.Obter<DocumentoImpressao>($"/api/relatorios/documento?tipo=FechoDia&diaId={dia.Id}"));
+                Assert.Contains($"{c.Sessao.Terminal} | 1 | 961,00", fecho);
+                Assert.Contains($"{c.Mesa1.ZonaNome} | 1 | 961,00", fecho);
+            }
+            finally
+            {
+                await OpcaoAsync(ChavesConfiguracao.FechoPorPosto, false);
+                await OpcaoAsync(ChavesConfiguracao.FechoPorZona, false);
+            }
 
             // Fechado: não reabre, não volta a fechar, e os caixas deixam de abrir até ao novo dia.
             await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia(null, null)).Esperar(HttpStatusCode.UnprocessableEntity);

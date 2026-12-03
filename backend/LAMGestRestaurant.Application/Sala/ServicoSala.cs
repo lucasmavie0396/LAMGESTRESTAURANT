@@ -7,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace LAMGestRestaurant.Application.Sala;
 
 /// <summary><see cref="TabelaPrecoId"/>: tabela de preço das mesas da zona (vazio = preço normal).</summary>
-public record ZonaDto(int Id, string Nome, int Ordem, bool Activo, int NumeroMesas, int? TabelaPrecoId = null, string? TabelaPreco = null);
+/// <summary><see cref="Postos"/>: postos (terminais) onde as mesas da zona aparecem; vazio = todos.</summary>
+public record ZonaDto(int Id, string Nome, int Ordem, bool Activo, int NumeroMesas, int? TabelaPrecoId = null, string? TabelaPreco = null,
+    IReadOnlyList<int>? Postos = null);
 
 public record GuardarZona(
     [Required(ErrorMessage = "Indique o nome da zona.")]
@@ -15,7 +17,9 @@ public record GuardarZona(
     string Nome,
     [Range(0, 9999, ErrorMessage = "Ordem inválida.")] int Ordem,
     /// <summary>Tabela de preço das mesas desta zona (vazio = preço normal).</summary>
-    int? TabelaPrecoId = null);
+    int? TabelaPrecoId = null,
+    /// <summary>Postos onde a zona aparece (vazio = todos). Null na edição mantém os actuais.</summary>
+    IReadOnlyList<int>? Postos = null);
 
 public record MesaDto(
     int Id,
@@ -50,12 +54,27 @@ public record AlterarEstadoMesa(EstadoMesa Estado, byte[]? RowVersion);
 /// </summary>
 public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActual actual, IConsultaUtilizadores utilizadores)
 {
-    public async Task<IReadOnlyList<ZonaDto>> ListarZonasAsync(bool incluirInactivas, CancellationToken ct) =>
+    /// <summary>Zonas; com <paramref name="terminalId"/> (o posto que pede), só as que aparecem nesse posto.</summary>
+    public async Task<IReadOnlyList<ZonaDto>> ListarZonasAsync(bool incluirInactivas, CancellationToken ct, int? terminalId = null) =>
         await db.Zonas.AsNoTracking()
             .Where(z => incluirInactivas || z.Activo)
+            .Where(z => terminalId == null || !z.Postos.Any() || z.Postos.Any(p => p.TerminalId == terminalId))
             .OrderBy(z => z.Ordem).ThenBy(z => z.Nome)
-            .Select(z => new ZonaDto(z.Id, z.Nome, z.Ordem, z.Activo, db.Mesas.Count(m => m.ZonaId == z.Id && m.Activo), z.TabelaPrecoId, z.TabelaPreco != null ? z.TabelaPreco.Nome : null))
+            .Select(z => new ZonaDto(z.Id, z.Nome, z.Ordem, z.Activo, db.Mesas.Count(m => m.ZonaId == z.Id && m.Activo), z.TabelaPrecoId,
+                z.TabelaPreco != null ? z.TabelaPreco.Nome : null, z.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList()))
             .ToListAsync(ct);
+
+    /// <summary>A zona aparece neste posto? (sem posto conhecido, ou zona sem postos escolhidos: sim)</summary>
+    public static async Task<bool> ZonaNoPostoAsync(IAppDbContext db, int zonaId, int? terminalId) =>
+        terminalId is not int t || !await db.Zonas.AnyAsync(z => z.Id == zonaId && z.Postos.Any() && !z.Postos.Any(p => p.TerminalId == t));
+
+    private async Task<List<int>> ValidarPostosAsync(IReadOnlyList<int> postos)
+    {
+        var ids = postos.Distinct().ToList();
+        if (ids.Count > 0 && await db.Terminais.CountAsync(t => ids.Contains(t.Id)) != ids.Count)
+            throw new RegraNegocioException("Posto inexistente.");
+        return ids;
+    }
 
     public async Task<ZonaDto> CriarZonaAsync(GuardarZona dados)
     {
@@ -63,11 +82,12 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         if (await db.Zonas.AnyAsync(z => z.Nome == nome))
             throw new ConflitoException("Já existe uma zona com este nome.");
         await ValidarTabelaAsync(dados.TabelaPrecoId);
+        var postos = await ValidarPostosAsync(dados.Postos ?? []);
         await using var transacao = await db.Database.BeginTransactionAsync();
-        var zona = new Zona { Nome = nome, Ordem = dados.Ordem, TabelaPrecoId = dados.TabelaPrecoId };
+        var zona = new Zona { Nome = nome, Ordem = dados.Ordem, TabelaPrecoId = dados.TabelaPrecoId, Postos = [.. postos.Select(p => new ZonaPosto { TerminalId = p })] };
         db.Zonas.Add(zona);
         await db.SaveChangesAsync();
-        auditoria.Registar("zona.criar", "Zona", zona.Id, new { zona.Nome, zona.TabelaPrecoId });
+        auditoria.Registar("zona.criar", "Zona", zona.Id, new { zona.Nome, zona.TabelaPrecoId, Postos = postos });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         return (await ListarZonasAsync(true, default)).Single(z => z.Id == zona.Id);
@@ -75,11 +95,22 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
 
     public async Task<ZonaDto> EditarZonaAsync(int id, GuardarZona dados)
     {
-        var zona = await db.Zonas.FindAsync(id) ?? throw new NaoEncontradoException("Zona não encontrada.");
+        var zona = await db.Zonas.Include(z => z.Postos).FirstOrDefaultAsync(z => z.Id == id) ?? throw new NaoEncontradoException("Zona não encontrada.");
         var nome = dados.Nome.Trim();
         if (await db.Zonas.AnyAsync(z => z.Id != id && z.Nome == nome))
             throw new ConflitoException("Já existe uma zona com este nome.");
         await ValidarTabelaAsync(dados.TabelaPrecoId);
+        if (dados.Postos is not null)
+        {
+            var postos = await ValidarPostosAsync(dados.Postos);
+            var actuais = zona.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList();
+            if (!actuais.SequenceEqual(postos.Order()))
+            {
+                db.ZonasPostos.RemoveRange(zona.Postos.Where(p => !postos.Contains(p.TerminalId)));
+                zona.Postos.AddRange(postos.Where(p => !actuais.Contains(p)).Select(p => new ZonaPosto { TerminalId = p }));
+                auditoria.Registar("zona.postos", "Zona", id, new { zona.Nome, Anteriores = actuais, Novos = postos });
+            }
+        }
         zona.Nome = nome;
         zona.Ordem = dados.Ordem;
         if (zona.TabelaPrecoId != dados.TabelaPrecoId)
@@ -106,9 +137,11 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         await db.SaveChangesAsync();
     }
 
-    public async Task<IReadOnlyList<MesaDto>> ListarMesasAsync(int? zonaId, bool incluirInactivas, CancellationToken ct) =>
+    /// <summary>Mesas; com <paramref name="terminalId"/> (o posto que pede), só as das zonas que aparecem nesse posto.</summary>
+    public async Task<IReadOnlyList<MesaDto>> ListarMesasAsync(int? zonaId, bool incluirInactivas, CancellationToken ct, int? terminalId = null) =>
         await Projectar(db.Mesas.AsNoTracking()
-                .Where(m => (incluirInactivas || m.Activo) && (zonaId == null || m.ZonaId == zonaId)), ct);
+                .Where(m => (incluirInactivas || m.Activo) && (zonaId == null || m.ZonaId == zonaId))
+                .Where(m => terminalId == null || !db.Zonas.Any(z => z.Id == m.ZonaId && z.Postos.Any() && !z.Postos.Any(p => p.TerminalId == terminalId))), ct);
 
     public async Task<MesaDto> ObterMesaAsync(int id) =>
         (await Projectar(db.Mesas.AsNoTracking().Where(m => m.Id == id))).FirstOrDefault()

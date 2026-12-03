@@ -11,6 +11,8 @@ namespace LAMGestRestaurant.Application.Caixa;
 /// - cada operador abre a sua própria sessão (no máximo uma aberta por utilizador); no mesmo terminal podem estar abertas
 ///   as sessões de vários operadores, cada uma com o seu fundo, pagamentos e fecho;
 /// - só quem abriu, ou quem tem caixa.ver-todas (gerente), consulta, movimenta e fecha a sessão;
+/// - «um caixa por posto» (configuração caixa.sessao-por-posto): no máximo um caixa aberto por posto, partilhado por todos os
+///   operadores desse posto (recebem, movimentam e fecham nele); quem o abriu continua a ter só esse caixa aberto;
 /// - o valor esperado é calculado no servidor apenas com operações da própria sessão
 ///   (fundo + pagamentos válidos + entradas − saídas), nunca com o histórico global;
 /// - o fecho grava a contagem por método e as diferenças; uma sessão fechada não se reabre.
@@ -124,7 +126,17 @@ public class ServicoCaixa(
         if (dia is null && await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.ExigirDiaAberto, padrao: true))
             throw new RegraNegocioException("O dia ainda não foi aberto. O gerente tem de carregar em «Abrir Dia» no menu Caixa.");
 
+        var porPosto = await PorPostoAsync();
         await using var transacao = await db.Database.BeginTransactionAsync();
+        if (porPosto)
+        {
+            // Um caixa por posto: o bloqueio da linha do terminal serializa duas aberturas ao mesmo tempo no mesmo posto.
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Terminais WITH (UPDLOCK, HOLDLOCK) WHERE Id = {dados.TerminalId}");
+            if (await db.SessoesCaixa.Where(s => s.TerminalId == dados.TerminalId && s.Estado == EstadoSessaoCaixa.Aberta)
+                    .Select(s => new { s.UtilizadorAberturaId }).FirstOrDefaultAsync() is { } doPosto)
+                throw new ConflitoException(
+                    $"O caixa deste posto já está aberto por {(await utilizadores.NomesAsync([doPosto.UtilizadorAberturaId])).GetValueOrDefault(doPosto.UtilizadorAberturaId, "outro operador")}: trabalhe nele.");
+        }
         if (dia is not null)
             dia.AlteradoEmUtc = relogio.GetUtcNow().UtcDateTime; // um «Fechar Dia» ao mesmo tempo falha pela rowversion
         var sessao = new SessaoCaixa
@@ -162,9 +174,11 @@ public class ServicoCaixa(
     /// </summary>
     public async Task<SessaoCaixaDto?> ObterAbertaDoTerminalAsync(int terminalId)
     {
+        // Um caixa por posto: o caixa aberto do posto serve a todos os operadores.
+        var porPosto = await PorPostoAsync();
         var id = await db.SessoesCaixa
-            .Where(s => s.TerminalId == terminalId && s.Estado == EstadoSessaoCaixa.Aberta && s.UtilizadorAberturaId == actual.Id)
-            .Select(s => (int?)s.Id).FirstOrDefaultAsync();
+            .Where(s => s.TerminalId == terminalId && s.Estado == EstadoSessaoCaixa.Aberta && (porPosto || s.UtilizadorAberturaId == actual.Id))
+            .OrderBy(s => s.AbertaEmUtc).Select(s => (int?)s.Id).FirstOrDefaultAsync();
         return id is null ? null : await ObterAsync(id.Value);
     }
 
@@ -174,7 +188,7 @@ public class ServicoCaixa(
             .Include(s => s.Terminal)
             .Include(s => s.LinhasFecho)
             .FirstOrDefaultAsync(s => s.Id == id) ?? throw new NaoEncontradoException("Sessão de caixa não encontrada.");
-        GarantirAcesso(sessao);
+        await GarantirAcessoAsync(sessao);
 
         var resumo = await CalcularResumoAsync(sessao);
         var movimentos = await db.MovimentosCaixa.AsNoTracking()
@@ -215,7 +229,7 @@ public class ServicoCaixa(
 
         await using var transacao = await db.Database.BeginTransactionAsync();
         var sessao = await db.SessoesCaixa.FirstOrDefaultAsync(s => s.Id == sessaoId) ?? throw new NaoEncontradoException("Sessão de caixa não encontrada.");
-        GarantirAcesso(sessao);
+        await GarantirAcessoAsync(sessao);
         if (sessao.Estado != EstadoSessaoCaixa.Aberta)
             throw new RegraNegocioException("A sessão de caixa está fechada.");
         var metodo = await db.MetodosPagamento.FirstOrDefaultAsync(m => m.Id == dados.MetodoPagamentoId && m.Activo)
@@ -255,7 +269,7 @@ public class ServicoCaixa(
     {
         await using var transacao = await db.Database.BeginTransactionAsync();
         var sessao = await db.SessoesCaixa.FirstOrDefaultAsync(s => s.Id == sessaoId) ?? throw new NaoEncontradoException("Sessão de caixa não encontrada.");
-        GarantirAcesso(sessao);
+        await GarantirAcessoAsync(sessao);
         if (sessao.Estado != EstadoSessaoCaixa.Aberta)
             throw new RegraNegocioException("A sessão de caixa já está fechada.");
         db.VerificarVersao(sessao, dados.RowVersion);
@@ -299,7 +313,7 @@ public class ServicoCaixa(
     {
         var (pagina, tamanho) = Pagina<SessaoCaixaResumo>.Normalizar(f.Pagina, f.Tamanho);
         var consulta = db.SessoesCaixa.AsNoTracking();
-        if (!actual.TemPermissao(Permissoes.CaixaVerTodas))
+        if (!actual.TemPermissao(Permissoes.CaixaVerTodas) && !await PorPostoAsync())
             consulta = consulta.Where(s => s.UtilizadorAberturaId == actual.Id);
         if (f.DesdeUtc is DateTime desde) consulta = consulta.Where(s => s.AbertaEmUtc >= desde);
         if (f.AteUtc is DateTime ate) consulta = consulta.Where(s => s.AbertaEmUtc < ate);
@@ -329,17 +343,35 @@ public class ServicoCaixa(
         (await CalcularResumoAsync(sessao)).FirstOrDefault(r => r.MetodoPagamentoId == metodoPagamentoId)?.Esperado ?? 0m;
 
     /// <summary>Garante que a sessão está aberta e pertence ao operador (ou que ele pode operar todas).</summary>
-    internal void GarantirSessaoOperavel(SessaoCaixa sessao)
+    internal async Task GarantirSessaoOperavelAsync(SessaoCaixa sessao)
     {
         if (sessao.Estado != EstadoSessaoCaixa.Aberta)
             throw new RegraNegocioException("A sessão de caixa está fechada. Abra o caixa neste terminal.");
-        GarantirAcesso(sessao);
+        await GarantirAcessoAsync(sessao);
     }
 
-    private void GarantirAcesso(SessaoCaixa sessao)
+    /// <summary>«Um caixa por posto» (Documentos e POS): o caixa do posto é partilhado pelos operadores desse posto.</summary>
+    internal Task<bool> PorPostoAsync() => config.BoolAsync(Domain.Sistema.ChavesConfiguracao.SessaoPorPosto);
+
+    /// <summary>Quem abriu, quem tem caixa.ver-todas, ou qualquer operador quando o caixa é por posto.</summary>
+    internal async Task<bool> PodeOperarAsync(SessaoCaixa sessao) =>
+        sessao.UtilizadorAberturaId == actual.Id || actual.TemPermissao(Permissoes.CaixaVerTodas) || await PorPostoAsync();
+
+    private async Task GarantirAcessoAsync(SessaoCaixa sessao)
     {
-        if (sessao.UtilizadorAberturaId != actual.Id && !actual.TemPermissao(Permissoes.CaixaVerTodas))
+        if (!await PodeOperarAsync(sessao))
             throw new AcessoNegadoException("Esta sessão de caixa pertence a outro utilizador.");
+    }
+
+    /// <summary>
+    /// Caixa onde o operador recebe fora do POS (cartões): o seu caixa aberto; no modo «um caixa por posto», o do posto indicado.
+    /// </summary>
+    public static async Task<SessaoCaixa?> SessaoParaReceberAsync(IAppDbContext db, ConfiguracoesSistema config, int utilizadorId, int? terminalId)
+    {
+        if (terminalId is int t && await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.SessaoPorPosto)
+            && await db.SessoesCaixa.FirstOrDefaultAsync(s => s.TerminalId == t && s.Estado == EstadoSessaoCaixa.Aberta) is { } doPosto)
+            return doPosto;
+        return await db.SessoesCaixa.FirstOrDefaultAsync(s => s.UtilizadorAberturaId == utilizadorId && s.Estado == EstadoSessaoCaixa.Aberta);
     }
 
     /// <summary>Totais por método, só com as operações desta sessão.</summary>

@@ -87,7 +87,10 @@ public partial class ServicoPedidos(
                 break;
             case TipoPedido.Mesa:
                 mesa = await PrepararMesaAsync(dados.MesaId, dados.ConfirmarMesaReservada);
+                if (!await Sala.ServicoSala.ZonaNoPostoAsync(db, mesa.ZonaId, dados.TerminalId))
+                    throw new RegraNegocioException($"A mesa {mesa.Nome} é de uma zona que não está disponível neste posto.");
                 pedido.MesaId = mesa.Id;
+                pedido.ZonaId = mesa.ZonaId;
                 pedido.TabelaPrecoId = await TabelaDaZonaAsync(mesa.ZonaId);
                 break;
             case TipoPedido.Delivery:

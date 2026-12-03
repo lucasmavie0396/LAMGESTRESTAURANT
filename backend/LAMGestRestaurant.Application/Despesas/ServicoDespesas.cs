@@ -115,7 +115,7 @@ public class ServicoDespesas(
         if (dados.SessaoCaixaId is int sessaoId)
         {
             sessao = await db.SessoesCaixa.FirstOrDefaultAsync(s => s.Id == sessaoId) ?? throw new RegraNegocioException("Sessão de caixa inexistente.");
-            caixa.GarantirSessaoOperavel(sessao);
+            await caixa.GarantirSessaoOperavelAsync(sessao);
             if (metodo.ContaNaGaveta && valor > await caixa.EsperadoNoMetodoAsync(sessao, metodo.Id))
                 throw new RegraNegocioException($"Não há {metodo.Nome} suficiente na gaveta para pagar esta despesa.");
         }

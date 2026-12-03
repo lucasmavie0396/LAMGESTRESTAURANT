@@ -77,7 +77,7 @@ public class ServicoPagamentos(
                          ?? throw new RegraNegocioException("Sessão de caixa inexistente.");
             if (sessao.Estado != EstadoSessaoCaixa.Aberta)
                 throw new RegraNegocioException("A sessão de caixa está fechada. Abra o caixa para receber pagamentos.");
-            if (sessao.UtilizadorAberturaId != actual.Id && !actual.TemPermissao(Permissoes.CaixaVerTodas))
+            if (!await caixa.PodeOperarAsync(sessao))
                 throw new AcessoNegadoException("A sessão de caixa indicada pertence a outro operador.");
             terminalId = sessao.TerminalId;
 
@@ -281,7 +281,7 @@ public class ServicoPagamentos(
 
             var sessao = await db.SessoesCaixa.FirstOrDefaultAsync(s => s.Id == dados.SessaoCaixaId)
                          ?? throw new RegraNegocioException("Sessão de caixa inexistente.");
-            caixa.GarantirSessaoOperavel(sessao);
+            await caixa.GarantirSessaoOperavelAsync(sessao);
             var metodo = await db.MetodosPagamento.FirstOrDefaultAsync(m => m.Id == dados.MetodoPagamentoId && m.Activo)
                          ?? throw new RegraNegocioException("Método de reembolso inexistente ou inactivo.");
             if (metodo.Codigo == Facturacao.ServicoDocumentos.CodigoFacturaCredito)

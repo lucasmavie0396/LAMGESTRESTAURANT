@@ -13,6 +13,8 @@ export interface Zona {
   /** Tabela de preço das mesas desta zona (vazio = preço normal). */
   tabelaPrecoId?: number | null
   tabelaPreco?: string | null
+  /** Postos (terminais) onde as mesas desta zona aparecem; vazio = todos. */
+  postos?: number[]
 }
 
 export interface Mesa {
