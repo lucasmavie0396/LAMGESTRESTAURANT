@@ -269,14 +269,14 @@ function GestaoSala({ zonas, aoAlterar }: { zonas: Zona[]; aoAlterar: () => Prom
             <span key={z.id} className="inline-flex items-center gap-2 rounded-full bg-slate-100 py-1 pl-3 pr-1 text-sm">
               {z.nome} ({z.numeroMesas})
               {!!tabelas.dados?.length && (
-                <select className="rounded-full border-0 bg-white py-0.5 pl-2 pr-6 text-xs" aria-label={`Tabela de preço de ${z.nome}`} disabled={!podeGravar}
+                <select className="rounded-full border-0 bg-superficie py-0.5 pl-2 pr-6 text-xs text-slate-800" aria-label={`Tabela de preço de ${z.nome}`} disabled={!podeGravar}
                   value={z.tabelaPrecoId ?? ''} onChange={(e) => void mudarTabela(z, e.target.value ? Number(e.target.value) : null)}>
                   <option value="">Preço normal</option>
                   {tabelas.dados.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
                 </select>
               )}
               {!!terminais.dados?.length && (
-                <button type="button" className="rounded-full bg-white px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-200" disabled={!podeGravar}
+                <button type="button" className="rounded-full bg-superficie px-2 py-0.5 text-xs text-slate-800 hover:bg-slate-200" disabled={!podeGravar}
                   title="Postos onde as mesas desta zona aparecem" onClick={() => setPostosZona(z)}>
                   {descreverPostos(z, terminais.dados)}
                 </button>
