@@ -25,6 +25,9 @@ public interface IAppDbContext
     DbSet<PrecoProduto> PrecosProdutos { get; }
     DbSet<Promocao> Promocoes { get; }
     DbSet<ImagemProduto> ImagensProduto { get; }
+    DbSet<Menu> Menus { get; }
+    DbSet<MenuCategoria> MenusCategorias { get; }
+    DbSet<MenuProdutoOculto> MenusProdutosOcultos { get; }
     DbSet<GrupoAcompanhamentos> GruposAcompanhamentos { get; }
     DbSet<OpcaoAcompanhamento> OpcoesAcompanhamento { get; }
     DbSet<ProdutoGrupoAcompanhamentos> ProdutosGruposAcompanhamentos { get; }

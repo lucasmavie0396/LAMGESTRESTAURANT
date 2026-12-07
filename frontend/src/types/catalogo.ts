@@ -109,3 +109,51 @@ export function precoComPromocao(preco: number, p: Pick<PromocaoProdutoAgora, 't
     default: return preco
   }
 }
+
+// ---------- Menus do restaurante ----------
+
+export type ModeloMenu = 'Classico' | 'Escuro' | 'Fotografias' | 'Cafe' | 'Ecra'
+export type PapelMenu = 'A4' | 'A5' | 'A3' | 'Ecra'
+
+/** Menu guardado: categorias que aparecem e produtos que ficam de fora. */
+export interface Menu {
+  id: number
+  nome: string
+  titulo: string | null
+  rodape: string | null
+  modelo: ModeloMenu
+  papel: PapelMenu
+  mostrarDescricoes: boolean
+  mostrarFotografias: boolean
+  mostrarQr: boolean
+  esconderIndisponiveis: boolean
+  tabelaPrecoId: number | null
+  tabelaPreco: string | null
+  publico: boolean
+  chavePublica: string
+  activo: boolean
+  categorias: number[]
+  produtosOcultos: number[]
+}
+
+export interface ItemMenu { id: number; nome: string; descricao: string | null; preco: number; imagem: string | null }
+/** Categoria escolhida com os seus produtos; «caminho» são as categorias acima dela. */
+export interface SeccaoMenu { categoriaId: number; nome: string; descricao: string | null; caminho: string[]; itens: ItemMenu[] }
+
+/** Menu pronto a desenhar, com os preços de agora. «chavePublica» só vem quando o menu é público (para o QR). */
+export interface MenuGerado {
+  id: number
+  nome: string
+  titulo: string | null
+  rodape: string | null
+  modelo: ModeloMenu
+  papel: PapelMenu
+  mostrarDescricoes: boolean
+  mostrarFotografias: boolean
+  mostrarQr: boolean
+  estabelecimento: string
+  logotipo: string | null
+  simboloMoeda: string
+  chavePublica: string | null
+  seccoes: SeccaoMenu[]
+}

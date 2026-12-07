@@ -73,6 +73,7 @@ export function FormularioProduto({
   podeLancarStock,
   aoFechar,
   aoGuardar,
+  aoCriar,
 }: {
   produto?: Produto
   categorias: Categoria[]
@@ -80,7 +81,10 @@ export function FormularioProduto({
   podeAlterarPreco: boolean
   podeLancarStock: boolean
   aoFechar: () => void
+  /** Produto existente gravado (a ficha fecha). */
   aoGuardar: () => void
+  /** Produto novo criado (a ficha fica aberta para o seguinte). */
+  aoCriar?: () => void
 }) {
   const avisos = useAvisos()
   const { podeGravar } = useLigacao()
@@ -93,7 +97,7 @@ export function FormularioProduto({
   const tabelas = useDados(() => api.get<TabelaPreco[]>('/api/tabelas-preco'), [])
   const [precosTabela, setPrecosTabela] = useState<Record<number, string>>(
     () => Object.fromEntries((produto?.precos ?? []).map((p) => [p.tabelaPrecoId, String(p.preco)])))
-  const { register, handleSubmit, formState, setError, setValue, watch } = useForm<z.input<typeof esquema>, unknown, Dados>({
+  const { register, handleSubmit, formState, setError, setValue, watch, getValues, reset, setFocus } = useForm<z.input<typeof esquema>, unknown, Dados>({
     resolver: zodResolver(esquema),
     defaultValues: {
       codigo: produto?.codigo ?? '',
@@ -136,14 +140,18 @@ export function FormularioProduto({
     }
   }
 
-  // Sugestão de código para produtos novos (pode ser alterada).
-  useEffect(() => {
-    if (produto) return
+  // Sugestão de código para produtos novos (pode ser alterada); de novo depois de cada produto criado.
+  const sugerirCodigo = () =>
     api
       .get<{ codigo: string }>('/api/produtos/sugerir-codigo')
       .then((r) => setValue('codigo', r.codigo))
       .catch(() => undefined)
-  }, [produto, setValue])
+  useEffect(() => {
+    if (!produto) void sugerirCodigo()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [produto])
+  /** Produtos criados nesta ficha (a ficha fica aberta para o seguinte). */
+  const [criados, setCriados] = useState(0)
 
   // Produto novo, ou antigo sem unidade: começa na unidade padrão («Unidade»).
   useEffect(() => {
@@ -194,10 +202,26 @@ export function FormularioProduto({
         : null,
     }
     try {
-      if (produto) await api.put(`/api/produtos/${produto.id}`, corpo)
-      else await api.post('/api/produtos', corpo)
-      avisos.sucesso(produto ? 'Produto actualizado.' : lancarStock ? 'Produto criado com o stock inicial.' : 'Produto criado.')
-      aoGuardar()
+      if (produto) {
+        await api.put(`/api/produtos/${produto.id}`, corpo)
+        avisos.sucesso('Produto actualizado.')
+        aoGuardar()
+        return
+      }
+      await api.post('/api/produtos', corpo)
+      avisos.sucesso(`«${d.nome}» ${lancarStock ? 'criado com o stock inicial' : 'criado'}. A ficha continua aberta para o produto seguinte.`)
+      // Produto novo: a ficha fica aberta com a categoria, o tipo, o imposto e as outras escolhas; limpa-se o que é de cada produto.
+      reset({
+        ...getValues(),
+        codigo: '', codigoBarras: '', nome: '', descricao: '', precoVenda: 0, custo: 0, codigoBalanca: '',
+        stockQuantidade: '', stockCusto: '', stockMinimo: '',
+      })
+      setImagemUrl(null)
+      setPrecosTabela({})
+      setCriados((n) => n + 1)
+      void sugerirCodigo()
+      window.setTimeout(() => setFocus('nome'), 0)
+      aoCriar?.()
     } catch (e) {
       if (e instanceof ErroApi) {
         // Mensagem no campo e cursor no primeiro campo com erro (ex.: a unidade).
@@ -216,7 +240,7 @@ export function FormularioProduto({
       largura="max-w-3xl"
       rodape={
         <>
-          <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>
+          <button type="button" className="btn-secundario" onClick={aoFechar}>{criados > 0 ? 'Fechar' : 'Cancelar'}</button>
           <button type="submit" form="form-produto" className="btn-primario" disabled={formState.isSubmitting || !podeGravar}>
             {formState.isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             Guardar

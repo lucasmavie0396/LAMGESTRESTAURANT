@@ -25,6 +25,9 @@ function arrancar() {
   if (window.location.pathname === '/visor') {
     // Visor do cliente: página à parte, sem sessão nem associação do posto.
     void import('./modules/visor/PaginaVisor').then(({ PaginaVisor }) => raiz.render(<StrictMode><PaginaVisor /></StrictMode>))
+  } else if (window.location.pathname.startsWith('/menu/')) {
+    // Menu do restaurante (QR das mesas, televisor, impressão): página à parte, com as cores do modelo escolhido.
+    void import('./modules/menus/PaginaMenu').then(({ PaginaMenu }) => raiz.render(<StrictMode><PaginaMenu /></StrictMode>))
   } else {
     // Tema claro/escuro escolhido neste computador, antes de desenhar (sem piscar). O visor do cliente tem as suas cores.
     aplicarTema()

@@ -426,3 +426,40 @@ public class PromocaoZonaConfig : IEntityTypeConfiguration<PromocaoZona>
         e.HasIndex(x => new { x.PromocaoId, x.ZonaId }).IsUnique();
     }
 }
+
+public class MenuConfig : IEntityTypeConfiguration<Menu>
+{
+    public void Configure(EntityTypeBuilder<Menu> e)
+    {
+        e.ToTable("Menus");
+        e.Property(x => x.Nome).HasMaxLength(100).IsRequired();
+        e.Property(x => x.Titulo).HasMaxLength(150);
+        e.Property(x => x.Rodape).HasMaxLength(300);
+        e.Property(x => x.ChavePublica).HasMaxLength(32).IsRequired();
+        e.HasIndex(x => x.Nome).IsUnique();
+        e.HasIndex(x => x.ChavePublica).IsUnique();
+        e.HasOne(x => x.TabelaPreco).WithMany().HasForeignKey(x => x.TabelaPrecoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasMany(x => x.Categorias).WithOne().HasForeignKey(x => x.MenuId).OnDelete(DeleteBehavior.Cascade);
+        e.HasMany(x => x.ProdutosOcultos).WithOne().HasForeignKey(x => x.MenuId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class MenuCategoriaConfig : IEntityTypeConfiguration<MenuCategoria>
+{
+    public void Configure(EntityTypeBuilder<MenuCategoria> e)
+    {
+        e.ToTable("MenusCategorias");
+        e.HasOne<Categoria>().WithMany().HasForeignKey(x => x.CategoriaId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.MenuId, x.CategoriaId }).IsUnique();
+    }
+}
+
+public class MenuProdutoOcultoConfig : IEntityTypeConfiguration<MenuProdutoOculto>
+{
+    public void Configure(EntityTypeBuilder<MenuProdutoOculto> e)
+    {
+        e.ToTable("MenusProdutosOcultos");
+        e.HasOne<Produto>().WithMany().HasForeignKey(x => x.ProdutoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.MenuId, x.ProdutoId }).IsUnique();
+    }
+}

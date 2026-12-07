@@ -742,3 +742,17 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Documentos e POS → «Um caixa por posto, partilhado pelos operadores»: o primeiro abre o caixa do posto, os outros recebem e fecham nele (pagamentos, cartões, despesas, compras, recibos); só se muda com todos os caixas fechados; desligado por omissão (como antes)
 - [x] Testes: `PostosZonasCaixaTests` (3), fecho do dia com as opções, contagem do semeador (86); frontend `mesas.test.ts`
 - [ ] Confirmar no restaurante: zonas por posto nos tablets (hoje vêem todas as zonas) e o caixa partilhado com vários operadores no mesmo posto
+
+## Menus do restaurante: modelos, categorias e QR (07/12/2026)
+- [x] Produtos → Menus: vários menus guardados (ex.: Jantar, Bar), cada um com modelo (Clássico, Escuro elegante, Com fotografias, Café, Ecrã/TV), tamanho (A4, A5, A3, ecrã 16:9), título, nota no fim e preços normais ou de uma tabela de preço
+- [x] Árvore de categorias com caixas: marcar uma categoria marca as subcategorias (e as de cima); desmarcar tira as de baixo; dentro de cada categoria desmarca-se o produto que fica de fora; opção «Esconder os esgotados»; produtos inactivos nunca aparecem
+- [x] Logotipo e nome do estabelecimento (Configurações → Geral) no cabeçalho; pré-visualização ao lado, gerada pelo servidor com os preços de agora, sem gravar (`/api/menus/pre-visualizar`)
+- [x] Imprimir ou guardar em PDF em `/menu/imprimir/{id}` (com sessão, folha do tamanho escolhido); «Página pública» opcional (desligada por omissão): `/menu/{chave}` sem sessão para o QR das mesas (uma coluna no telemóvel) e `?tv=1` para um televisor (actualiza a cada minuto); QR no fim do menu e janela «QR» para imprimir; «Trocar endereço» invalida os QR antigos
+- [x] Sem sessão só se serve o menu público e activo, o logotipo e as fotografias dos produtos desse menu; com sessão: ver com produtos.ver, gerir com produtos.gerir; auditoria `menu.*`; não se apagam (desactivam-se)
+- [x] Migration `MenusRestaurante` só aditiva (tabelas Menus, MenusCategorias, MenusProdutosOcultos); testes `MenusTests` (2), `menus.test.ts`, `modelos.test.ts` e E2E `04-menus.spec.ts` (criar no ecrã, imprimir, abrir sem sessão)
+- [ ] Confirmar no restaurante: impressão a cores (ligar «Gráficos de fundo»), leitura do QR pelos telemóveis na Wi-Fi do restaurante e o televisor do balcão
+
+## Ficha do produto aberta ao criar e Caps Lock no teclado do ecrã (07/12/2026)
+- [x] Produto novo: «Guardar» grava e a ficha fica aberta para o seguinte, com a categoria, o tipo, o imposto, a impressora, a unidade, o armazém e as opções; limpa o nome, a descrição, os códigos (sugere outro código interno), os preços, a imagem e o stock inicial; cursor no nome; a lista actualiza-se por trás e «Cancelar» passa a «Fechar». Editar um produto existente continua a fechar ao gravar. Sem mudança de aspecto da ficha
+- [x] Teclado do ecrã: tecla «Caps» (Caps Lock, com luz) à esquerda da fila «a s d f…»: tudo em maiúsculas (também os acentos) até se desligar, de campo para campo; desliga-se ao fechar o teclado; a seta continua a ser só para a próxima letra e dois toques seguidos nela ligam o Caps Lock
+- [x] Testes: `FormularioProduto.test.tsx`, `TecladoEcra.test.tsx`

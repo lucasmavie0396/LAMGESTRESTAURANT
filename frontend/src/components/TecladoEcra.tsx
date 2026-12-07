@@ -20,6 +20,9 @@ export function TecladoEcra() {
   const [campo, setCampo] = useState<HTMLInputElement | HTMLTextAreaElement | null>(null)
   const [camada, setCamada] = useState<Camada>('letras')
   const [maiusculas, setMaiusculas] = useState(false)
+  // Caps Lock: fica ligado de campo para campo até se carregar outra vez (ou fechar o teclado).
+  const [capsLock, setCapsLock] = useState(false)
+  const ultimaSeta = useRef(0)
   const painel = useRef<HTMLDivElement>(null)
 
   useEffect(() => aoMudarModoTeclado(setModo), [])
@@ -42,7 +45,10 @@ export function TecladoEcra() {
     const sair = (e: FocusEvent) => {
       if (painel.current?.contains(e.relatedTarget as Node)) return
       window.setTimeout(() => {
-        if (!campoComTeclado(document.activeElement)) setCampo(null)
+        if (!campoComTeclado(document.activeElement)) {
+          setCampo(null)
+          setCapsLock(false)
+        }
       }, 60)
     }
     document.addEventListener('focusin', entrar)
@@ -72,14 +78,26 @@ export function TecladoEcra() {
 
   // Não deixar o toque tirar o foco ao campo.
   const manterFoco = (e: EventoPonteiro) => e.preventDefault()
+  // Letras em maiúscula: com a seta (só a próxima letra) ou com o Caps Lock (também os acentos).
+  const alta = camada === 'letras' ? maiusculas || capsLock : camada === 'acentos' && capsLock
   const escrever = (t: string) => {
-    escreverNoCampo(campo, maiusculas && camada === 'letras' ? t.toUpperCase() : t)
+    escreverNoCampo(campo, alta ? t.toUpperCase() : t)
     if (maiusculas && camada === 'letras') setMaiusculas(false)
+  }
+  // Seta: maiúscula só na próxima letra; dois toques seguidos ligam o Caps Lock (como nos telemóveis).
+  const seta = () => {
+    const agora = Date.now()
+    if (agora - ultimaSeta.current < 400 && !capsLock) {
+      setCapsLock(true)
+      setMaiusculas(false)
+    } else setMaiusculas((m) => !m)
+    ultimaSeta.current = agora
   }
   const apagar = () => escreverNoCampo(campo, '', true)
   const fechar = () => {
     campo.blur()
     setCampo(null)
+    setCapsLock(false)
   }
   const tecla = 'flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-lg bg-superficie text-lg font-medium shadow-sm ring-1 ring-slate-300 active:bg-primaria-100 select-none'
   const especial = 'flex min-h-12 items-center justify-center rounded-lg bg-slate-200 px-3 text-sm font-semibold shadow-sm ring-1 ring-slate-300 active:bg-slate-300 select-none'
@@ -111,15 +129,22 @@ export function TecladoEcra() {
         <div className="mx-auto flex max-w-5xl flex-col gap-1.5">
           {linhas.map((l, i) => (
             <div key={l} className="flex gap-1.5">
+              {i === 2 && camada !== 'simbolos' && (
+                <button type="button" tabIndex={-1} className={`${especial} gap-1.5 ${capsLock ? 'bg-primaria-200 text-primaria-800 ring-primaria-500' : ''}`}
+                  onClick={() => { setCapsLock((c) => !c); setMaiusculas(false) }} aria-label="Caps Lock" aria-pressed={capsLock}>
+                  <span className={`h-2 w-2 rounded-full ${capsLock ? 'bg-green-500' : 'bg-slate-400'}`} aria-hidden />
+                  Caps
+                </button>
+              )}
               {i === 3 && camada === 'letras' && (
-                <button type="button" tabIndex={-1} className={`${especial} ${maiusculas ? 'bg-primaria-200' : ''}`} onClick={() => setMaiusculas((m) => !m)}
+                <button type="button" tabIndex={-1} className={`${especial} ${maiusculas ? 'bg-primaria-200' : ''}`} onClick={seta}
                   aria-label="Maiúsculas" aria-pressed={maiusculas}>
                   <ArrowBigUp className="h-5 w-5" aria-hidden />
                 </button>
               )}
               {[...l].map((c) => (
                 <button key={c} type="button" tabIndex={-1} className={tecla} onClick={() => escrever(c)}>
-                  {maiusculas && camada === 'letras' ? c.toUpperCase() : c}
+                  {alta ? c.toUpperCase() : c}
                 </button>
               ))}
               {i === 3 && (

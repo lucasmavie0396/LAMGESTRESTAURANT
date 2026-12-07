@@ -1079,6 +1079,140 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.ToTable("ImagensProduto", (string)null);
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.Menu", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("AlteradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AlteradoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ChavePublica")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CriadoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("EsconderIndisponiveis")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Modelo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<bool>("MostrarDescricoes")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("MostrarFotografias")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("MostrarQr")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Papel")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<bool>("Publico")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Rodape")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int?>("TabelaPrecoId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Titulo")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlteradoPorId");
+
+                    b.HasIndex("ChavePublica")
+                        .IsUnique();
+
+                    b.HasIndex("CriadoPorId");
+
+                    b.HasIndex("Nome")
+                        .IsUnique();
+
+                    b.HasIndex("TabelaPrecoId");
+
+                    b.ToTable("Menus", (string)null);
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.MenuCategoria", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CategoriaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MenuId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoriaId");
+
+                    b.HasIndex("MenuId", "CategoriaId")
+                        .IsUnique();
+
+                    b.ToTable("MenusCategorias", (string)null);
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.MenuProdutoOculto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("MenuId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProdutoId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProdutoId");
+
+                    b.HasIndex("MenuId", "ProdutoId")
+                        .IsUnique();
+
+                    b.ToTable("MenusProdutosOcultos", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.OpcaoAcompanhamento", b =>
                 {
                     b.Property<int>("Id")
@@ -4601,6 +4735,56 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.Menu", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("AlteradoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("CriadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.TabelaPreco", "TabelaPreco")
+                        .WithMany()
+                        .HasForeignKey("TabelaPrecoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("TabelaPreco");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.MenuCategoria", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Categoria", null)
+                        .WithMany()
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Menu", null)
+                        .WithMany("Categorias")
+                        .HasForeignKey("MenuId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.MenuProdutoOculto", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Menu", null)
+                        .WithMany("ProdutosOcultos")
+                        .HasForeignKey("MenuId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Produto", null)
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.OpcaoAcompanhamento", b =>
                 {
                     b.HasOne("LAMGestRestaurant.Domain.Catalogo.GrupoAcompanhamentos", "Grupo")
@@ -5674,6 +5858,13 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Navigation("Opcoes");
 
                     b.Navigation("Produtos");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.Menu", b =>
+                {
+                    b.Navigation("Categorias");
+
+                    b.Navigation("ProdutosOcultos");
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.OpcaoAcompanhamento", b =>

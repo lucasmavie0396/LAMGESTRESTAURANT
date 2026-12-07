@@ -34,6 +34,9 @@ public class AppDbContext(
     public DbSet<PrecoProduto> PrecosProdutos => Set<PrecoProduto>();
     public DbSet<Promocao> Promocoes => Set<Promocao>();
     public DbSet<ImagemProduto> ImagensProduto => Set<ImagemProduto>();
+    public DbSet<Menu> Menus => Set<Menu>();
+    public DbSet<MenuCategoria> MenusCategorias => Set<MenuCategoria>();
+    public DbSet<MenuProdutoOculto> MenusProdutosOcultos => Set<MenuProdutoOculto>();
     public DbSet<GrupoAcompanhamentos> GruposAcompanhamentos => Set<GrupoAcompanhamentos>();
     public DbSet<OpcaoAcompanhamento> OpcoesAcompanhamento => Set<OpcaoAcompanhamento>();
     public DbSet<ProdutoGrupoAcompanhamentos> ProdutosGruposAcompanhamentos => Set<ProdutoGrupoAcompanhamentos>();
