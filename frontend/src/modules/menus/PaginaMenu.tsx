@@ -65,10 +65,10 @@ export function PaginaMenu() {
     <>
       {imprimir && (
         <>
-          <style>{`@page { size: ${tamanhoPagina(menu.papel)}; margin: 0 } @media print { .barra-menu { display: none !important } }`}</style>
+          <style>{`@page { size: ${tamanhoPagina(menu.papel, menu.modelo)}; margin: 0 } @media print { .barra-menu { display: none !important } }`}</style>
           <div className="barra-menu" style={{ position: 'sticky', top: 0, zIndex: 10, display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center',
             flexWrap: 'wrap', padding: '10px 16px', background: '#0f172a', color: '#fff', fontFamily: '"Segoe UI", system-ui, sans-serif', fontSize: 14 }}>
-            <span>{menu.nome} · {menu.papel === 'Ecra' ? 'A4 horizontal' : menu.papel}</span>
+            <span>{menu.nome} · {menu.papel === 'Ecra' ? 'A4 horizontal' : menu.modelo === 'Triptico' ? `${menu.papel} horizontal` : menu.papel}</span>
             <button type="button" onClick={() => window.print()}
               style={{ background: '#2563eb', color: '#fff', border: 0, borderRadius: 6, padding: '8px 14px', fontSize: 14, cursor: 'pointer' }}>
               Imprimir ou guardar em PDF

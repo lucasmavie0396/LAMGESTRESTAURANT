@@ -10,6 +10,16 @@ export interface Estilo {
   letra: string
   /** Fundo do painel por dentro da página (modelo café); vazio = sem painel. */
   painel?: string
+  /** Cabeçalho: ao centro, à esquerda, numa faixa de cor de ponta a ponta, ou como o título de um jornal. */
+  cabecalho?: 'centro' | 'esquerda' | 'faixa' | 'jornal'
+  /** Título das categorias: maiúsculas (padrão), maiúsculas espaçadas, giz, sublinhado ou itálico. */
+  seccao?: 'maiusculas' | 'espacado' | 'giz' | 'sublinhado' | 'italico'
+  /** Pontilhado entre o nome e o preço. */
+  pontilhado?: boolean
+  /** Régua entre as colunas (jornal). */
+  regua?: boolean
+  /** Faixa de cor no fim da folha (costa: areia). */
+  faixaFim?: string
 }
 
 export const ESTILOS: Record<ModeloMenu, Estilo> = {
@@ -18,6 +28,12 @@ export const ESTILOS: Record<ModeloMenu, Estilo> = {
   Fotografias: { fundo: '#FFFFFF', texto: '#2C2C2A', destaque: '#0F6E56', suave: '#5F5E5A', linha: '#D3D1C7', letra: '"Segoe UI", system-ui, sans-serif' },
   Cafe: { fundo: '#FBEAF0', texto: '#4B1528', destaque: '#993556', suave: '#72243E', linha: '#ED93B1', letra: '"Segoe UI", system-ui, sans-serif', painel: '#FFFFFF' },
   Ecra: { fundo: '#1E1E1C', texto: '#F1EFE8', destaque: '#F0997B', suave: '#B4B2A9', linha: '#444441', letra: '"Segoe UI", system-ui, sans-serif' },
+  Minimalista: { fundo: '#FFFFFF', texto: '#2C2C2A', destaque: '#2C2C2A', suave: '#5F5E5A', linha: '#B4B2A9', letra: '"Segoe UI", system-ui, sans-serif', cabecalho: 'centro', seccao: 'espacado' },
+  Giz: { fundo: '#2B3A2E', texto: '#F1EFE8', destaque: '#FAC775', suave: '#C0DD97', linha: '#97C459', letra: '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive', cabecalho: 'centro', seccao: 'giz' },
+  Costa: { fundo: '#E6F1FB', texto: '#042C53', destaque: '#185FA5', suave: '#0C447C', linha: '#85B7EB', letra: '"Segoe UI", system-ui, sans-serif', cabecalho: 'faixa', seccao: 'sublinhado', faixaFim: '#FAC775' },
+  Rustico: { fundo: '#D9C3A0', texto: '#412402', destaque: '#633806', suave: '#633806', linha: '#854F0B', letra: 'Georgia, "Times New Roman", serif', cabecalho: 'centro', seccao: 'italico', pontilhado: true },
+  Jornal: { fundo: '#FFFFFF', texto: '#2C2C2A', destaque: '#2C2C2A', suave: '#5F5E5A', linha: '#888780', letra: 'Georgia, "Times New Roman", serif', cabecalho: 'jornal', seccao: 'sublinhado', regua: true },
+  Triptico: { fundo: '#F1EFE8', texto: '#2C2C2A', destaque: '#993C1D', suave: '#5F5E5A', linha: '#888780', letra: '"Segoe UI", system-ui, sans-serif' },
 }
 
 /** Nome dos modelos, pela ordem em que se escolhem. */
@@ -27,6 +43,12 @@ export const MODELOS: { valor: ModeloMenu; nome: string; descricao: string }[] =
   { valor: 'Fotografias', nome: 'Com fotografias', descricao: 'Cartões com a imagem de cada produto' },
   { valor: 'Cafe', nome: 'Café', descricao: 'Cores suaves e lista simples' },
   { valor: 'Ecra', nome: 'Ecrã / TV', descricao: 'Horizontal e letra grande, para um televisor' },
+  { valor: 'Minimalista', nome: 'Minimalista', descricao: 'Branco, letras espaçadas e linhas finas; gasta pouca tinta' },
+  { valor: 'Giz', nome: 'Quadro de giz', descricao: 'Parece escrito à mão num quadro' },
+  { valor: 'Costa', nome: 'Costa / tropical', descricao: 'Azul do mar e areia, com faixa no topo' },
+  { valor: 'Rustico', nome: 'Rústico', descricao: 'Papel kraft, letra com serifa e pontilhado' },
+  { valor: 'Jornal', nome: 'Jornal', descricao: 'Título de jornal e colunas com réguas; muitos produtos numa folha' },
+  { valor: 'Triptico', nome: 'Tríptico (dobrar em 3)', descricao: 'Folha deitada em três partes, com capa; dobra-se como um folheto' },
 ]
 
 export const PAPEIS: { valor: PapelMenu; nome: string }[] = [
@@ -39,8 +61,9 @@ export const PAPEIS: { valor: PapelMenu; nome: string }[] = [
 /** Cor de fundo do modelo (para pintar a página inteira atrás do menu). */
 export const fundoModelo = (modelo: ModeloMenu) => ESTILOS[modelo].fundo
 
-/** Tamanho da folha para o @page da impressão. */
-export const tamanhoPagina = (papel: PapelMenu) => (papel === 'Ecra' ? 'A4 landscape' : papel)
+/** Tamanho da folha para o @page da impressão (o tríptico é deitado). */
+export const tamanhoPagina = (papel: PapelMenu, modelo?: ModeloMenu) =>
+  papel === 'Ecra' ? 'A4 landscape' : modelo === 'Triptico' ? `${papel} landscape` : papel
 
 
 /** Endereço público do menu (o do QR). */
@@ -49,7 +72,10 @@ export const enderecoPublico = (chave: string) => `${window.location.origin}/men
 export function colunas(modelo: ModeloMenu, papel: PapelMenu): number {
   const ecra = papel === 'Ecra' || modelo === 'Ecra'
   if (modelo === 'Fotografias') return ecra ? 4 : papel === 'A3' ? 4 : papel === 'A5' ? 2 : 3
+  // Tríptico: as duas partes de dentro (a terceira é a capa).
+  if (modelo === 'Triptico') return 2
   if (ecra) return 3
+  if (modelo === 'Jornal') return papel === 'A3' ? 4 : papel === 'A5' ? 2 : 3
   if (modelo === 'Classico') return papel === 'A3' ? 2 : 1
   return papel === 'A3' ? 3 : papel === 'A5' ? 1 : 2
 }

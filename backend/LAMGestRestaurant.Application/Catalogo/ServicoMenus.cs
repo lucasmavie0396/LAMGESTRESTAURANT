@@ -11,7 +11,8 @@ public record MenuDto(
     int Id, string Nome, string? Titulo, string? Rodape, ModeloMenu Modelo, PapelMenu Papel,
     bool MostrarDescricoes, bool MostrarFotografias, bool MostrarQr, bool EsconderIndisponiveis,
     int? TabelaPrecoId, string? TabelaPreco, bool Publico, string ChavePublica, bool Activo,
-    IReadOnlyList<int> Categorias, IReadOnlyList<int> ProdutosOcultos);
+    IReadOnlyList<int> Categorias, IReadOnlyList<int> ProdutosOcultos,
+    string? CorDestaque = null, bool LetraGrande = false, int? PratoDoDiaId = null);
 
 public record GuardarMenu(
     [Required(ErrorMessage = "Indique o nome do menu.")][StringLength(100, ErrorMessage = "O nome não pode exceder 100 caracteres.")] string Nome,
@@ -26,7 +27,12 @@ public record GuardarMenu(
     int? TabelaPrecoId,
     bool Publico,
     IReadOnlyList<int>? Categorias,
-    IReadOnlyList<int>? ProdutosOcultos);
+    IReadOnlyList<int>? ProdutosOcultos,
+    /// <summary>«#RRGGBB» no lugar da cor do modelo; vazio = a do modelo.</summary>
+    string? CorDestaque = null,
+    bool LetraGrande = false,
+    /// <summary>Produto da caixa «Prato do dia» no topo; vazio = sem destaque.</summary>
+    int? PratoDoDiaId = null);
 
 /// <summary>Produto no menu, com o preço de hoje (da tabela do menu ou o normal).</summary>
 public record ItemMenu(int Id, string Nome, string? Descricao, decimal Preco, string? Imagem);
@@ -38,7 +44,8 @@ public record SeccaoMenu(int CategoriaId, string Nome, string? Descricao, IReadO
 public record MenuGerado(
     int Id, string Nome, string? Titulo, string? Rodape, ModeloMenu Modelo, PapelMenu Papel,
     bool MostrarDescricoes, bool MostrarFotografias, bool MostrarQr,
-    string Estabelecimento, string? Logotipo, string SimboloMoeda, string? ChavePublica, IReadOnlyList<SeccaoMenu> Seccoes);
+    string Estabelecimento, string? Logotipo, string SimboloMoeda, string? ChavePublica, IReadOnlyList<SeccaoMenu> Seccoes,
+    string? CorDestaque = null, bool LetraGrande = false, ItemMenu? PratoDoDia = null);
 
 /// <summary>Ficheiro de imagem servido sem sessão (logotipo ou fotografia de um produto de um menu público).</summary>
 public record ImagemMenu(byte[] Dados, string Tipo);
@@ -62,7 +69,8 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
             .ToListAsync(ct);
         return [.. menus.Select(x => new MenuDto(x.Menu.Id, x.Menu.Nome, x.Menu.Titulo, x.Menu.Rodape, x.Menu.Modelo, x.Menu.Papel,
             x.Menu.MostrarDescricoes, x.Menu.MostrarFotografias, x.Menu.MostrarQr, x.Menu.EsconderIndisponiveis,
-            x.Menu.TabelaPrecoId, x.Tabela, x.Menu.Publico, x.Menu.ChavePublica, x.Menu.Activo, x.Categorias, x.Ocultos))];
+            x.Menu.TabelaPrecoId, x.Tabela, x.Menu.Publico, x.Menu.ChavePublica, x.Menu.Activo, x.Categorias, x.Ocultos,
+            x.Menu.CorDestaque, x.Menu.LetraGrande, x.Menu.PratoDoDiaId))];
     }
 
     public async Task<MenuDto> CriarAsync(GuardarMenu dados)
@@ -167,12 +175,14 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
         if (await PublicoAsync(chave, ct) is not { } menu) return null;
         var endereco = $"/api/imagens/{id:N}";
         var (seccoes, _) = await ConteudoAsync(menu, ct);
-        return seccoes.Any(s => s.Itens.Any(i => i.Imagem == endereco)) ? await ImagemAsync(id, ct) : null;
+        var prato = await PratoDoDiaAsync(menu, ct);
+        return seccoes.Any(s => s.Itens.Any(i => i.Imagem == endereco)) || prato?.Imagem == endereco ? await ImagemAsync(id, ct) : null;
     }
 
     private async Task<MenuGerado> GerarAsync(Menu menu, string? chavePublica, CancellationToken ct)
     {
         var (seccoes, _) = await ConteudoAsync(menu, ct);
+        var prato = await PratoDoDiaAsync(menu, ct);
         var logotipo = await config.TextoAsync(ChavesConfiguracao.LogotipoUrl);
         var temLogotipo = EnderecoImagem.TentarId(logotipo, out _);
         if (chavePublica is not null)
@@ -182,6 +192,8 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
             {
                 Itens = [.. s.Itens.Select(i => EnderecoImagem.TentarId(i.Imagem, out var img) ? i with { Imagem = $"/api/menus/publico/{chavePublica}/imagens/{img:N}" } : i)],
             })];
+            if (prato is not null && EnderecoImagem.TentarId(prato.Imagem, out var foto))
+                prato = prato with { Imagem = $"/api/menus/publico/{chavePublica}/imagens/{foto:N}" };
             logotipo = temLogotipo ? $"/api/menus/publico/{chavePublica}/logotipo" : null;
         }
         else if (!temLogotipo)
@@ -192,7 +204,7 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
             menu.MostrarDescricoes, menu.MostrarFotografias, menu.MostrarQr,
             await config.TextoAsync(ChavesConfiguracao.NomeEstabelecimento), logotipo,
             await config.TextoAsync(ChavesConfiguracao.SimboloMoeda, "MT"),
-            menu.Publico ? menu.ChavePublica : null, seccoes);
+            menu.Publico ? menu.ChavePublica : null, seccoes, menu.CorDestaque, menu.LetraGrande, prato);
     }
 
     /// <summary>
@@ -238,6 +250,19 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
         return (seccoes, seccoes.Sum(s => s.Itens.Count));
     }
 
+    /// <summary>O produto da caixa «Prato do dia», com o preço de hoje; nulo se não há, está inactivo ou (se o menu os esconde) esgotado.</summary>
+    private async Task<ItemMenu?> PratoDoDiaAsync(Menu menu, CancellationToken ct)
+    {
+        if (menu.PratoDoDiaId is not int id) return null;
+        var p = await db.Produtos.AsNoTracking().Where(x => x.Id == id && x.Activo && (!menu.EsconderIndisponiveis || x.Disponivel))
+            .Select(x => new { x.Id, x.Nome, x.Descricao, x.PrecoVenda, x.ImagemUrl }).FirstOrDefaultAsync(ct);
+        if (p is null) return null;
+        var preco = menu.TabelaPrecoId is int tabela
+            ? await db.PrecosProdutos.AsNoTracking().Where(x => x.TabelaPrecoId == tabela && x.ProdutoId == id).Select(x => (decimal?)x.Preco).FirstOrDefaultAsync(ct)
+            : null;
+        return new ItemMenu(p.Id, p.Nome, p.Descricao, preco ?? p.PrecoVenda, p.ImagemUrl);
+    }
+
     private async Task<Menu?> PublicoAsync(string chave, CancellationToken ct) =>
         string.IsNullOrEmpty(chave) || chave.Length != 32 ? null : await CarregarAsync(m => m.ChavePublica == chave && m.Publico && m.Activo, ct);
 
@@ -261,6 +286,10 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
             throw new RegraNegocioException("Categoria inexistente.", "categorias");
         if (await db.Produtos.CountAsync(p => ocultos.Contains(p.Id)) != ocultos.Count)
             throw new RegraNegocioException("Produto inexistente.", "produtosOcultos");
+        if (dados.CorDestaque is { Length: > 0 } cor && !System.Text.RegularExpressions.Regex.IsMatch(cor, "^#[0-9A-Fa-f]{6}$"))
+            throw new RegraNegocioException("Cor inválida (use o formato #RRGGBB).", "corDestaque");
+        if (dados.PratoDoDiaId is int prato && !await db.Produtos.AnyAsync(p => p.Id == prato && p.Activo))
+            throw new RegraNegocioException("O prato do dia não existe ou está desactivado.", "pratoDoDiaId");
         if (dados.TabelaPrecoId is int t && t != tabelaActual && !await db.TabelasPreco.AnyAsync(x => x.Id == t && x.Activo))
             throw new RegraNegocioException("A tabela de preço não existe ou está desactivada.", "tabelaPrecoId");
         return (categorias, ocultos);
@@ -279,11 +308,15 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
         menu.EsconderIndisponiveis = dados.EsconderIndisponiveis;
         menu.TabelaPrecoId = dados.TabelaPrecoId;
         menu.Publico = dados.Publico;
+        menu.CorDestaque = string.IsNullOrWhiteSpace(dados.CorDestaque) ? null : dados.CorDestaque.Trim().ToUpperInvariant();
+        menu.LetraGrande = dados.LetraGrande;
+        menu.PratoDoDiaId = dados.PratoDoDiaId;
     }
 
     private static object Resumo(Menu menu, int categorias, int ocultos) => new
     {
         menu.Nome, Modelo = menu.Modelo.ToString(), Papel = menu.Papel.ToString(), menu.TabelaPrecoId, menu.Publico,
+        menu.CorDestaque, menu.LetraGrande, menu.PratoDoDiaId,
         Categorias = categorias, ProdutosOcultos = ocultos,
     };
 

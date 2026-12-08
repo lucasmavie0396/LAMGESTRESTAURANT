@@ -10,7 +10,7 @@ import { obterTodasPaginas } from '../../utils/exportarLista'
 import { alternarCategoria, categoriasVisiveis } from '../../utils/menus'
 import { svgQr } from '../../utils/qrPagamento'
 import { MenuVisual } from './MenuVisual'
-import { MODELOS, PAPEIS, enderecoPublico } from './modelos'
+import { ESTILOS, MODELOS, PAPEIS, enderecoPublico } from './modelos'
 
 const nomeModelo = (m: ModeloMenu) => MODELOS.find((x) => x.valor === m)?.nome ?? m
 
@@ -113,6 +113,10 @@ interface Formulario {
   publico: boolean
   categorias: number[]
   produtosOcultos: number[]
+  /** null = a cor do modelo. */
+  corDestaque: string | null
+  letraGrande: boolean
+  pratoDoDiaId: number | null
 }
 
 const formularioDe = (m: Menu | null): Formulario => ({
@@ -129,12 +133,17 @@ const formularioDe = (m: Menu | null): Formulario => ({
   publico: m?.publico ?? false,
   categorias: m?.categorias ?? [],
   produtosOcultos: m?.produtosOcultos ?? [],
+  corDestaque: m?.corDestaque ?? null,
+  letraGrande: m?.letraGrande ?? false,
+  pratoDoDiaId: m?.pratoDoDiaId ?? null,
 })
 
 const corpoDe = (f: Formulario) => ({ ...f, nome: f.nome.trim() || 'Menu', titulo: f.titulo.trim() || null, rodape: f.rodape.trim() || null })
 
 /** Largura da folha em píxeis (96 ppp), para reduzir a pré-visualização à largura do painel. */
 const LARGURA: Record<PapelMenu, number> = { A4: 794, A5: 559, A3: 1123, Ecra: 1280 }
+/** Folha deitada (tríptico): a largura é a altura da folha em pé. */
+const LARGURA_DEITADA: Record<PapelMenu, number> = { A4: 1123, A5: 794, A3: 1587, Ecra: 1280 }
 
 function EditorMenu({ menu, aoFechar }: { menu: Menu | null; aoFechar: (ok?: boolean) => void }) {
   const avisos = useAvisos()
@@ -195,7 +204,7 @@ function EditorMenu({ menu, aoFechar }: { menu: Menu | null; aoFechar: (ok?: boo
 
           <fieldset>
             <legend className="rotulo">Modelo</legend>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-6" role="radiogroup">
               {MODELOS.map((m) => (
                 <button key={m.valor} type="button" role="radio" aria-checked={f.modelo === m.valor} title={m.descricao}
                   onClick={() => setF((x) => ({ ...x, modelo: m.valor, papel: m.valor === 'Ecra' ? 'Ecra' : x.papel === 'Ecra' ? 'A4' : x.papel, mostrarFotografias: m.valor === 'Fotografias' ? true : x.mostrarFotografias }))}
@@ -222,6 +231,24 @@ function EditorMenu({ menu, aoFechar }: { menu: Menu | null; aoFechar: (ok?: boo
             <label className="flex items-center gap-2"><input type="checkbox" checked={f.mostrarDescricoes} onChange={(e) => mudar('mostrarDescricoes', e.target.checked)} /> Descrições</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={f.mostrarFotografias} onChange={(e) => mudar('mostrarFotografias', e.target.checked)} /> Fotografias</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={f.esconderIndisponiveis} onChange={(e) => mudar('esconderIndisponiveis', e.target.checked)} /> Esconder os esgotados</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={f.letraGrande} onChange={(e) => mudar('letraGrande', e.target.checked)} /> Letra maior</label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="mnCor" className="rotulo">Cor de destaque</label>
+              <div className="flex items-center gap-2">
+                <input id="mnCor" type="color" className="h-11 w-14 cursor-pointer rounded-lg border border-slate-300 bg-superficie p-1"
+                  value={(f.corDestaque ?? ESTILOS[f.modelo].destaque).toLowerCase()} onChange={(e) => mudar('corDestaque', e.target.value.toUpperCase())} />
+                {f.corDestaque
+                  ? <button type="button" className="btn-secundario" onClick={() => mudar('corDestaque', null)}>Cor do modelo</button>
+                  : <span className="text-sm text-slate-600">A do modelo</span>}
+              </div>
+            </div>
+            <div><label htmlFor="mnPrato" className="rotulo">Prato do dia (opcional)</label>
+              <select id="mnPrato" className="campo" value={f.pratoDoDiaId ?? ''} onChange={(e) => mudar('pratoDoDiaId', e.target.value ? Number(e.target.value) : null)}>
+                <option value="">Sem prato do dia</option>
+                {[...(produtos.dados ?? [])].sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+              </select></div>
           </div>
           <div><label htmlFor="mnRodape" className="rotulo">Nota no fim (opcional)</label>
             <input id="mnRodape" className="campo" maxLength={300} value={f.rodape} onChange={(e) => mudar('rodape', e.target.value)} /></div>
@@ -263,6 +290,8 @@ function EditorMenu({ menu, aoFechar }: { menu: Menu | null; aoFechar: (ok?: boo
 /** Cor da amostra de cada modelo nos botões de escolha. */
 const AMOSTRA: Record<ModeloMenu, string> = {
   Classico: '#FBF7EE', Escuro: '#1E1E1C', Fotografias: 'linear-gradient(90deg,#F0997B 0 33%,#FAC775 33% 66%,#97C459 66%)', Cafe: '#FBEAF0', Ecra: '#444441',
+  Minimalista: 'linear-gradient(#FFFFFF 0 45%,#2C2C2A 45% 50%,#FFFFFF 50%)', Giz: '#2B3A2E', Costa: 'linear-gradient(#185FA5 0 40%,#E6F1FB 40% 80%,#FAC775 80%)',
+  Rustico: '#D9C3A0', Jornal: 'repeating-linear-gradient(90deg,#FFFFFF 0 30%,#888780 30% 32%)', Triptico: 'linear-gradient(90deg,#F1EFE8 0 66%,#993C1D 66%)',
 }
 
 /** O menu reduzido à largura do painel (a folha tem a largura real do papel). */
@@ -276,7 +305,7 @@ function Previa({ menu }: { menu: MenuGerado }) {
     o.observe(el)
     return () => o.disconnect()
   }, [])
-  const folha = LARGURA[menu.papel]
+  const folha = (menu.modelo === 'Triptico' ? LARGURA_DEITADA : LARGURA)[menu.papel]
   return (
     <div ref={caixa} className="max-h-[75vh] overflow-auto rounded-lg border border-slate-200" data-testid="previa-menu">
       <div style={{ width: folha, zoom: Math.min(1, largura / folha) }}>

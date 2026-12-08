@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { colunas, rotaMenu } from './modelos'
+import { ESTILOS, MODELOS, colunas, rotaMenu, tamanhoPagina } from './modelos'
 
 describe('menus', () => {
   it('lê o endereço do menu', () => {
@@ -15,5 +15,16 @@ describe('menus', () => {
     expect(colunas('Escuro', 'A4')).toBe(2)
     expect(colunas('Fotografias', 'A4')).toBe(3)
     expect(colunas('Ecra', 'Ecra')).toBe(3)
+    expect(colunas('Jornal', 'A4')).toBe(3)
+    expect(colunas('Jornal', 'A3')).toBe(4)
+    expect(colunas('Triptico', 'A4')).toBe(2)
+  })
+
+  it('cada modelo tem estilo e nome; o tríptico imprime-se deitado', () => {
+    expect(MODELOS).toHaveLength(11)
+    for (const m of MODELOS) expect(ESTILOS[m.valor].fundo).toMatch(/^#[0-9A-F]{6}$/)
+    expect(tamanhoPagina('A4', 'Triptico')).toBe('A4 landscape')
+    expect(tamanhoPagina('A4', 'Jornal')).toBe('A4')
+    expect(tamanhoPagina('Ecra')).toBe('A4 landscape')
   })
 })

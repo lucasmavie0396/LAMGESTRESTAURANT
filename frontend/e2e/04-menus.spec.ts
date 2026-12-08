@@ -78,18 +78,22 @@ test('menu: criar no ecrã com categorias e produtos de fora, imprimir e abrir p
   await expect(publica.getByText('Este menu já não está disponível', { exact: false })).toBeVisible()
   await anonimo.close()
 
+  // Todos os modelos abrem com o mesmo conteúdo; os novos com o prato do dia (a lagosta, mesmo estando de fora da lista).
+  const corpo = { nome: menu.nome, titulo: 'Ementa de jantar', rodape: 'Preços em MT, IVA incluído.', papel: 'A4', mostrarDescricoes: true, mostrarFotografias: false,
+    mostrarQr: true, esconderIndisponiveis: true, tabelaPrecoId: null, publico: true, categorias: [c.pratos.id, c.mariscos.id, c.carnes.id, c.bebidas.id], produtosOcultos: [c.lagosta.id] }
+  const novos = ['Minimalista', 'Giz', 'Costa', 'Rustico', 'Jornal', 'Triptico']
+  for (const modelo of CAPTURAS ? ['Classico', 'Escuro', 'Fotografias', 'Cafe', 'Ecra', ...novos] : novos) {
+    const novo = novos.includes(modelo)
+    const r = await page.request.put(`/api/menus/${menu.id}`, { data: { ...corpo, modelo, papel: modelo === 'Ecra' ? 'Ecra' : 'A4', pratoDoDiaId: novo ? c.lagosta.id : null } })
+    expect(r.ok()).toBeTruthy()
+    await page.setViewportSize(modelo === 'Ecra' || modelo === 'Triptico' ? { width: modelo === 'Ecra' ? 1280 : 1123, height: modelo === 'Ecra' ? 720 : 794 } : { width: 794, height: 1123 })
+    await page.goto(`/menu/${menu.chavePublica}${modelo === 'Ecra' ? '?tv=1' : ''}`)
+    await expect(page.getByText('Camarão grelhado')).toBeVisible()
+    if (novo) await expect(page.getByText('Prato do dia')).toBeVisible()
+    if (CAPTURAS) await page.screenshot({ path: join(CAPTURAS, `menu-${modelo}.png`), fullPage: true })
+  }
+
   if (CAPTURAS) {
-    // Uma imagem de cada modelo, com o mesmo conteúdo.
-    const corpo = { nome: menu.nome, titulo: 'Ementa de jantar', rodape: 'Preços em MT, IVA incluído.', papel: 'A4', mostrarDescricoes: true, mostrarFotografias: false,
-      mostrarQr: true, esconderIndisponiveis: true, tabelaPrecoId: null, publico: true, categorias: [c.pratos.id, c.mariscos.id, c.carnes.id, c.bebidas.id], produtosOcultos: [c.lagosta.id] }
-    for (const modelo of ['Classico', 'Escuro', 'Fotografias', 'Cafe', 'Ecra']) {
-      const r = await page.request.put(`/api/menus/${menu.id}`, { data: { ...corpo, modelo, papel: modelo === 'Ecra' ? 'Ecra' : 'A4' } })
-      expect(r.ok()).toBeTruthy()
-      await page.setViewportSize(modelo === 'Ecra' ? { width: 1280, height: 720 } : { width: 794, height: 1123 })
-      await page.goto(`/menu/${menu.chavePublica}${modelo === 'Ecra' ? '?tv=1' : ''}`)
-      await expect(page.getByText('Camarão grelhado')).toBeVisible()
-      await page.screenshot({ path: join(CAPTURAS, `menu-${modelo}.png`), fullPage: true })
-    }
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/menu/${menu.chavePublica}`)
     await expect(page.getByText('Camarão grelhado')).toBeVisible()

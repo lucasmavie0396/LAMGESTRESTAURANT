@@ -20,3 +20,9 @@ export function mesasDoPosto<M extends { zonaId: number }>(mesas: M[], zonas: { 
   const fora = new Set(zonas.filter((z) => !zonaNoPosto(z, terminalId)).map((z) => z.id))
   return fora.size === 0 ? mesas : mesas.filter((m) => !fora.has(m.zonaId))
 }
+
+/** Nomes da série: prefixo + número (o prefixo guarda espaços no fim: «Mesa » → «Mesa 1»). */
+export function nomesSerie(prefixo: string, inicio: number, quantidade: number) {
+  const p = prefixo.trimStart()
+  return Array.from({ length: Math.max(0, quantidade) }, (_, i) => `${p}${inicio + i}`)
+}

@@ -13,6 +13,10 @@ public class Zona : Entidade, IDesactivavel
     public Catalogo.TabelaPreco? TabelaPreco { get; set; }
     /// <summary>Postos onde as mesas desta zona aparecem (sem postos = em todos).</summary>
     public List<ZonaPosto> Postos { get; set; } = [];
+    /// <summary>Prefixo usado na última criação de mesas em série (ex.: "V" → V1, V2…).</summary>
+    public string? PrefixoMesas { get; set; }
+    /// <summary>Último número gerado em série com <see cref="PrefixoMesas"/> (0 = nenhum).</summary>
+    public int UltimoNumeroMesa { get; set; }
 }
 
 /// <summary>Posto (terminal) onde as mesas de uma zona aparecem.</summary>

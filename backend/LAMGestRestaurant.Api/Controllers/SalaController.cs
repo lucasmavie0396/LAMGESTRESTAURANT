@@ -56,6 +56,19 @@ public class MesasController(ServicoSala servico) : ControllerBase
         return CreatedAtAction(nameof(Obter), new { id = criada.Id }, criada);
     }
 
+    /// <summary>Prefixo e número seguinte para criar mesas em série na zona.</summary>
+    [HttpGet("serie/sugestao")]
+    [ExigePermissao(Permissoes.MesasGerir)]
+    public Task<SugestaoSerieMesas> SugerirSerie(int zonaId, string? prefixo = null, bool indicado = false, CancellationToken ct = default) =>
+        // Um prefixo vazio chega como null: «indicado» distingue «só números» de «usar o da zona».
+        servico.SugerirSerieAsync(zonaId, indicado ? prefixo ?? string.Empty : prefixo, ct);
+
+    /// <summary>Cria várias mesas de uma vez (prefixo + número), tudo ou nada.</summary>
+    [HttpPost("serie")]
+    [ExigePermissao(Permissoes.MesasGerir)]
+    public async Task<ActionResult<IReadOnlyList<MesaDto>>> CriarSerie(CriarMesasSerie dados) =>
+        StatusCode(StatusCodes.Status201Created, await servico.CriarMesasSerieAsync(dados));
+
     [HttpPut("{id:int}")]
     [ExigePermissao(Permissoes.MesasGerir)]
     public Task<MesaDto> Editar(int id, GuardarMesa dados) => servico.EditarMesaAsync(id, dados);

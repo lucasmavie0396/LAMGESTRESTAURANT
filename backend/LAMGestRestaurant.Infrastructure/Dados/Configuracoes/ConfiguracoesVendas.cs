@@ -78,6 +78,7 @@ public class ZonaConfig : IEntityTypeConfiguration<Zona>
     public void Configure(EntityTypeBuilder<Zona> e)
     {
         e.HasIndex(x => x.Nome).IsUnique();
+        e.Property(x => x.PrefixoMesas).HasMaxLength(20);
         e.HasOne(x => x.TabelaPreco).WithMany().HasForeignKey(x => x.TabelaPrecoId).OnDelete(DeleteBehavior.Restrict);
         e.HasMany(x => x.Postos).WithOne().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Cascade);
     }
@@ -436,6 +437,8 @@ public class MenuConfig : IEntityTypeConfiguration<Menu>
         e.Property(x => x.Titulo).HasMaxLength(150);
         e.Property(x => x.Rodape).HasMaxLength(300);
         e.Property(x => x.ChavePublica).HasMaxLength(32).IsRequired();
+        e.Property(x => x.CorDestaque).HasMaxLength(7);
+        e.HasOne<Produto>().WithMany().HasForeignKey(x => x.PratoDoDiaId).OnDelete(DeleteBehavior.Restrict);
         e.HasIndex(x => x.Nome).IsUnique();
         e.HasIndex(x => x.ChavePublica).IsUnique();
         e.HasOne(x => x.TabelaPreco).WithMany().HasForeignKey(x => x.TabelaPrecoId).OnDelete(DeleteBehavior.Restrict);

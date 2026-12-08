@@ -112,7 +112,7 @@ export function precoComPromocao(preco: number, p: Pick<PromocaoProdutoAgora, 't
 
 // ---------- Menus do restaurante ----------
 
-export type ModeloMenu = 'Classico' | 'Escuro' | 'Fotografias' | 'Cafe' | 'Ecra'
+export type ModeloMenu = 'Classico' | 'Escuro' | 'Fotografias' | 'Cafe' | 'Ecra' | 'Minimalista' | 'Giz' | 'Costa' | 'Rustico' | 'Jornal' | 'Triptico'
 export type PapelMenu = 'A4' | 'A5' | 'A3' | 'Ecra'
 
 /** Menu guardado: categorias que aparecem e produtos que ficam de fora. */
@@ -134,6 +134,11 @@ export interface Menu {
   activo: boolean
   categorias: number[]
   produtosOcultos: number[]
+  /** «#RRGGBB» no lugar da cor do modelo; null = a do modelo. */
+  corDestaque?: string | null
+  letraGrande?: boolean
+  /** Produto da caixa «Prato do dia»; null = sem destaque. */
+  pratoDoDiaId?: number | null
 }
 
 export interface ItemMenu { id: number; nome: string; descricao: string | null; preco: number; imagem: string | null }
@@ -156,4 +161,7 @@ export interface MenuGerado {
   simboloMoeda: string
   chavePublica: string | null
   seccoes: SeccaoMenu[]
+  corDestaque?: string | null
+  letraGrande?: boolean
+  pratoDoDia?: ItemMenu | null
 }

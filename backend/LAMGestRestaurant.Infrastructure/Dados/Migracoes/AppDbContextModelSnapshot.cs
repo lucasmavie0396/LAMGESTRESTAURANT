@@ -1101,6 +1101,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<string>("CorDestaque")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
                     b.Property<DateTime>("CriadoEmUtc")
                         .HasColumnType("datetime2");
 
@@ -1108,6 +1112,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasColumnType("int");
 
                     b.Property<bool>("EsconderIndisponiveis")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("LetraGrande")
                         .HasColumnType("bit");
 
                     b.Property<string>("Modelo")
@@ -1134,6 +1141,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<int?>("PratoDoDiaId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("Publico")
                         .HasColumnType("bit");
 
@@ -1159,6 +1169,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.HasIndex("Nome")
                         .IsUnique();
+
+                    b.HasIndex("PratoDoDiaId");
 
                     b.HasIndex("TabelaPrecoId");
 
@@ -2924,7 +2936,14 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<int>("Ordem")
                         .HasColumnType("int");
 
+                    b.Property<string>("PrefixoMesas")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<int?>("TabelaPrecoId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UltimoNumeroMesa")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
@@ -4745,6 +4764,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
                         .WithMany()
                         .HasForeignKey("CriadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Produto", null)
+                        .WithMany()
+                        .HasForeignKey("PratoDoDiaId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("LAMGestRestaurant.Domain.Catalogo.TabelaPreco", "TabelaPreco")

@@ -16,6 +16,7 @@ import { avisoMesaDeOutro, mesaDeOutro } from '../../utils/mesas'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista } from '../../utils/exportarLista'
 import { COLUNAS_MESAS } from '../../utils/colunasListas'
+import { MesasEmSerie, SeletorModoMesa, type ModoNovaMesa } from './MesasEmSerie'
 
 const ESTILO_ESTADO: Record<EstadoMesa, { rotulo: string; cartao: string; ponto: string }> = {
   Livre: { rotulo: 'Livre', cartao: 'border-green-300 bg-green-50', ponto: 'bg-green-500' },
@@ -91,7 +92,7 @@ export function PaginaMesas() {
       {(!zonas.dados || !mesas.dados) && !zonas.erro && !mesas.erro && <Carregando />}
 
       {modoGestao && zonas.dados && mesas.dados && (
-        <GestaoSala zonas={zonas.dados} aoAlterar={async () => { await zonas.recarregar(); await mesas.recarregar() }} />
+        <GestaoSala zonas={zonas.dados} mesas={mesas.dados} aoAlterar={async () => { await zonas.recarregar(); await mesas.recarregar() }} />
       )}
 
       {zonas.dados && mesas.dados && zonas.dados.length === 0 && (
@@ -206,7 +207,7 @@ function CartaoMesa({ mesa, agora, modoGestao, zonas, aoAlterar }: {
   )
 }
 
-function GestaoSala({ zonas, aoAlterar }: { zonas: Zona[]; aoAlterar: () => Promise<void> }) {
+function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[]; aoAlterar: () => Promise<void> }) {
   const { podeGravar } = useLigacao()
   const avisos = useAvisos()
   const tabelas = useDados(() => api.get<TabelaPreco[]>('/api/tabelas-preco'), [])
@@ -221,7 +222,8 @@ function GestaoSala({ zonas, aoAlterar }: { zonas: Zona[]; aoAlterar: () => Prom
       avisos.erro(mensagemErro(e))
     }
   }
-  const [novaMesa, setNovaMesa] = useState(false)
+  // Nova mesa: «Várias mesas» (em série) por omissão; «Uma mesa» é a ficha de sempre.
+  const [novaMesa, setNovaMesa] = useState<ModoNovaMesa | null>(null)
   const [nomeZona, setNomeZona] = useState('')
   const [aCriarZona, setACriarZona] = useState(false)
 
@@ -259,7 +261,7 @@ function GestaoSala({ zonas, aoAlterar }: { zonas: Zona[]; aoAlterar: () => Prom
         <button type="button" className="btn-secundario" onClick={() => void criarZona()} disabled={!podeGravar || nomeZona.trim().length === 0 || aCriarZona}>
           {aCriarZona && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Criar zona
         </button>
-        <button type="button" className="btn-primario" onClick={() => setNovaMesa(true)} disabled={!podeGravar || !zonas.some((z) => z.activo)}>
+        <button type="button" className="btn-primario" onClick={() => setNovaMesa('serie')} disabled={!podeGravar || !zonas.some((z) => z.activo)}>
           <Plus className="h-4 w-4" aria-hidden /> Nova mesa
         </button>
       </div>
@@ -288,7 +290,12 @@ function GestaoSala({ zonas, aoAlterar }: { zonas: Zona[]; aoAlterar: () => Prom
           ))}
         </div>
       )}
-      {novaMesa && <EditorMesa zonas={zonas} aoFechar={() => setNovaMesa(false)} aoGuardar={async () => { setNovaMesa(false); await aoAlterar() }} />}
+      {novaMesa === 'uma' && (
+        <EditorMesa zonas={zonas} aoMudarModo={setNovaMesa} aoFechar={() => setNovaMesa(null)} aoGuardar={async () => { setNovaMesa(null); await aoAlterar() }} />
+      )}
+      {novaMesa === 'serie' && (
+        <MesasEmSerie zonas={zonas} mesas={mesas} aoMudarModo={setNovaMesa} aoFechar={() => setNovaMesa(null)} aoGuardar={async () => { setNovaMesa(null); await aoAlterar() }} />
+      )}
       {postosZona && terminais.dados && (
         <EditorPostosZona zona={postosZona} terminais={terminais.dados} aoFechar={() => setPostosZona(null)}
           aoGuardar={async () => { setPostosZona(null); await aoAlterar() }} />
@@ -348,7 +355,9 @@ function EditorPostosZona({ zona, terminais, aoFechar, aoGuardar }: { zona: Zona
   )
 }
 
-function EditorMesa({ mesa, zonas, aoFechar, aoGuardar }: { mesa?: Mesa; zonas: Zona[]; aoFechar: () => void; aoGuardar: () => Promise<void> }) {
+function EditorMesa({ mesa, zonas, aoFechar, aoGuardar, aoMudarModo }: {
+  mesa?: Mesa; zonas: Zona[]; aoFechar: () => void; aoGuardar: () => Promise<void>; aoMudarModo?: (m: ModoNovaMesa) => void
+}) {
   const avisos = useAvisos()
   const { podeGravar } = useLigacao()
   const [nome, setNome] = useState(mesa?.nome ?? '')
@@ -377,7 +386,7 @@ function EditorMesa({ mesa, zonas, aoFechar, aoGuardar }: { mesa?: Mesa; zonas: 
 
   return (
     <Modal
-      titulo={mesa ? `Editar mesa ${mesa.nome}` : 'Nova mesa'}
+      titulo={mesa ? `Editar mesa ${mesa.nome}` : 'Novas mesas'}
       aoFechar={aoFechar}
       rodape={
         <>
@@ -389,6 +398,7 @@ function EditorMesa({ mesa, zonas, aoFechar, aoGuardar }: { mesa?: Mesa; zonas: 
       }
     >
       <div className="space-y-4">
+        {!mesa && aoMudarModo && <SeletorModoMesa modo="uma" aoMudar={aoMudarModo} />}
         {erro && <Alerta tipo="erro">{erro}</Alerta>}
         <div>
           <label htmlFor="nomeMesa" className="rotulo">Nome / número</label>

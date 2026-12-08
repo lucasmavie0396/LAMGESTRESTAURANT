@@ -3,7 +3,8 @@ using LAMGestRestaurant.Domain.Comum;
 namespace LAMGestRestaurant.Domain.Catalogo;
 
 /// <summary>Aspecto do menu: o conteúdo é o mesmo, muda só o desenho.</summary>
-public enum ModeloMenu { Classico, Escuro, Fotografias, Cafe, Ecra }
+/// <remarks>Guardado como texto: os novos acrescentam-se no fim.</remarks>
+public enum ModeloMenu { Classico, Escuro, Fotografias, Cafe, Ecra, Minimalista, Giz, Costa, Rustico, Jornal, Triptico }
 
 /// <summary>Tamanho da folha (ou ecrã 16:9, para um televisor).</summary>
 public enum PapelMenu { A4, A5, A3, Ecra }
@@ -34,6 +35,12 @@ public class Menu : EntidadeAuditavel, IDesactivavel
     public bool Publico { get; set; }
     /// <summary>Chave do endereço público (32 caracteres); trocá-la invalida os QR antigos.</summary>
     public string ChavePublica { get; set; } = string.Empty;
+    /// <summary>Cor de destaque no lugar da do modelo («#RRGGBB»; vazio = a do modelo).</summary>
+    public string? CorDestaque { get; set; }
+    /// <summary>Letra maior (menus de parede, A3).</summary>
+    public bool LetraGrande { get; set; }
+    /// <summary>Produto em destaque no topo (caixa «Prato do dia»); vazio = sem destaque.</summary>
+    public int? PratoDoDiaId { get; set; }
     public bool Activo { get; set; } = true;
     public List<MenuCategoria> Categorias { get; set; } = [];
     public List<MenuProdutoOculto> ProdutosOcultos { get; set; } = [];

@@ -33,3 +33,13 @@ export interface Mesa {
   responsavelId?: number | null
   responsavel?: string | null
 }
+
+/** Sugestão para criar mesas em série numa zona (GET /api/mesas/serie/sugestao). */
+export interface SugestaoSerieMesas {
+  prefixo: string
+  proximoNumero: number
+  /** Maior mesa da zona com este prefixo. */
+  ultimaMesa: string | null
+  /** Outra zona que já usa este prefixo. */
+  zonaDoPrefixo: string | null
+}

@@ -756,3 +756,16 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Produto novo: «Guardar» grava e a ficha fica aberta para o seguinte, com a categoria, o tipo, o imposto, a impressora, a unidade, o armazém e as opções; limpa o nome, a descrição, os códigos (sugere outro código interno), os preços, a imagem e o stock inicial; cursor no nome; a lista actualiza-se por trás e «Cancelar» passa a «Fechar». Editar um produto existente continua a fechar ao gravar. Sem mudança de aspecto da ficha
 - [x] Teclado do ecrã: tecla «Caps» (Caps Lock, com luz) à esquerda da fila «a s d f…»: tudo em maiúsculas (também os acentos) até se desligar, de campo para campo; desliga-se ao fechar o teclado; a seta continua a ser só para a próxima letra e dois toques seguidos nela ligam o Caps Lock
 - [x] Testes: `FormularioProduto.test.tsx`, `TecladoEcra.test.tsx`
+
+## Mesas em série por zona (08/12/2026)
+- [x] Mesas → Gerir → «Nova mesa» abre «Novas mesas» com «Várias mesas» (por omissão) e «Uma mesa» (a ficha de sempre): zona, prefixo do nome (ex.: V → V1, V2…; «Mesa » guarda o espaço), começar no número, quantidade (1 a 100) e lugares; pré-visualização com os nomes; os já existentes ficam riscados, bloqueiam a gravação e há o atalho «Começar no N»
+- [x] Cada zona guarda o prefixo e o último número usados (`Zonas.PrefixoMesas`, `Zonas.UltimoNumeroMesa`); a sugestão é o maior entre o guardado e a maior mesa existente com o prefixo (contando as criadas à mão e as inactivas); na primeira vez deduz o prefixo das mesas da zona
+- [x] Outra zona: cada zona com o seu prefixo; aviso se o prefixo já é usado noutra zona; sem prefixo = só números, seguindo a numeração geral do restaurante (os nomes das mesas são únicos em todas as zonas)
+- [x] Servidor: `GET /api/mesas/serie/sugestao` e `POST /api/mesas/serie` (mesas.gerir), tudo ou nada numa transacção, 409 com os nomes repetidos; auditoria `mesa.criar` por mesa e `zona.mesas-serie`
+- [x] Migration `MesasEmSerie` só aditiva (duas colunas em Zonas); testes `MesasSerieTests`, `MesasEmSerie.test.tsx` e E2E `05-mesas.spec.ts`
+
+## Menus: mais modelos para imprimir, cor, letra maior e prato do dia (08/12/2026)
+- [x] Seis modelos novos: Minimalista (branco, letras espaçadas, pouca tinta), Quadro de giz, Costa / tropical (faixa azul no topo e areia no fim), Rústico (kraft, pontilhado), Jornal (título de jornal, colunas com réguas, data) e Tríptico (folha deitada em três partes com capa à direita; imprime em A4/A5/A3 horizontal; no telemóvel fica uma lista normal)
+- [x] Para todos os modelos: «Cor de destaque» (substitui a do modelo; «Cor do modelo» repõe), «Letra maior» (+20 %) e «Prato do dia» (caixa no topo, ou na capa do tríptico, com o preço da tabela do menu; some se o produto ficar inactivo ou esgotado com «Esconder os esgotados»)
+- [x] Migration `MenusMaisModelos` só aditiva (Menus.CorDestaque, LetraGrande, PratoDoDiaId); testes `MenusTests` (3), `modelos.test.ts` e E2E `04-menus.spec.ts` (abre os seis modelos novos com o prato do dia)
+- [ ] Confirmar no restaurante: impressão do tríptico (dobra) e da letra «Quadro de giz» na impressora

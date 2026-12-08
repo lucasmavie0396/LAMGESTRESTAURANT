@@ -137,4 +137,36 @@ public class MenusTests(AplicacaoTeste app)
         Assert.DoesNotContain(await g.Obter<List<MenuDto>>("/api/menus"), m => m.Id == menu.Id);
         Assert.Contains(await g.Obter<List<MenuDto>>("/api/menus?incluirInactivos=true"), m => m.Id == menu.Id);
     }
+
+    [Fact]
+    public async Task Modelos_novos_com_cor_letra_maior_e_prato_do_dia_com_o_preco_da_tabela()
+    {
+        var (g, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
+        var tabela = await (await g.Post("/api/tabelas-preco", new GuardarTabelaPreco(Unico("Dia "), null)).Esperar(HttpStatusCode.OK)).Ler<TabelaPrecoDto>();
+        var pratos = await CategoriaAsync(g, "Pratos ");
+        var caril = await ProdutoAsync(g, pratos.Id, "Caril de caranguejo", 700m, new PrecoTabelaProduto(tabela.Id, 750m));
+        await ProdutoAsync(g, pratos.Id, "Matapa", 650m);
+
+        var dados = Menu(Unico("Giz "), [pratos.Id], tabela: tabela.Id) with
+        {
+            Modelo = ModeloMenu.Giz, CorDestaque = "#d85a30", LetraGrande = true, PratoDoDiaId = caril.Id,
+        };
+        var menu = await (await g.Post("/api/menus", dados).Esperar(HttpStatusCode.OK)).Ler<MenuDto>();
+        Assert.Equal((ModeloMenu.Giz, "#D85A30", true, (int?)caril.Id), (menu.Modelo, menu.CorDestaque, menu.LetraGrande, menu.PratoDoDiaId));
+
+        var gerado = await g.Obter<MenuGerado>($"/api/menus/{menu.Id}/gerado");
+        Assert.Equal(("#D85A30", true), (gerado.CorDestaque, gerado.LetraGrande));
+        Assert.Equal((caril.Id, 750m), (gerado.PratoDoDia!.Id, gerado.PratoDoDia.Preco));
+
+        // Todos os modelos novos gravam; a cor tem de ser #RRGGBB e o prato do dia um produto activo.
+        foreach (var modelo in new[] { ModeloMenu.Minimalista, ModeloMenu.Costa, ModeloMenu.Rustico, ModeloMenu.Jornal, ModeloMenu.Triptico })
+            Assert.Equal(modelo, (await (await g.Put($"/api/menus/{menu.Id}", dados with { Modelo = modelo }).Esperar(HttpStatusCode.OK)).Ler<MenuDto>()).Modelo);
+        await g.Put($"/api/menus/{menu.Id}", dados with { CorDestaque = "vermelho" }).Esperar(HttpStatusCode.UnprocessableEntity);
+        await g.Put($"/api/menus/{menu.Id}", dados with { PratoDoDiaId = int.MaxValue }).Esperar(HttpStatusCode.UnprocessableEntity);
+
+        // Sem cor nem prato do dia, volta à cor do modelo e sem caixa.
+        var simples = await (await g.Put($"/api/menus/{menu.Id}", dados with { CorDestaque = "", PratoDoDiaId = null }).Esperar(HttpStatusCode.OK)).Ler<MenuDto>();
+        Assert.Equal(((string?)null, (int?)null), (simples.CorDestaque, simples.PratoDoDiaId));
+        Assert.Null((await g.Obter<MenuGerado>($"/api/menus/{menu.Id}/gerado")).PratoDoDia);
+    }
 }
