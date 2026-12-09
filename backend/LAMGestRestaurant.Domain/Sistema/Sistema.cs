@@ -181,7 +181,14 @@ public class Impressora : Entidade, IDesactivavel
     public bool CortarPapel { get; set; } = true;
     /// <summary>Impressora de pagamentos (caixa): abre a gaveta do dinheiro ligada a ela em cada pagamento confirmado.</summary>
     public bool AbrirGaveta { get; set; }
+    /// <summary>Cozinha/Bar/Produção em impressão directa: apita ao imprimir um pedido (novo, anulação ou alteração; não nas reimpressões).</summary>
+    public bool BipPedido { get; set; }
+    public TipoBip TipoBip { get; set; } = TipoBip.Interno;
+    /// <summary>Quantos bips (1 a 9).</summary>
+    public int VezesBip { get; set; } = VezesBipPadrao;
     public bool Activo { get; set; } = true;
+
+    public const int VezesBipPadrao = 3, VezesBipMaximo = 9;
 
     /// <summary>Consegue imprimir neste papel? Em PDF, qualquer um; directa, só papel igual ou mais estreito que o seu (A4 só nas de A4).</summary>
     public bool Aceita(int larguraPapelMm) => Modo == ModoImpressora.Pdf || larguraPapelMm <= LarguraPapelMm;

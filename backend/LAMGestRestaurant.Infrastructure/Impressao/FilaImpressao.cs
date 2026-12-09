@@ -58,6 +58,7 @@ public sealed class FilaImpressao(
                     ImprimirDocumento d => await servico.DocumentoAsync(d.ImpressoraId, d.Documento, d.ChaveCopias, ct, d.LarguraPapelMm) is { } documento ? [documento] : [],
                     ImprimirRecibo r => await servico.ReciboAsync(r.PedidoId, r.TerminalId, ct) is { } recibo ? [recibo] : [],
                     ImprimirTeste t => await servico.TesteAsync(t.ImpressoraId, ct) is { } teste ? [teste] : [],
+                    ImprimirBip b => await servico.BipTesteAsync(b.ImpressoraId, b.Tipo, b.Vezes, ct) is { } bip ? [bip] : [],
                     AbrirGaveta g => await servico.GavetaAsync(g.TerminalId, g.SessaoCaixaId, ct) is { } gaveta ? [gaveta] : [],
                     _ => [],
                 };
@@ -110,6 +111,9 @@ public sealed class FilaImpressao(
         }
     }
 
+    /// <summary>O bip só na primeira cópia.</summary>
+    internal static DocumentoImpressao SemBip(DocumentoImpressao documento) => documento.Bip is null ? documento : documento with { Bip = null };
+
     /// <summary>
     /// Imprime com tempo máximo: se o controlador não devolver (impressora desligada, fila do Windows em erro, janela do controlador
     /// que o serviço não pode mostrar), a impressão é dada como falhada e os documentos seguintes continuam a sair.
@@ -119,7 +123,7 @@ public sealed class FilaImpressao(
         try
         {
             for (var copia = 1; copia <= Math.Max(1, t.Copias); copia++)
-                await Task.Run(() => dispositivo.Imprimir(t.NomeWindows, t.LarguraPapelMm, t.Documento, t.Logotipo), CancellationToken.None)
+                await Task.Run(() => dispositivo.Imprimir(t.NomeWindows, t.LarguraPapelMm, copia == 1 ? t.Documento : SemBip(t.Documento), t.Logotipo), CancellationToken.None)
                     .WaitAsync(TempoMaximo, ct);
             estados.Registar(t.ImpressoraId, null);
             log.LogInformation("Impresso «{Documento}» em {Impressora}", t.Documento.Titulo, t.NomeWindows);

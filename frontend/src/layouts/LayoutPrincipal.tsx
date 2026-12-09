@@ -79,6 +79,7 @@ const COR_LIGACAO: Record<EstadoLigacao, string> = {
   'sem-servidor': 'bg-red-500',
   'sem-base-dados': 'bg-red-500',
   'migracoes-pendentes': 'bg-amber-500',
+  'remoto-desligado': 'bg-red-500',
 }
 
 function useRelogio() {

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { BadgeCheck, CreditCard, FileCog, ImageOff, Loader2, Monitor, Plus, Printer, Rocket, Store, SlidersHorizontal, Tag, Upload } from 'lucide-react'
+import { BadgeCheck, CreditCard, FileCog, Globe, ImageOff, Loader2, Monitor, Plus, Printer, Rocket, Store, SlidersHorizontal, Tag, Upload } from 'lucide-react'
 import { api } from '../../api/cliente'
 import { Alerta, Carregando, Etiqueta } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { Configuracao, ImagemGuardada, TaxaImposto } from '../../types/api'
+import { AcessoRemoto } from './AcessoRemoto'
 import { DocumentosPos } from './DocumentosPos'
 import { Etiquetas } from './Etiquetas'
 import { Impressoras } from './Impressoras'
@@ -22,6 +23,7 @@ const ABAS = [
   { id: 'geral', titulo: 'Geral', icone: SlidersHorizontal },
   { id: 'postos', titulo: 'Postos', icone: Monitor },
   { id: 'lojas', titulo: 'Lojas', icone: Store },
+  { id: 'acesso-remoto', titulo: 'Acesso remoto', icone: Globe },
   { id: 'impressoras', titulo: 'Impressoras', icone: Printer },
   { id: 'documentos-pos', titulo: 'Documentos e POS', icone: FileCog },
   { id: 'etiquetas', titulo: 'Etiquetas', icone: Tag },
@@ -130,6 +132,7 @@ export function PaginaConfiguracoes() {
 
       {aba === 'postos' && <Postos />}
       {aba === 'lojas' && <Lojas />}
+      {aba === 'acesso-remoto' && <AcessoRemoto />}
       {aba === 'impressoras' && <Impressoras />}
       {aba === 'documentos-pos' && <DocumentosPos />}
       {aba === 'etiquetas' && <Etiquetas />}

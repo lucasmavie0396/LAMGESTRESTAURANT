@@ -66,9 +66,29 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
         if (pedido.CriadoPorId is int criador)
             operador = (await utilizadores.NomesAsync([criador], ct)).GetValueOrDefault(criador);
 
-        return [.. porImpressora.Select(p => new TrabalhoImpressao(p.Key.Id, p.Key.NomeWindows, p.Key.LarguraPapelMm, ComCorte(p.Key,
+        return [.. porImpressora.Select(p => new TrabalhoImpressao(p.Key.Id, p.Key.NomeWindows, p.Key.LarguraPapelMm, ComBip(p.Key, ComCorte(p.Key,
             ComposicaoImpressao.Talao(new DadosTalao(p.Key.Nome, pedido.Numero, pedido.Tipo, pedido.Mesa, pedido.Garcom, operador,
-                enviado, pedido.Observacoes, p.Value, talao, motivo))), null, p.Key.Modo, p.Key.Nome, p.Key.PostoId, copias))];
+                enviado, pedido.Observacoes, p.Value, talao, motivo))), talao), null, p.Key.Modo, p.Key.Nome, p.Key.PostoId, copias))];
+    }
+
+    /// <summary>Apita no talão de um pedido (novo, anulação ou alteração; a reimpressão não) se a impressora o tiver ligado e imprimir directo.</summary>
+    internal static DocumentoImpressao ComBip(Impressora impressora, DocumentoImpressao documento, TipoTalao talao) =>
+        impressora.BipPedido && talao != TipoTalao.Reimpressao && ApitaPedidos(impressora)
+            ? documento with { Bip = Sinal(impressora.TipoBip, impressora.VezesBip) }
+            : documento;
+
+    /// <summary>Só as impressoras de pedidos (cozinha, bar, produção) em impressão directa apitam.</summary>
+    public static bool ApitaPedidos(Impressora impressora) =>
+        impressora.Modo == ModoImpressora.Directo && impressora.Funcao is FuncaoImpressora.Cozinha or FuncaoImpressora.Bar or FuncaoImpressora.Producao;
+
+    private static SinalBip Sinal(TipoBip tipo, int vezes) => new((ModoBip)(int)tipo, Math.Clamp(vezes, 1, Impressora.VezesBipMaximo));
+
+    /// <summary>Só o bip (sem papel), para experimentar o tipo e o número de bips antes de guardar.</summary>
+    public async Task<TrabalhoImpressao?> BipTesteAsync(int impressoraId, TipoBip tipo, int vezes, CancellationToken ct = default)
+    {
+        var i = await db.Impressoras.AsNoTracking().FirstOrDefaultAsync(x => x.Id == impressoraId, ct);
+        return i is null ? null : new TrabalhoImpressao(i.Id, i.NomeWindows, i.LarguraPapelMm,
+            new DocumentoImpressao("Testar bip", [], Bip: Sinal(tipo, vezes)), null, i.Modo, i.Nome, i.PostoId);
     }
 
     /// <summary>Logótipo do estabelecimento (Configurações → Geral), ou null.</summary>
@@ -326,7 +346,10 @@ public record ImpressoraDto(
     int? PostoId = null,
     string? Posto = null,
     bool CortarPapel = true,
-    bool AbrirGaveta = false);
+    bool AbrirGaveta = false,
+    bool BipPedido = false,
+    TipoBip TipoBip = TipoBip.Interno,
+    int VezesBip = Impressora.VezesBipPadrao);
 
 /// <summary>Modo omitido (clientes antigos) = Directo. Em modo PDF a impressora do Windows é opcional.</summary>
 public record GuardarImpressora(
@@ -339,7 +362,13 @@ public record GuardarImpressora(
     ModoImpressora Modo = ModoImpressora.Directo,
     int? PostoId = null,
     bool CortarPapel = true,
-    bool AbrirGaveta = false);
+    bool AbrirGaveta = false,
+    bool BipPedido = false,
+    TipoBip TipoBip = TipoBip.Interno,
+    int VezesBip = Impressora.VezesBipPadrao);
+
+/// <summary>Testar o bip com o tipo e o número de bips escolhidos (ainda por guardar).</summary>
+public record TestarBip(TipoBip Tipo, int Vezes);
 
 /// <summary>Configuração das impressoras (permissão configuracoes.gerir). Só aceita impressoras instaladas no Windows do servidor.</summary>
 public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDispositivoImpressao dispositivo, IFilaImpressao fila, EstadoImpressoras estados,
@@ -353,13 +382,13 @@ public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDisposi
             .OrderBy(i => i.Funcao).ThenBy(i => i.Nome)
             .Select(i => new { i.Id, i.Nome, i.Funcao, i.NomeWindows, i.LarguraPapelMm, i.EstacaoPreparacaoId,
                 Estacao = i.EstacaoPreparacao != null ? i.EstacaoPreparacao.Nome : null, i.TerminalId, Terminal = i.Terminal != null ? i.Terminal.Nome : null, i.Activo, i.Modo,
-                i.PostoId, Posto = i.Posto != null ? i.Posto.Nome : null, i.CortarPapel, i.AbrirGaveta })
+                i.PostoId, Posto = i.Posto != null ? i.Posto.Nome : null, i.CortarPapel, i.AbrirGaveta, i.BipPedido, i.TipoBip, i.VezesBip })
             .ToListAsync(ct);
         return [.. lista.Select(i =>
         {
             var estado = estados.Obter(i.Id);
             return new ImpressoraDto(i.Id, i.Nome, i.Funcao, i.NomeWindows, i.LarguraPapelMm, i.EstacaoPreparacaoId, i.Estacao, i.TerminalId, i.Terminal, i.Activo,
-                estado?.EmUtc, estado?.Erro, i.Modo, i.PostoId, i.Posto, i.CortarPapel, i.AbrirGaveta);
+                estado?.EmUtc, estado?.Erro, i.Modo, i.PostoId, i.Posto, i.CortarPapel, i.AbrirGaveta, i.BipPedido, i.TipoBip, i.VezesBip);
         })];
     }
 
@@ -378,6 +407,7 @@ public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDisposi
             throw new RegraNegocioException("Escolha o modo: imprimir directo ou abrir em PDF.");
         if (dados.Funcao == FuncaoImpressora.Etiquetas && dados.Modo != ModoImpressora.Directo)
             throw new RegraNegocioException("A impressora de etiquetas imprime directo (sem PDF).");
+        ValidarBip(dados.TipoBip, dados.VezesBip);
         // Directo: tem de ser uma impressora instalada no Windows do servidor ou do posto escolhido. PDF: dispensa-a
         // (fica guardada se for indicada) e é sempre o servidor que gera o PDF.
         var posto = dados.Modo == ModoImpressora.Pdf ? null : dados.PostoId;
@@ -420,13 +450,17 @@ public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDisposi
         impressora.LarguraPapelMm = dados.LarguraPapelMm;
         impressora.CortarPapel = dados.CortarPapel;
         impressora.AbrirGaveta = dados.Funcao == FuncaoImpressora.Caixa && dados.AbrirGaveta;
+        impressora.TipoBip = dados.TipoBip;
+        impressora.VezesBip = dados.VezesBip;
         impressora.Modo = dados.Modo;
         impressora.EstacaoPreparacaoId = estacao;
         impressora.TerminalId = terminal;
         impressora.PostoId = posto;
+        impressora.BipPedido = dados.BipPedido && ServicoImpressao.ApitaPedidos(impressora);
         await db.SaveChangesAsync();
         auditoria.Registar(id is null ? "impressora.criar" : "impressora.editar", "Impressora", impressora.Id,
-            new { impressora.Nome, impressora.Funcao, impressora.NomeWindows, impressora.LarguraPapelMm, impressora.Modo, impressora.EstacaoPreparacaoId, impressora.TerminalId, impressora.PostoId });
+            new { impressora.Nome, impressora.Funcao, impressora.NomeWindows, impressora.LarguraPapelMm, impressora.Modo, impressora.EstacaoPreparacaoId, impressora.TerminalId, impressora.PostoId,
+                impressora.BipPedido, impressora.TipoBip, impressora.VezesBip });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         return (await ListarAsync(default)).Single(i => i.Id == impressora.Id);
@@ -445,5 +479,23 @@ public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDisposi
         if (!await db.Impressoras.AnyAsync(i => i.Id == id))
             throw new NaoEncontradoException("Impressora não encontrada.");
         fila.Enfileirar(new ImprimirTeste(id));
+    }
+
+    private static void ValidarBip(TipoBip tipo, int vezes)
+    {
+        if (!Enum.IsDefined(tipo))
+            throw new RegraNegocioException("Escolha o tipo de bip.");
+        if (vezes is < 1 or > Impressora.VezesBipMaximo)
+            throw new RegraNegocioException($"O número de bips tem de ser de 1 a {Impressora.VezesBipMaximo}.");
+    }
+
+    /// <summary>Faz só o bip (sem papel) com o tipo e o número escolhidos. Só nas impressoras de pedidos em impressão directa.</summary>
+    public async Task TestarBipAsync(int id, TestarBip dados)
+    {
+        ValidarBip(dados.Tipo, dados.Vezes);
+        var impressora = await db.Impressoras.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id) ?? throw new NaoEncontradoException("Impressora não encontrada.");
+        if (!ServicoImpressao.ApitaPedidos(impressora))
+            throw new RegraNegocioException("O bip só existe nas impressoras de cozinha, bar ou produção que imprimem directo.");
+        fila.Enfileirar(new ImprimirBip(id, dados.Tipo, dados.Vezes));
     }
 }

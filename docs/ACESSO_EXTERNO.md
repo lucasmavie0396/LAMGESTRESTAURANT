@@ -1,3 +1,50 @@
+# Acesso de fora do restaurante
+
+Há duas formas, que podem existir ao mesmo tempo:
+
+- **Link do restaurante pelo navegador** (túnel Cloudflare): um endereço próprio, ex.: `https://omeurestaurante.lamgest.co.mz`, que abre o
+  LAMGest em qualquer navegador, para o dono e os gerentes consultarem e gerirem. Não serve para vender.
+- **VPN privada** (Tailscale): para a app de venda dos tablets funcionar com dados móveis (secção seguinte).
+
+## Link do restaurante pelo navegador (Cloudflare)
+
+O servidor do restaurante liga-se à Cloudflare por um túnel de saída (programa `cloudflared`): não se abrem portas no router nem é preciso
+IP fixo, e a Cloudflare trata do HTTPS.
+
+### O que é preciso
+
+- Um domínio na Cloudflare (ex.: `lamgest.co.mz`; o plano gratuito chega). Cada restaurante usa um subdomínio.
+- No servidor do restaurante: internet sempre ligada e o `cloudflared` instalado com o **instalador oficial da Cloudflare para Windows**
+  (`.msi`, em developers.cloudflare.com → cloudflared → Downloads). Não se configura nada nele: o LAMGest arranca-o e pára-o sozinho.
+
+### Criar o link (uma vez por restaurante)
+
+1. Painel da Cloudflare → **Zero Trust → Networks → Tunnels → Create a tunnel** → Cloudflared; nome = nome do restaurante.
+2. Em «Install and run a connector», escolher Windows e copiar **só o token** (o texto comprido depois de `service install`).
+   Não correr o comando mostrado: o LAMGest usa o token directamente.
+3. Em **Public hostname**: subdomínio do restaurante, domínio, Service `HTTP` e URL `localhost:8080` (a porta do LAMGest no servidor).
+4. LAMGest → Configurações → **Acesso remoto**: endereço (ex.: `omeurestaurante.lamgest.co.mz`), colar o token e **Ligar acesso remoto**.
+   O estado passa a «Ligado» em alguns segundos.
+5. Utilizadores → Perfis: dar a permissão **«Entrar pelo acesso remoto»** a quem pode entrar de fora (o Administrador já a tem).
+6. Opcional (recomendado): Zero Trust → **Access** → proteger o endereço com uma lista de e-mails autorizados (código por e-mail antes da
+   entrada do LAMGest).
+
+### Regras de quem entra pelo link
+
+- Só utilizadores com a permissão «Entrar pelo acesso remoto»; só com palavra-passe (o código do ecrã táctil não serve de fora; os nomes
+  do ecrã táctil não aparecem); 5 tentativas erradas bloqueiam a conta por 15 minutos; limite de tentativas por endereço real.
+- Sem vender, cobrar, caixa (abrir, fechar, movimentos, dia), cozinha (marcar pratos) nem Cartões Evento: essas permissões são retiradas
+  da sessão remota. Consultar, gerir catálogo e stock, compras, despesas, relatórios e configurações continua possível.
+- Não disponível de fora: agentes de impressão, leitores de ponto, emparelhar tablets, app de venda, visor e balança.
+- A sessão dura no máximo 4 horas e só vale no link (uma sessão aberta no restaurante não serve de fora, e vice-versa).
+- Cada entrada fica na auditoria com «acesso remoto» e o endereço real de quem entrou.
+- **Desligar acesso remoto** (Configurações → Acesso remoto, também de fora) corta logo: o túnel pára e os pedidos que ainda cheguem são
+  recusados.
+
+O token fica cifrado na base de dados e nunca volta a aparecer no ecrã. Para mudar de token, colar o novo e Guardar.
+
+---
+
 # Tablets fora do restaurante (dados móveis) — VPN privada
 
 O LAMGest funciona na rede local do restaurante. Para a app de venda (tablets/telemóveis Android) funcionar também

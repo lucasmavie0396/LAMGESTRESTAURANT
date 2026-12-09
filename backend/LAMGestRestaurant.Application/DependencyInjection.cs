@@ -52,6 +52,8 @@ public static class DependencyInjection
         services.AddScoped<Sistema.ServicoProducao>();
         services.AddScoped<Sistema.ServicoConsultaAuditoria>();
         services.AddScoped<Sistema.ServicoLojas>();
+        services.AddScoped<Sistema.ServicoAcessoRemoto>();
+        services.AddSingleton<Sistema.ConfigAcessoRemoto>();
         services.AddScoped<Impressao.ServicoImpressao>();
         services.AddScoped<Impressao.ServicoImpressoras>();
         services.AddSingleton<Impressao.EstadoImpressoras>();

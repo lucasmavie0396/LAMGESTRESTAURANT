@@ -16,6 +16,8 @@ export interface SessaoUtilizador {
   perfis: string[]
   permissoes: string[]
   deveAlterarPalavraPasse: boolean
+  /** Sessão aberta pelo link externo do restaurante (acesso remoto): sem vender, cobrar, caixa nem cozinha. */
+  remoto?: boolean
 }
 
 export interface EstadoSaude {

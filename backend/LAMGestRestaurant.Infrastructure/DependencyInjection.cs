@@ -77,6 +77,8 @@ public static class DependencyInjection
         services.AddSingleton<Application.Pessoal.IClienteLeitorRede, Assiduidade.ClienteZkTcp>();
         services.AddSingleton<Application.Pessoal.ICifraSegredos, Assiduidade.CifraSegredos>();
         services.AddHostedService<Assiduidade.LeituraLeitoresRede>();
+        services.AddSingleton<Application.Sistema.IProgramaTunel, AcessoRemoto.ProgramaCloudflared>();
+        services.AddHostedService<AcessoRemoto.TunelCloudflare>();
         return services;
     }
 }

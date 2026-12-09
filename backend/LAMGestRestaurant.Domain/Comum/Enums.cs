@@ -70,5 +70,11 @@ public enum FuncaoImpressora { Caixa, Bar, Cozinha, Producao, Etiquetas }
 
 public enum LigacaoImpressora { Rede, Windows }
 
+/// <summary>
+/// Comando do bip ao imprimir um pedido. Interno: buzzer da térmica (ESC B, Epson/Xprinter e compatíveis).
+/// Gaveta: campainha ligada na ficha da gaveta (impulso ESC p). Star: BEL (impressoras Star).
+/// </summary>
+public enum TipoBip { Interno, Gaveta, Star }
+
 /// <summary>Directo: o servidor imprime sem diálogo. Pdf: o documento abre em PDF no ecrã de quem o pediu (imprimir ou guardar).</summary>
 public enum ModoImpressora { Directo, Pdf }

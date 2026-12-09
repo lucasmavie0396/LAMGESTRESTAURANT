@@ -3032,6 +3032,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<bool>("Activo")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("BipPedido")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("CortarPapel")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -3073,6 +3076,16 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.Property<int?>("TerminalId")
                         .HasColumnType("int");
+
+                    b.Property<string>("TipoBip")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("VezesBip")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(3);
 
                     b.HasKey("Id");
 

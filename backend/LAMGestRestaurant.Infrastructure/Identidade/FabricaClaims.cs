@@ -1,11 +1,17 @@
 using System.Security.Claims;
+using LAMGestRestaurant.Application.Seguranca;
+using LAMGestRestaurant.Infrastructure.AcessoRemoto;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
 namespace LAMGestRestaurant.Infrastructure.Identidade;
 
-/// <summary>Acrescenta o nome completo às claims da sessão (perfis e permissões vêm da base do Identity).</summary>
-public class FabricaClaims(UserManager<Utilizador> utilizadores, RoleManager<Perfil> perfis, IOptions<IdentityOptions> opcoes)
+/// <summary>
+/// Acrescenta o nome completo às claims da sessão (perfis e permissões vêm da base do Identity). Sessão aberta pelo acesso remoto:
+/// marcada como tal e sem as permissões de vender, cobrar, caixa e cozinha (<see cref="Permissoes.BloqueadasRemoto"/>).
+/// </summary>
+public class FabricaClaims(UserManager<Utilizador> utilizadores, RoleManager<Perfil> perfis, IOptions<IdentityOptions> opcoes, IHttpContextAccessor acessor)
     : UserClaimsPrincipalFactory<Utilizador, Perfil>(utilizadores, perfis, opcoes)
 {
     public const string NomeCompleto = "nome_completo";
@@ -18,6 +24,12 @@ public class FabricaClaims(UserManager<Utilizador> utilizadores, RoleManager<Per
         identidade.AddClaim(new Claim(NomeCompleto, utilizador.NomeCompleto));
         if (utilizador.DeveAlterarPalavraPasse)
             identidade.AddClaim(new Claim(DeveAlterarPalavraPasse, "true"));
+        if (acessor.HttpContext is { } ctx && PedidoRemoto.EhRemoto(ctx))
+        {
+            foreach (var c in identidade.FindAll(c => c.Type == Permissoes.ClaimType && Permissoes.BloqueadasRemoto.Contains(c.Value)).ToList())
+                identidade.RemoveClaim(c);
+            identidade.AddClaim(new Claim(PedidoRemoto.Claim, "true"));
+        }
         return identidade;
     }
 }

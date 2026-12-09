@@ -81,6 +81,18 @@ public static class Permissoes
     public const string AuditoriaVer = "auditoria.ver";
     public const string ConfiguracoesGerir = "configuracoes.gerir";
     public const string LojasMudar = "lojas.mudar";
+    public const string AcessoRemoto = "acesso.remoto";
+
+    /// <summary>
+    /// Nunca valem numa sessão aberta pelo acesso remoto (link externo): vender, cobrar, caixa e cozinha ficam no restaurante,
+    /// nos postos e tablets. Quem entra de fora consulta, gere e vê relatórios.
+    /// </summary>
+    public static readonly IReadOnlySet<string> BloqueadasRemoto = new HashSet<string>
+    {
+        PosUsar, PosDesconto, PosCancelarItem, PosCancelarPedido, PosTransferirMesa, PosTabelaPrecos, PosMesasOutros,
+        PagamentosRegistar, PagamentosAnular, CaixaOperar, CaixaMovimentos, CaixaDia, CaixaDiaAnular,
+        CozinhaActualizar, CartoesGerir, CartoesCliente,
+    };
 
     /// <summary>Todas as permissões com descrição para o ecrã de gestão de perfis.</summary>
     public static readonly IReadOnlyDictionary<string, string> Todas = new Dictionary<string, string>
@@ -139,6 +151,7 @@ public static class Permissoes
         [RelatoriosStock] = "Relatórios de stock e compras",
         [AuditoriaVer] = "Consultar auditoria",
         [LojasMudar] = "Mudar de loja (seletor das lojas ligadas pela VPN)",
+        [AcessoRemoto] = "Entrar pelo acesso remoto (link externo do restaurante), só para consultar e gerir",
         [ConfiguracoesGerir] = "Alterar configurações do sistema",
     };
 }
@@ -190,7 +203,8 @@ public static class PerfisPadrao
     public static readonly IReadOnlyDictionary<string, string[]> PermissoesIniciais = new Dictionary<string, string[]>
     {
         [Administrador] = [.. Permissoes.Todas.Keys],
-        [Gerente] = [.. Permissoes.Todas.Keys.Where(p => p is not Permissoes.UtilizadoresGerir and not Permissoes.PerfisGerir and not Permissoes.ConfiguracoesGerir)],
+        [Gerente] = [.. Permissoes.Todas.Keys.Where(p => p is not Permissoes.UtilizadoresGerir and not Permissoes.PerfisGerir and not Permissoes.ConfiguracoesGerir
+            and not Permissoes.AcessoRemoto)],
         [Caixa] =
         [
             Permissoes.DashboardVer, Permissoes.ProdutosVer, Permissoes.PosUsar, Permissoes.MesasVer,

@@ -60,10 +60,11 @@ public sealed record LinhaImpressao(
 /// Sem linhas nem etiquetas só se envia o comando (ex.: abrir a gaveta).
 /// </summary>
 /// <see cref="Qr"/>: QR codes de pagamento (M-Pesa, e-Mola) no rodapé, antes das linhas finais só de talão (provedor do sistema).
+/// <see cref="Bip"/>: apitar depois de imprimir (talões de pedido na cozinha/bar), ou null.
 /// <see cref="LadoQr"/>: lado de cada QR nos talões de 58/80 mm, em mm (Configurações → Documentos e POS); null = o padrão.
 public sealed record DocumentoImpressao(string Titulo, IReadOnlyList<LinhaImpressao> Linhas, IReadOnlyList<LinhaImpressao>? Cabecalho = null,
     IReadOnlyList<EtiquetaImpressao>? Etiquetas = null, FormatoEtiqueta? Formato = null, bool Cortar = false, bool AbrirGaveta = false,
-    IReadOnlyList<QrPagamento>? Qr = null, double? LadoQr = null)
+    IReadOnlyList<QrPagamento>? Qr = null, double? LadoQr = null, SinalBip? Bip = null)
 {
     /// <summary>Lado dos QR de pagamento nos talões: por omissão e limites (mm).</summary>
     public const double LadoQrPadrao = 22, LadoQrMinimo = 15, LadoQrMaximo = 32;
@@ -89,3 +90,25 @@ public sealed record FormatoEtiqueta(double LarguraMm, double AlturaMm);
 /// <summary>Uma etiqueta: linhas de texto (centradas) e, opcionalmente, o código de barras em baixo com o número legível.</summary>
 /// <summary>Com <see cref="QrCode"/>, o QR code fica à esquerda e o texto e o código de barras à direita.</summary>
 public sealed record EtiquetaImpressao(IReadOnlyList<LinhaImpressao> Linhas, string? CodigoBarras = null, string? QrCode = null);
+
+/// <summary>Como apita a impressora: buzzer interno (ESC B), campainha na ficha da gaveta (ESC p) ou Star (BEL).</summary>
+public enum ModoBip { Interno, Gaveta, Star }
+
+/// <summary>Bip depois do documento: <see cref="Vezes"/> de 1 a 9.</summary>
+public sealed record SinalBip(ModoBip Modo, int Vezes)
+{
+    /// <summary>Comandos ESC/POS do bip (enviados tal e qual, como o corte e a gaveta).</summary>
+    public byte[] Comandos()
+    {
+        var n = (byte)Math.Clamp(Vezes, 1, 9);
+        return Modo switch
+        {
+            // ESC B n t: n bips de t × 50 ms.
+            ModoBip.Interno => [0x1B, 0x42, n, 0x03],
+            // ESC p 0 t1 t2: impulso de 100 ms no pino 2 e 200 ms de pausa, uma vez por bip.
+            ModoBip.Gaveta => [.. Enumerable.Repeat<byte[]>([0x1B, 0x70, 0x00, 0x32, 0x64], n).SelectMany(b => b)],
+            // BEL: um toque por byte.
+            _ => [.. Enumerable.Repeat((byte)0x07, n)],
+        };
+    }
+}

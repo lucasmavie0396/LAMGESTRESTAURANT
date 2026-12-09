@@ -73,7 +73,7 @@ public static class ImpressaoWindows
         if (documento.SoComandos)
         {
             if (ficheiro is null)
-                EnviarComandos(nomeWindows, documento.Titulo, documento.AbrirGaveta ? AbrirGavetaEscPos : []);
+                EnviarComandos(nomeWindows, documento.Titulo, [.. documento.AbrirGaveta ? AbrirGavetaEscPos : [], .. documento.Bip?.Comandos() ?? []]);
             return;
         }
 
@@ -134,9 +134,10 @@ public static class ImpressaoWindows
         };
         pd.Print();
 
-        // Depois do talão: cortar o papel e/ou abrir a gaveta (comandos ESC/POS directos, não passam pelo desenho).
-        if (ficheiro is null && (documento.Cortar || documento.AbrirGaveta))
-            EnviarComandos(nomeWindows, documento.Titulo + " (comandos)", [.. documento.AbrirGaveta ? AbrirGavetaEscPos : [], .. documento.Cortar ? CortarEscPos : []]);
+        // Depois do talão: abrir a gaveta, apitar e/ou cortar o papel (comandos ESC/POS directos, não passam pelo desenho).
+        if (ficheiro is null && (documento.Cortar || documento.AbrirGaveta || documento.Bip is not null))
+            EnviarComandos(nomeWindows, documento.Titulo + " (comandos)",
+                [.. documento.AbrirGaveta ? AbrirGavetaEscPos : [], .. documento.Bip?.Comandos() ?? [], .. documento.Cortar ? CortarEscPos : []]);
     }
 
     /// <summary>ESC p 0 25 250: impulso no pino 2 do conector da gaveta (o padrão das gavetas ligadas à impressora).</summary>

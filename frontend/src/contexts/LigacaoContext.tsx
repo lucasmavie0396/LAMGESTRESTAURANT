@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { EstadoLicencaDto, EstadoSaude } from '../types/api'
 
-export type EstadoLigacao = 'a-verificar' | 'ligado' | 'sem-servidor' | 'sem-base-dados' | 'migracoes-pendentes'
+/** remoto-desligado: aberto pelo link externo do restaurante e o acesso remoto foi desligado lá. */
+export type EstadoLigacao = 'a-verificar' | 'ligado' | 'sem-servidor' | 'sem-base-dados' | 'migracoes-pendentes' | 'remoto-desligado'
 
 interface ValorLigacao {
   estado: EstadoLigacao
@@ -36,8 +37,9 @@ export function LigacaoProvider({ children }: { children: ReactNode }) {
     let novo: EstadoLigacao
     try {
       const resposta = await fetch('/api/saude', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
-      const saude = (await resposta.json()) as EstadoSaude
-      novo = !saude.baseDados ? 'sem-base-dados' : saude.migracoesPendentes ? 'migracoes-pendentes' : 'ligado'
+      const saude = (await resposta.json()) as EstadoSaude & { type?: string }
+      novo = resposta.status === 403 && saude.type === 'acesso-remoto' ? 'remoto-desligado'
+        : !saude.baseDados ? 'sem-base-dados' : saude.migracoesPendentes ? 'migracoes-pendentes' : 'ligado'
     } catch {
       novo = 'sem-servidor'
     }
@@ -98,4 +100,5 @@ export const DESCRICAO_LIGACAO: Record<EstadoLigacao, string> = {
   'sem-servidor': 'Sem ligação ao servidor',
   'sem-base-dados': 'Base de dados indisponível',
   'migracoes-pendentes': 'Base de dados desactualizada',
+  'remoto-desligado': 'Acesso remoto desligado pelo restaurante',
 }

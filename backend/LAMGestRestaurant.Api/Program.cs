@@ -82,6 +82,17 @@ try
         o.ExpireTimeSpan = TimeSpan.FromHours(12);
         o.SlidingExpiration = true;
         // API: responder 401/403 em vez de redireccionar para uma página de login.
+        // Sessão aberta pelo acesso remoto: no máximo 4 horas, sem se prolongar com o uso.
+        o.Events.OnSigningIn = ctx =>
+        {
+            if (LAMGestRestaurant.Infrastructure.AcessoRemoto.PedidoRemoto.EhRemoto(ctx.HttpContext))
+            {
+                ctx.Properties.IsPersistent = false;
+                ctx.Properties.AllowRefresh = false;
+                ctx.Properties.ExpiresUtc = DateTimeOffset.UtcNow.AddHours(4);
+            }
+            return Task.CompletedTask;
+        };
         o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
         o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
     });
@@ -141,6 +152,7 @@ try
         cabecalhos["Referrer-Policy"] = "no-referrer";
         await next();
     });
+    app.UseAcessoRemoto();
     app.UseSoHttps(app.Configuration);
 
     if (app.Configuration.GetValue<bool>("Swagger:Activo"))
@@ -156,6 +168,7 @@ try
     if (origens.Length > 0)
         app.UseCors();
     app.UseAuthentication();
+    app.UseSessaoRemota();
     // Enquanto o utilizador tiver de alterar a palavra-passe, só pode usar /api/auth (e /api/saude).
     app.Use(async (ctx, next) =>
     {

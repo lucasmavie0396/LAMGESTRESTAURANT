@@ -216,7 +216,8 @@ public class ServicoAgentes(IAppDbContext db, IAuditoria auditoria, AvisosPostos
                 NomeWindows = trabalho.NomeWindows,
                 LarguraPapelMm = trabalho.LarguraPapelMm,
                 Titulo = trabalho.Documento.Titulo.Length > 200 ? trabalho.Documento.Titulo[..200] : trabalho.Documento.Titulo,
-                Documento = JsonSerializer.Serialize(trabalho.Documento, Json),
+                // O bip só na primeira cópia.
+                Documento = JsonSerializer.Serialize(copia == 1 || trabalho.Documento.Bip is null ? trabalho.Documento : trabalho.Documento with { Bip = null }, Json),
                 ComLogotipo = trabalho.Logotipo is not null,
                 UtilizadorId = utilizadorId,
                 CriadoEmUtc = Agora,

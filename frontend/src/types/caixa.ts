@@ -59,7 +59,15 @@ export interface Impressora {
   posto: string | null
   cortarPapel?: boolean
   abrirGaveta?: boolean
+  /** Cozinha/Bar/Outro centro em impressão directa: apita ao imprimir um pedido. */
+  bipPedido?: boolean
+  tipoBip?: TipoBip
+  /** 1 a 9. */
+  vezesBip?: number
 }
+
+/** Interno: buzzer da impressora (ESC B). Gaveta: campainha ligada na ficha da gaveta. Star: impressoras Star (BEL). */
+export type TipoBip = 'Interno' | 'Gaveta' | 'Star'
 
 /** Servidor (postoId null) ou posto com as impressoras instaladas no seu Windows (enviadas pelo agente de impressão). */
 export interface LocalImpressoras {

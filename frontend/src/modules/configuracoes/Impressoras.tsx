@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { AlertTriangle, CheckCircle2, Loader2, Pencil, Plus, Power, Printer } from 'lucide-react'
+import { AlertTriangle, BellRing, CheckCircle2, Loader2, Pencil, Plus, Power, Printer } from 'lucide-react'
 import { api } from '../../api/cliente'
 import { Alerta, Carregando, Etiqueta, Modal, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { Configuracao, EstacaoPreparacao, FuncaoImpressora, Impressora, LocalImpressoras, ModoImpressora, Terminal } from '../../types/api'
+import type { Configuracao, EstacaoPreparacao, FuncaoImpressora, Impressora, LocalImpressoras, ModoImpressora, Terminal, TipoBip } from '../../types/api'
 import { formatarDataHora } from '../../utils/formatar'
 
 const FUNCOES: { valor: FuncaoImpressora; rotulo: string; ajuda: string }[] = [
@@ -14,6 +14,12 @@ const FUNCOES: { valor: FuncaoImpressora; rotulo: string; ajuda: string }[] = [
   { valor: 'Cozinha', rotulo: 'Cozinha', ajuda: 'Talões dos pratos enviados à cozinha' },
   { valor: 'Producao', rotulo: 'Outro centro', ajuda: 'Pastelaria, grelhados…: só o que a categoria ou o produto lhe enviar' },
 ]
+const TIPOS_BIP: { valor: TipoBip; rotulo: string; ajuda: string }[] = [
+  { valor: 'Interno', rotulo: 'Normal (Epson, Xprinter e compatíveis)', ajuda: 'Usa o bip da própria impressora. Nem todas as térmicas têm: experimente com «Testar bip».' },
+  { valor: 'Gaveta', rotulo: 'Campainha ligada na ficha da gaveta', ajuda: 'Para impressoras sem bip: ligue uma campainha à ficha da gaveta (RJ11). Não use se tiver uma gaveta ligada, porque abre a gaveta.' },
+  { valor: 'Star', rotulo: 'Star', ajuda: 'Impressoras Star com bip ou campainha externa.' },
+]
+const VEZES_BIP = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 const PAPEIS = [
   { valor: 80, rotulo: '80 mm', ajuda: 'Talão térmico largo' },
   { valor: 58, rotulo: '58 mm', ajuda: 'Talão térmico estreito' },
@@ -174,6 +180,12 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
   const [cortar, setCortar] = useState(impressora?.cortarPapel ?? true)
   const [gaveta, setGaveta] = useState<boolean | null>(impressora?.abrirGaveta ?? null)
   const abrirGaveta = funcao === 'Caixa' && (gaveta ?? true) // nova impressora de pagamentos: abre a gaveta por omissão
+  const [bip, setBip] = useState(impressora?.bipPedido ?? false)
+  const [tipoBip, setTipoBip] = useState<TipoBip>(impressora?.tipoBip ?? 'Interno')
+  const [vezesBip, setVezesBip] = useState(impressora?.vezesBip ?? 3)
+  const [aTestarBip, setATestarBip] = useState(false)
+  // Só as impressoras de pedidos (cozinha, bar, outro centro) em impressão directa apitam.
+  const bipPedido = bip && funcao !== 'Caixa' && modo === 'Directo' && largura < 210
   const local = locais.dados?.find((l) => l.postoId === postoId)
   const instaladas = local?.impressoras
   const [aGuardar, setAGuardar] = useState(false)
@@ -203,6 +215,7 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
         terminalId: funcao === 'Caixa' ? terminalId : null,
         estacaoPreparacaoId: funcao === 'Caixa' ? null : estacaoId,
         cortarPapel: cortar, abrirGaveta,
+        bipPedido, tipoBip, vezesBip,
       }
       if (impressora) await api.put(`/api/configuracoes/impressoras/${impressora.id}`, corpo)
       else await api.post('/api/configuracoes/impressoras', corpo)
@@ -212,6 +225,19 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
       avisos.erro(mensagemErro(e))
     } finally {
       setAGuardar(false)
+    }
+  }
+
+  const testarBip = async () => {
+    if (!impressora) return
+    setATestarBip(true)
+    try {
+      await api.post(`/api/configuracoes/impressoras/${impressora.id}/bip`, { tipo: tipoBip, vezes: vezesBip })
+      avisos.sucesso('Bip enviado. Se a impressora não apitou, experimente outro tipo de bip.')
+    } catch (e) {
+      avisos.erro(mensagemErro(e))
+    } finally {
+      setATestarBip(false)
     }
   }
 
@@ -316,6 +342,39 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
                 <input type="checkbox" className="mt-0.5 h-4 w-4" checked={abrirGaveta} onChange={(e) => setGaveta(e.target.checked)} />
                 <span>Abrir a gaveta do dinheiro em cada pagamento confirmado<span className="block text-xs text-slate-500">A gaveta tem de estar ligada à impressora. O POS tem também o botão «Abrir gaveta».</span></span>
               </label>
+            )}
+            {funcao !== 'Caixa' && (
+              <>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4" checked={bip} onChange={(e) => setBip(e.target.checked)} />
+                  <span>Bip ao imprimir um pedido<span className="block text-xs text-slate-500">Apita nos pedidos novos, anulações e alterações (não nas reimpressões), para quem está na cozinha ou no bar reparar.</span></span>
+                </label>
+                {bip && (
+                  <div className="space-y-1 pl-6">
+                    <div className="grid items-end gap-2 sm:grid-cols-[1fr_8rem_auto]">
+                      <div>
+                        <label htmlFor="impTipoBip" className="rotulo">Tipo de bip</label>
+                        <select id="impTipoBip" className="campo" value={tipoBip} onChange={(e) => setTipoBip(e.target.value as TipoBip)}>
+                          {TIPOS_BIP.map((t) => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="impVezesBip" className="rotulo">Número de bips</label>
+                        <select id="impVezesBip" className="campo" value={vezesBip} onChange={(e) => setVezesBip(Number(e.target.value))}>
+                          {VEZES_BIP.map((n) => <option key={n} value={n}>{n}</option>)}
+                        </select>
+                      </div>
+                      <button type="button" className="btn-secundario" disabled={!impressora || aTestarBip} onClick={() => void testarBip()}
+                        title="Faz só o bip, sem imprimir, com o tipo e o número escolhidos">
+                        {aTestarBip ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <BellRing className="h-4 w-4" aria-hidden />} Testar bip
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-500">{TIPOS_BIP.find((t) => t.valor === tipoBip)?.ajuda}</p>
+                    {!impressora && <p className="text-xs text-slate-500">Guarde a impressora para poder testar o bip.</p>}
+                    {impressora && nomeWindows !== impressora.nomeWindows && <p className="text-xs text-amber-700">O teste usa a impressora guardada ({impressora.nomeWindows}); guarde para testar na nova.</p>}
+                  </div>
+                )}
+              </>
             )}
           </fieldset>
         )}

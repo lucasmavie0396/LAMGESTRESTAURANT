@@ -119,6 +119,72 @@ public class ImpressoraComandosTests(AplicacaoTeste app)
         }
     }
 
+    [Fact]
+    public void Comandos_do_bip_para_cada_tipo_de_impressora()
+    {
+        Assert.Equal([0x1B, 0x42, 0x02, 0x03], new SinalBip(ModoBip.Interno, 2).Comandos());
+        Assert.Equal([0x1B, 0x70, 0x00, 0x32, 0x64, 0x1B, 0x70, 0x00, 0x32, 0x64], new SinalBip(ModoBip.Gaveta, 2).Comandos());
+        Assert.Equal([0x07, 0x07, 0x07], new SinalBip(ModoBip.Star, 3).Comandos());
+        Assert.Equal(9, new SinalBip(ModoBip.Interno, 50).Comandos()[2]);
+        Assert.Equal((int)ModoBip.Star, (int)TipoBip.Star); // o servidor converte um no outro pelo valor
+        Assert.Equal(Enum.GetNames<ModoBip>(), Enum.GetNames<TipoBip>());
+    }
+
+    [Fact]
+    public async Task Bip_ao_imprimir_pedido_na_cozinha_so_quando_ligado_e_nunca_na_reimpressao()
+    {
+        var c = await CenarioVenda.CriarAsync(app);
+        var cozinha = await (await c.Gerente.Post(Impressoras, new GuardarImpressora(Unico("Cozinha bip "), FuncaoImpressora.Cozinha, ImpressorasTeste.Cozinha, 80, null, null,
+            BipPedido: true, TipoBip: TipoBip.Gaveta, VezesBip: 2)).Esperar(HttpStatusCode.OK)).Ler<ImpressoraDto>();
+        var caixa = await (await c.Gerente.Post(Impressoras, new GuardarImpressora(Unico("Caixa bip "), FuncaoImpressora.Caixa, ImpressorasTeste.Caixa, 80, null, null,
+            BipPedido: true)).Esperar(HttpStatusCode.OK)).Ler<ImpressoraDto>();
+        try
+        {
+            Assert.True(cozinha.BipPedido);
+            Assert.Equal((TipoBip.Gaveta, 2), (cozinha.TipoBip, cozinha.VezesBip));
+            Assert.False(caixa.BipPedido); // só as impressoras de pedidos apitam
+
+            // Pedido enviado: o talão leva o bip; a reimpressão não.
+            var pedido = await c.AbrirMesaAsync(c.Gerente, c.Mesa1, (c.Prato, 1));
+            pedido = await (await c.Gerente.Post($"/api/pedidos/{pedido.Id}/enviar-cozinha", new ComVersao(pedido.RowVersion)).Esperar(HttpStatusCode.OK)).Ler<PedidoDto>();
+            var talao = Assert.Single(await app.Impressoras.EsperarAsync(pedido.Numero));
+            Assert.Equal(new SinalBip(ModoBip.Gaveta, 2), talao.Documento.Bip);
+            Assert.True(talao.Documento.Cortar);
+            await c.Gerente.Post($"/api/pedidos/{pedido.Id}/taloes/reimprimir", new { }).Esperar(HttpStatusCode.Accepted);
+            var reimpresso = (await app.Impressoras.EsperarAsync(pedido.Numero, 2)).Last();
+            Assert.Contains("(REIMPRESSÃO)", reimpresso.Texto);
+            Assert.Null(reimpresso.Documento.Bip);
+
+            // Testar bip: só o comando, com o tipo e o número ainda por guardar.
+            await c.Gerente.Post($"{Impressoras}/{cozinha.Id}/bip", new TestarBip(TipoBip.Star, 4)).Esperar(HttpStatusCode.Accepted);
+            await Esperar(() => app.Impressoras.Bips(ImpressorasTeste.Cozinha).Any(b => b == new SinalBip(ModoBip.Star, 4)));
+            await c.Gerente.Post($"{Impressoras}/{cozinha.Id}/bip", new TestarBip(TipoBip.Star, 0)).Esperar(HttpStatusCode.UnprocessableEntity);
+            await c.Gerente.Post($"{Impressoras}/{caixa.Id}/bip", new TestarBip(TipoBip.Interno, 1)).Esperar(HttpStatusCode.UnprocessableEntity);
+            await (await app.ClienteComPermissoesAsync(Permissoes.CozinhaVer)).Post($"{Impressoras}/{cozinha.Id}/bip", new TestarBip(TipoBip.Interno, 1)).Esperar(HttpStatusCode.Forbidden);
+
+            // Número de bips fora de 1 a 9: recusado. Em PDF não há bip.
+            await c.Gerente.Put($"{Impressoras}/{cozinha.Id}", new GuardarImpressora(cozinha.Nome, FuncaoImpressora.Cozinha, ImpressorasTeste.Cozinha, 80, null, null,
+                BipPedido: true, VezesBip: 10)).Esperar(HttpStatusCode.UnprocessableEntity);
+            var pdf = await (await c.Gerente.Put($"{Impressoras}/{cozinha.Id}", new GuardarImpressora(cozinha.Nome, FuncaoImpressora.Cozinha, ImpressorasTeste.Cozinha, 80, null, null,
+                ModoImpressora.Pdf, BipPedido: true)).Esperar(HttpStatusCode.OK)).Ler<ImpressoraDto>();
+            Assert.False(pdf.BipPedido);
+
+            // Desligado: o talão sai sem bip.
+            await c.Gerente.Put($"{Impressoras}/{cozinha.Id}", new GuardarImpressora(cozinha.Nome, FuncaoImpressora.Cozinha, ImpressorasTeste.Cozinha, 80, null, null))
+                .Esperar(HttpStatusCode.OK);
+            var outro = await c.AbrirMesaAsync(c.Gerente, c.Mesa2, (c.Prato, 1));
+            outro = await (await c.Gerente.Post($"/api/pedidos/{outro.Id}/enviar-cozinha", new ComVersao(outro.RowVersion)).Esperar(HttpStatusCode.OK)).Ler<PedidoDto>();
+            Assert.Null(Assert.Single(await app.Impressoras.EsperarAsync(outro.Numero)).Documento.Bip);
+            await using var db = app.CriarContexto();
+            Assert.True(await db.RegistosAuditoria.AnyAsync(r => r.Accao == "impressora.criar" && r.EntidadeId == cozinha.Id.ToString() && r.Detalhes!.Contains("BipPedido")));
+        }
+        finally
+        {
+            await c.Gerente.Post($"{Impressoras}/{cozinha.Id}/activo", new { activo = false }).Esperar(HttpStatusCode.NoContent);
+            await c.Gerente.Post($"{Impressoras}/{caixa.Id}/activo", new { activo = false }).Esperar(HttpStatusCode.NoContent);
+        }
+    }
+
     private static async Task Esperar(Func<bool> condicao)
     {
         for (var i = 0; i < 100 && !condicao(); i++)

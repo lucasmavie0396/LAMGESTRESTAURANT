@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Application.Seguranca;
+using LAMGestRestaurant.Infrastructure.AcessoRemoto;
 using LAMGestRestaurant.Infrastructure.Dados;
 using LAMGestRestaurant.Infrastructure.Identidade;
 using Microsoft.AspNetCore.Authorization;
@@ -22,7 +23,8 @@ public record SessaoUtilizador(
     string NomeCompleto,
     IReadOnlyList<string> Perfis,
     IReadOnlyList<string> Permissoes,
-    bool DeveAlterarPalavraPasse);
+    bool DeveAlterarPalavraPasse,
+    bool Remoto = false);
 
 [ApiController]
 [Route("api/auth")]
@@ -61,9 +63,20 @@ public class AuthController(
         if (!resultado.Succeeded)
             return await Recusar(utilizador.UserName, "palavra-passe errada", utilizador.Id);
 
+        // De fora do restaurante só entra quem tem a permissão do acesso remoto.
+        var remoto = PedidoRemoto.EhRemoto(HttpContext);
+        if (remoto && !(await signIn.CreateUserPrincipalAsync(utilizador)).HasClaim(Permissoes.ClaimType, Permissoes.AcessoRemoto))
+        {
+            await signIn.SignOutAsync();
+            auditoria.Registar("login.falhado", "Utilizador", utilizador.Id, new { utilizador.UserName, Motivo = "sem acesso remoto" });
+            await db.SaveChangesAsync();
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Acesso remoto",
+                detail: "Este utilizador não pode entrar pelo acesso remoto. Peça ao administrador a permissão «Entrar pelo acesso remoto».");
+        }
+
         utilizador.UltimoLoginUtc = relogio.GetUtcNow().UtcDateTime;
         await utilizadores.UpdateAsync(utilizador);
-        auditoria.Registar("login", "Utilizador", utilizador.Id, new { utilizador.UserName });
+        auditoria.Registar("login", "Utilizador", utilizador.Id, remoto ? new { utilizador.UserName, Via = "acesso remoto" } : new { utilizador.UserName });
         await db.SaveChangesAsync();
 
         return await CriarSessao(utilizador);
@@ -72,7 +85,8 @@ public class AuthController(
     /// <summary>Botões do ecrã de entrada táctil (só nomes de quem tem código e foi marcado pelo administrador).</summary>
     [HttpGet("tactil")]
     [AllowAnonymous]
-    public Task<IReadOnlyList<UtilizadorTactil>> Tactil([FromServices] ServicoPin pin, CancellationToken ct) => pin.ListarTactilAsync(ct);
+    public async Task<IReadOnlyList<UtilizadorTactil>> Tactil([FromServices] ServicoPin pin, CancellationToken ct) =>
+        PedidoRemoto.EhRemoto(HttpContext) ? [] : await pin.ListarTactilAsync(ct); // de fora não se mostram os nomes nem se entra com código
 
     /// <summary>Entrada com código no ecrã táctil. Erros contam para o mesmo bloqueio da palavra-passe.</summary>
     [HttpPost("login-pin")]
@@ -169,6 +183,7 @@ public class AuthController(
             utilizador.NomeCompleto,
             [.. principal.FindAll(ClaimTypes.Role).Select(c => c.Value).Order()],
             [.. principal.FindAll(Permissoes.ClaimType).Select(c => c.Value).Distinct().Order()],
-            utilizador.DeveAlterarPalavraPasse);
+            utilizador.DeveAlterarPalavraPasse,
+            principal.HasClaim(PedidoRemoto.Claim, "true"));
     }
 }

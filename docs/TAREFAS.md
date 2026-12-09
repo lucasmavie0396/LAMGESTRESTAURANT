@@ -769,3 +769,20 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Para todos os modelos: «Cor de destaque» (substitui a do modelo; «Cor do modelo» repõe), «Letra maior» (+20 %) e «Prato do dia» (caixa no topo, ou na capa do tríptico, com o preço da tabela do menu; some se o produto ficar inactivo ou esgotado com «Esconder os esgotados»)
 - [x] Migration `MenusMaisModelos` só aditiva (Menus.CorDestaque, LetraGrande, PratoDoDiaId); testes `MenusTests` (3), `modelos.test.ts` e E2E `04-menus.spec.ts` (abre os seis modelos novos com o prato do dia)
 - [ ] Confirmar no restaurante: impressão do tríptico (dobra) e da letra «Quadro de giz» na impressora
+
+## Bip da impressora ao imprimir um pedido (09/12/2026)
+- [x] Configurações → Impressoras, nas de Cozinha, Bar e Outro centro em impressão directa (talão de 58/80 mm): «Bip ao imprimir um pedido», com «Tipo de bip» (Normal: Epson, Xprinter e compatíveis, `ESC B`; Campainha ligada na ficha da gaveta, `ESC p`; Star, `BEL`), «Número de bips» (1 a 9, 3 por omissão) e «Testar bip» (só o bip, sem papel, com o que está escolhido na ficha)
+- [x] Apita nos talões de pedido novo, anulação e alteração; não nas reimpressões; só na primeira cópia; nunca em PDF nem nas impressoras de caixa/etiquetas. O comando segue junto com o corte do papel (servidor e agentes dos postos; agentes antigos ignoram-no até serem actualizados)
+- [x] Servidor: `POST /api/configuracoes/impressoras/{id}/bip` (configurações); 422 fora de 1 a 9 ou impressora que não apita; auditoria com os campos do bip
+- [x] Migration `BipImpressoraPedidos` só aditiva (Impressoras.BipPedido, TipoBip, VezesBip; desligado nas existentes); testes `ImpressoraComandosTests` (comandos de cada tipo; bip no pedido e não na reimpressão; testar bip; validações)
+- [ ] Confirmar no restaurante: «Testar bip» na impressora da cozinha (se não apitar com «Normal», experimentar «Campainha na ficha da gaveta» ou o modelo da impressora)
+
+## Acesso remoto pelo navegador: link do restaurante por túnel Cloudflare (09/12/2026)
+- [x] Configurações → **Acesso remoto**: endereço do restaurante, token do túnel (cifrado, nunca devolvido), «Ligar» / «Guardar» / «Desligar acesso remoto», link com «Copiar», estado do túnel (a ligar, ligado, erro, falta o cloudflared, falta o token) e passo a passo da Cloudflare; o resto do ecrã sem mudanças
+- [x] O serviço LAMGest corre o cloudflared instalado pelo instalador oficial (Program Files; ou `AcessoRemoto:Cloudflared`) com o token em variável de ambiente, volta a arrancá-lo se parar e pára-o ao desligar; nunca descarrega programas
+- [x] Pedidos de fora (cabeçalho `Cf-Connecting-IP` ou o endereço do restaurante): recusados com o acesso desligado; endereço real para auditoria e limite de tentativas; contam como HTTPS (cookie só cifrado); recusados agentes, leitores de ponto, tablets, app de venda, entrada com código, visor, balança e Swagger; uma sessão aberta no restaurante não serve de fora e vice-versa
+- [x] Permissão nova «Entrar pelo acesso remoto» (`acesso.remoto`): Administrador sim, Gerente e restantes não; a sessão remota perde as permissões de vender, cobrar, caixa, cozinha e Cartões Evento; sessão de 4 horas no máximo; auditoria `login` com «acesso remoto», `acesso-remoto.ligar/desligar/configurar`
+- [x] No ecrã aberto pelo link, com o acesso desligado: «Acesso remoto desligado pelo restaurante» em vez de «Base de dados indisponível»
+- [x] Testes `AcessoRemotoTests` (endereço, token, regras de fora, auditoria, túnel com programa simulado) e E2E `06-acesso-remoto.spec.ts`
+- [ ] Criar o domínio e o primeiro túnel na Cloudflare e experimentar num restaurante (instalar o cloudflared no servidor)
+- [ ] Depois: criar o link de cada restaurante automaticamente (API da Cloudflare a partir do servidor de licenças) e o Setup instalar o cloudflared

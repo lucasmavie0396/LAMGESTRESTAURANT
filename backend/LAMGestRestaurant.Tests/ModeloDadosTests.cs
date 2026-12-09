@@ -75,7 +75,7 @@ public class ModeloDadosTests(AplicacaoTeste app)
         {
             await s.GetRequiredService<SemeadorDados>().ExecutarAsync();
             var db = s.GetRequiredService<AppDbContext>();
-            return (await db.Roles.CountAsync(), await db.RoleClaims.CountAsync(), await db.MetodosPagamento.CountAsync(), await db.Configuracoes.CountAsync());
+            return (await db.Roles.CountAsync(), await db.RoleClaims.CountAsync(), await db.MetodosPagamento.CountAsync(), await db.Configuracoes.CountAsync(c => !c.Chave.StartsWith("acesso-remoto."))); // as do acesso remoto não são semeadas: só aparecem ao guardar
         });
 
         var primeira = await Executar();

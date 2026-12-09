@@ -36,6 +36,9 @@ public sealed class ImpressorasTeste : IDispositivoImpressao
     /// <summary>Pedidos de abrir a gaveta (só o comando, sem documento) enviados a esta impressora.</summary>
     public int Gavetas(string impressora) => impressos.Count(i => i.Impressora == impressora && i.Documento.AbrirGaveta && i.Documento.SoComandos);
 
+    /// <summary>Bips só com o comando (botão «Testar bip») enviados a esta impressora.</summary>
+    public IReadOnlyList<SinalBip> Bips(string impressora) => [.. impressos.Where(i => i.Impressora == impressora && i.Documento.SoComandos && i.Documento.Bip is not null).Select(i => i.Documento.Bip!)];
+
     /// <summary>A impressão corre em segundo plano: espera até aparecerem <paramref name="quantos"/> documentos com o texto.</summary>
     public async Task<IReadOnlyList<Impresso>> EsperarAsync(string texto, int quantos = 1)
     {

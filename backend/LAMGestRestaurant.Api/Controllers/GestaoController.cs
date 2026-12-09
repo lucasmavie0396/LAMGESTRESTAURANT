@@ -248,4 +248,12 @@ public class ImpressorasController(ServicoImpressoras impressoras) : ControllerB
         await impressoras.TestarAsync(id);
         return Accepted();
     }
+
+    /// <summary>Só o bip, com o tipo e o número de bips escolhidos na ficha (em segundo plano).</summary>
+    [HttpPost("{id:int}/bip")]
+    public async Task<IActionResult> TestarBip(int id, TestarBip dados)
+    {
+        await impressoras.TestarBipAsync(id, dados);
+        return Accepted();
+    }
 }
