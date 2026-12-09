@@ -40,7 +40,7 @@ export function TecladoEcra() {
       setCamada('letras')
       setMaiusculas(false)
       // O campo fica visível acima do teclado.
-      window.setTimeout(() => (e.target as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' }), 50)
+      window.setTimeout(() => (e.target as HTMLElement).scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 50)
     }
     const sair = (e: FocusEvent) => {
       if (painel.current?.contains(e.relatedTarget as Node)) return
