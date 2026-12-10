@@ -21,7 +21,8 @@ Só para o fabricante. O `LAMGest-Licencas.exe` não vai no Setup dos clientes.
 | Chave de assinatura (protegida pelo Windows) | `%APPDATA%\LAMGest\Licencas\chave-privada.dat` |
 | Ligação à base (instância, nome e, com utilizador do SQL Server, a palavra-passe cifrada pelo Windows) | `%APPDATA%\LAMGest\Licencas\base.json` |
 | Registo antigo das licenças (continua a ser escrito, como cópia) | `%APPDATA%\LAMGest\Licencas\registo.json` |
-| Clientes, pagamentos, licenças e histórico | Base SQL Server `LAMGestLicencas` (autenticação do Windows) |
+| Conta Cloudflare dos links (domínio, conta, porta e o token da API cifrado pelo Windows) | `%APPDATA%LAMGestLicencascloudflare.json` |
+| Clientes, pagamentos, licenças, links (acesso remoto) e histórico | Base SQL Server `LAMGestLicencas` (autenticação do Windows) |
 
 Nada disto vai para o repositório. Nunca use a base de um sistema de cliente nem a de outro programa.
 
@@ -81,10 +82,16 @@ O código vale só para esse pedido (uma vez) e durante 3 dias, e fica no histó
 - Guarde as duas **fora deste computador** (pen USB num cofre ou nuvem). Sem a chave não se emitem licenças que o sistema
   aceite; sem a base perde-se o registo dos pagamentos.
 
+## Link do restaurante (acesso remoto)
+
+Separador **Acesso remoto** de cada cliente: cria o link `https://<subdomínio>.<domínio>` na Cloudflare e copia a mensagem com o
+código para o cliente. Configuração e passos em [ACESSO_EXTERNO.md](ACESSO_EXTERNO.md).
+
 ## Mudar de computador
 
 1. No computador novo, instale o SQL Server Express e restaure o `.bak` (SQL Server Management Studio → Restore Database).
 2. Abra o `LAMGest-Licencas.exe`, reponha a cópia da chave (`.pem`) e indique a instância e a base.
+   Volte a configurar a conta Cloudflare (menu Acesso remoto): o token da API cifrado só abre no computador antigo.
 
 ## Contrato com o cliente
 

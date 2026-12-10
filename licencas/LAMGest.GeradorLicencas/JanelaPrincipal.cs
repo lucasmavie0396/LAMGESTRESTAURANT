@@ -44,6 +44,16 @@ public sealed class JanelaPrincipal : Form
     private readonly Button semPagamento = Botao("Emitir sem pagamento…", activo: false);
     private readonly Button desbloquear = Botao("Desbloquear relógio…", activo: false);
 
+    // Separador «Acesso remoto»
+    private readonly Label linkRemoto = new() { AutoSize = true, MaximumSize = new Size(600, 0), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(0, 4, 0, 8) };
+    private readonly TextBox subdominio = new() { Width = 220, MaxLength = 63 };
+    private readonly Label dominioRemoto = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 8, 0, 4) };
+    private readonly Button criarRemoto = Botao("Criar acesso remoto", activo: false);
+    private readonly Button codigoRemoto = Botao("Copiar mensagem com o código", activo: false);
+    private readonly Button abrirRemoto = Botao("Abrir o link", activo: false);
+    private readonly Button apagarRemoto = Botao("Apagar acesso remoto…", activo: false);
+    private AcessoRemotoRegisto? remotoActual;
+
     private readonly ListView historico = Lista(("Data", 130), ("Acção", 140), ("Detalhe", 380), ("Utilizador", 140));
     private readonly TabControl separadores = new() { Dock = DockStyle.Fill };
     private readonly Label estado = new() { Dock = DockStyle.Bottom, Height = 28, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(71, 85, 105) };
@@ -76,7 +86,9 @@ public sealed class JanelaPrincipal : Form
         chave.DropDownItems.Add("Ver chave pública", null, (_, _) => VerChavePublica());
         chave.DropDownItems.Add("Exportar cópia de segurança…", null, (_, _) => ExportarCopia());
         chave.DropDownItems.Add("Importar cópia de segurança…", null, (_, _) => ImportarCopia());
-        menu.Items.AddRange([menuBase, chave, new ToolStripMenuItem("Abrir pasta de dados", null, (_, _) => System.Diagnostics.Process.Start("explorer.exe", armazem.Pasta))]);
+        var cloudflare = new ToolStripMenuItem("Acesso remoto");
+        cloudflare.DropDownItems.Add("Conta Cloudflare…", null, (_, _) => ConfigurarCloudflare());
+        menu.Items.AddRange([menuBase, chave, cloudflare, new ToolStripMenuItem("Abrir pasta de dados", null, (_, _) => System.Diagnostics.Process.Start("explorer.exe", armazem.Pasta))]);
         MainMenuStrip = menu;
 
         // Esquerda: clientes
@@ -92,6 +104,7 @@ public sealed class JanelaPrincipal : Form
         separadores.TabPages.Add(PaginaCliente());
         separadores.TabPages.Add(PaginaPagamentos());
         separadores.TabPages.Add(PaginaLicencas());
+        separadores.TabPages.Add(PaginaAcessoRemoto());
         var paginaHistorico = new TabPage("Histórico") { Padding = new Padding(8) };
         historico.Dock = DockStyle.Fill;
         paginaHistorico.Controls.Add(historico);
@@ -222,6 +235,177 @@ public sealed class JanelaPrincipal : Form
         return pagina;
     }
 
+    private TabPage PaginaAcessoRemoto()
+    {
+        var pagina = new TabPage("Acesso remoto") { Padding = new Padding(12) };
+        var tabela = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+        tabela.Controls.Add(linkRemoto);
+        var campos = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        campos.Controls.AddRange([new Label { Text = "Subdomínio", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 8, 10, 4) }, subdominio, dominioRemoto]);
+        tabela.Controls.Add(campos);
+        var botoes = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 12, 0, 0) };
+        botoes.Controls.AddRange([criarRemoto, codigoRemoto, abrirRemoto, apagarRemoto]);
+        tabela.Controls.Add(botoes);
+        tabela.Controls.Add(new Label
+        {
+            AutoSize = true, MaximumSize = new Size(600, 0), ForeColor = Color.FromArgb(71, 85, 105), Margin = new Padding(0, 14, 0, 0),
+            Text = "O link abre o LAMGest do restaurante no navegador, a partir de qualquer lugar (sem abrir portas no router). " +
+                   "«Criar acesso remoto» cria o túnel e o endereço na Cloudflare; depois envie a mensagem com o código ao cliente: " +
+                   "no LAMGest dele, Configurações → Acesso remoto → cole o código. O código dá acesso ao link: envie-o só ao restaurante. " +
+                   "«Apagar» desliga o link para sempre (o código antigo deixa de servir). Configure primeiro a conta no menu Acesso remoto.",
+        });
+        pagina.Controls.Add(tabela);
+        criarRemoto.Click += async (_, _) => await CriarAcessoRemoto();
+        codigoRemoto.Click += async (_, _) => await CopiarCodigoRemoto();
+        abrirRemoto.Click += (_, _) =>
+        {
+            if (remotoActual is not null)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://" + remotoActual.Endereco) { UseShellExecute = true });
+        };
+        apagarRemoto.Click += async (_, _) => await ApagarAcessoRemoto();
+        return pagina;
+    }
+
+    private void MostrarAcessoRemoto(ClienteResumo? c)
+    {
+        var conta = ContaCloudflare.Ler(armazem.Pasta);
+        remotoActual = null;
+        if (c is not null)
+            Tentar(() => remotoActual = base_.AcessoRemoto(c.Id));
+        dominioRemoto.Text = conta is null ? "" : "." + conta.Dominio;
+        linkRemoto.ForeColor = remotoActual is null ? SystemColors.ControlText : Color.DarkGreen;
+        linkRemoto.Text = c is null ? "Escolha um cliente."
+            : remotoActual is { } r ? $"Link: https://{r.Endereco}  ·  criado em {r.CriadoEmUtc.ToLocalTime():dd/MM/yyyy} por {r.CriadoPor}"
+            : conta is null ? "Sem acesso remoto. Configure primeiro a conta Cloudflare (menu Acesso remoto → Conta Cloudflare)."
+            : "Sem acesso remoto.";
+        subdominio.Text = remotoActual is { } a ? a.Endereco.Split('.')[0] : c is null ? "" : ContaCloudflare.Sugerir(c.Nome);
+        subdominio.ReadOnly = remotoActual is not null;
+        criarRemoto.Enabled = c is { Estado: EstadoCliente.Activo } && conta is not null && remotoActual is null;
+        codigoRemoto.Enabled = abrirRemoto.Enabled = apagarRemoto.Enabled = remotoActual is not null && conta is not null;
+    }
+
+    private void ConfigurarCloudflare()
+    {
+        var nova = Dialogos.ContaCloudflare(this, ContaCloudflare.Ler(armazem.Pasta), conta =>
+        {
+            try
+            {
+                Task.Run(() => ApiCloudflare.Para(conta).VerificarAsync()).GetAwaiter().GetResult();
+                return null;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException)
+            {
+                return "A verificação na Cloudflare falhou: " + ex.Message;
+            }
+        });
+        if (nova is null)
+            return;
+        nova.Gravar(armazem.Pasta);
+        estado.Text = $"Conta Cloudflare guardada ({nova.Dominio}).";
+        MostrarAcessoRemoto(actual);
+    }
+
+    /// <summary>Pedido à Cloudflare com os botões parados e o erro mostrado sem fechar o programa.</summary>
+    private async Task<bool> NaCloudflare(Func<ApiCloudflare, Task> accao)
+    {
+        var conta = ContaCloudflare.Ler(armazem.Pasta);
+        if (conta is null)
+            return false;
+        UseWaitCursor = true;
+        criarRemoto.Enabled = codigoRemoto.Enabled = apagarRemoto.Enabled = false;
+        try
+        {
+            await accao(ApiCloudflare.Para(conta));
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException or TaskCanceledException or SqlException)
+        {
+            MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        finally
+        {
+            UseWaitCursor = false;
+            MostrarAcessoRemoto(actual);
+        }
+    }
+
+    private static string MensagemRemoto(string nome, string endereco, string codigo) =>
+        $"Acesso remoto do LAMGest — {nome}\n\n" +
+        $"Link do restaurante: https://{endereco}\n\n" +
+        "No servidor do restaurante, entre no LAMGest como administrador: Configurações → Acesso remoto → cole o código abaixo e " +
+        "carregue em «Usar código». Depois, em Utilizadores, dê a permissão «Entrar pelo acesso remoto» a quem pode usar o link.\n" +
+        "Guarde este código só para o restaurante: quem o tiver consegue ligar o link a outro computador.\n\n" + codigo;
+
+    private async Task CriarAcessoRemoto()
+    {
+        if (actual is not { } c)
+            return;
+        var conta = ContaCloudflare.Ler(armazem.Pasta);
+        if (conta is null)
+            return;
+        string sub;
+        try { sub = ContaCloudflare.ValidarSubdominio(subdominio.Text); }
+        catch (ArgumentException ex) { MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        var endereco = $"{sub}.{conta.Dominio}";
+        string? dono = null;
+        if (!Tentar(() => dono = base_.DonoDoEndereco(endereco, c.Id)))
+            return;
+        if (dono is not null)
+        {
+            MessageBox.Show(this, $"O endereço {endereco} já é do cliente «{dono}». Escolha outro subdomínio.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (MessageBox.Show(this, $"Criar o link https://{endereco} para «{c.Nome}»?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+            return;
+        TunelRestaurante? tunel = null;
+        if (!await NaCloudflare(async api =>
+            {
+                tunel = await api.CriarAsync("lamgest-" + c.Nuit, sub);
+                base_.RegistarAcessoRemoto(c.Id, tunel);
+            }) || tunel is null)
+            return;
+        Seleccionar(c.Id);
+        separadores.SelectedIndex = 3;
+        Clipboard.SetText(MensagemRemoto(c.Nome, tunel.Endereco, LAMGestRestaurant.Licenciamento.CodigoAcessoRemoto.Criar(tunel.Endereco, tunel.Token)));
+        Tentar(() => base_.RegistarCodigoAcessoRemoto(c.Id, tunel.Endereco));
+        estado.Text = $"Link https://{tunel.Endereco} criado e mensagem com o código copiada: envie-a ao cliente.";
+    }
+
+    private async Task CopiarCodigoRemoto()
+    {
+        if (actual is not { } c || remotoActual is not { } r)
+            return;
+        string? token = null;
+        if (!await NaCloudflare(async api => token = await api.TokenAsync(r.TunelId)) || token is null)
+            return;
+        Clipboard.SetText(MensagemRemoto(c.Nome, r.Endereco, LAMGestRestaurant.Licenciamento.CodigoAcessoRemoto.Criar(r.Endereco, token)));
+        Tentar(() => base_.RegistarCodigoAcessoRemoto(c.Id, r.Endereco));
+        Seleccionar(c.Id);
+        separadores.SelectedIndex = 3;
+        estado.Text = "Mensagem com o código copiada: envie-a só ao cliente.";
+    }
+
+    private async Task ApagarAcessoRemoto()
+    {
+        if (actual is not { } c || remotoActual is not { } r)
+            return;
+        var motivo = Dialogos.Texto(this, "Apagar acesso remoto",
+            $"Apagar o link https://{r.Endereco} de «{c.Nome}»? O túnel e o endereço são apagados na Cloudflare e o código enviado deixa de servir. " +
+            "Para voltar a ter link é preciso criar outro e enviar um código novo.\n\nMotivo:");
+        if (motivo is null)
+            return;
+        if (!await NaCloudflare(async api =>
+            {
+                await api.ApagarAsync(r.TunelId, r.Endereco);
+                base_.ApagarAcessoRemoto(c.Id, motivo);
+            }))
+            return;
+        Seleccionar(c.Id);
+        separadores.SelectedIndex = 3;
+        estado.Text = $"Link https://{r.Endereco} apagado.";
+    }
+
     /// <summary>Corre uma acção na base e mostra o erro (sem fechar o programa) se a base falhar.</summary>
     private bool Tentar(Action accao)
     {
@@ -345,6 +529,7 @@ public sealed class JanelaPrincipal : Form
         foreach (var h in hs)
             historico.Items.Add(new ListViewItem([h.DataUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture), h.Accao, h.Detalhe, h.Utilizador]));
         Ajustar(historico);
+        MostrarAcessoRemoto(c);
         estado.Text = "";
     }
 
@@ -370,6 +555,7 @@ public sealed class JanelaPrincipal : Form
         licencas.Items.Clear();
         historico.Items.Clear();
         licencaMostrada = null;
+        MostrarAcessoRemoto(null);
         separadores.SelectedIndex = 0;
         estado.Text = "";
         nome.Focus();

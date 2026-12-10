@@ -779,10 +779,14 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 
 ## Acesso remoto pelo navegador: link do restaurante por túnel Cloudflare (09/12/2026)
 - [x] Configurações → **Acesso remoto**: endereço do restaurante, token do túnel (cifrado, nunca devolvido), «Ligar» / «Guardar» / «Desligar acesso remoto», link com «Copiar», estado do túnel (a ligar, ligado, erro, falta o cloudflared, falta o token) e passo a passo da Cloudflare; o resto do ecrã sem mudanças
-- [x] O serviço LAMGest corre o cloudflared instalado pelo instalador oficial (Program Files; ou `AcessoRemoto:Cloudflared`) com o token em variável de ambiente, volta a arrancá-lo se parar e pára-o ao desligar; nunca descarrega programas
+- [x] O serviço LAMGest corre o cloudflared da pasta da instalação, o do instalador oficial (Program Files) ou `AcessoRemoto:Cloudflared` com o token em variável de ambiente, volta a arrancá-lo se parar e pára-o ao desligar; nunca descarrega programas
 - [x] Pedidos de fora (cabeçalho `Cf-Connecting-IP` ou o endereço do restaurante): recusados com o acesso desligado; endereço real para auditoria e limite de tentativas; contam como HTTPS (cookie só cifrado); recusados agentes, leitores de ponto, tablets, app de venda, entrada com código, visor, balança e Swagger; uma sessão aberta no restaurante não serve de fora e vice-versa
 - [x] Permissão nova «Entrar pelo acesso remoto» (`acesso.remoto`): Administrador sim, Gerente e restantes não; a sessão remota perde as permissões de vender, cobrar, caixa, cozinha e Cartões Evento; sessão de 4 horas no máximo; auditoria `login` com «acesso remoto», `acesso-remoto.ligar/desligar/configurar`
 - [x] No ecrã aberto pelo link, com o acesso desligado: «Acesso remoto desligado pelo restaurante» em vez de «Base de dados indisponível»
 - [x] Testes `AcessoRemotoTests` (endereço, token, regras de fora, auditoria, túnel com programa simulado) e E2E `06-acesso-remoto.spec.ts`
-- [ ] Criar o domínio e o primeiro túnel na Cloudflare e experimentar num restaurante (instalar o cloudflared no servidor)
-- [ ] Depois: criar o link de cada restaurante automaticamente (API da Cloudflare a partir do servidor de licenças) e o Setup instalar o cloudflared
+- [x] Gerador de licenças: menu Acesso remoto → Conta Cloudflare (domínio, conta, token da API cifrado por DPAPI, porta; verificado na Cloudflare) e separador «Acesso remoto» por cliente: criar o túnel `lamgest-<NUIT>` + endereço no DNS pela API (repetível; nunca substitui DNS alheio), copiar a mensagem com o código `LAMGEST-REMOTO:`, abrir o link e apagar (com motivo); tabela `AcessosRemotos` (só acrescenta; o token não fica guardado) e histórico
+- [x] LAMGest: campo «Código de acesso remoto» + «Usar código» (guarda endereço e token e liga); o formato do código é partilhado (`LAMGestRestaurant.Licenciamento/CodigoAcessoRemoto`)
+- [x] Setup: `criar-setup.ps1` põe `publicarcloudflared.exe` (descarregado à mão, só com assinatura válida da Cloudflare) na pasta `cloudflared` da instalação
+- [x] Testes: gerador (API da Cloudflare simulada, conta, subdomínio, código, base) e backend (código aceite/recusado)
+- [ ] Descarregar o cloudflared para `publicarcloudflared.exe` antes do próximo Setup
+- [ ] Criar o domínio e o token da API na Cloudflare, configurar no gerador e experimentar num restaurante real

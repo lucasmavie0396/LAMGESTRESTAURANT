@@ -38,6 +38,7 @@ export function AcessoRemoto() {
   const dados = useDados(() => api.get<AcessoRemotoDados>(URL), [])
   const [endereco, setEndereco] = useState<string | null>(null)
   const [token, setToken] = useState('')
+  const [codigo, setCodigo] = useState('')
   const [aGuardar, setAGuardar] = useState(false)
   const d = dados.dados
   const valorEndereco = endereco ?? d?.endereco ?? ''
@@ -58,6 +59,22 @@ export function AcessoRemoto() {
       setEndereco(null)
       setToken('')
       avisos.sucesso(ligar ? 'Acesso remoto ligado. O túnel liga em alguns segundos.' : 'Configuração guardada.')
+    } catch (e) {
+      avisos.erro(mensagemErro(e))
+    } finally {
+      setAGuardar(false)
+    }
+  }
+
+  /** Código enviado pela LAM Company (endereço e token num só texto): guarda e liga logo. */
+  const usarCodigo = async () => {
+    setAGuardar(true)
+    try {
+      dados.setDados(await api.put<AcessoRemotoDados>(URL, { activo: true, endereco: null, token: null, codigo: codigo.trim() }))
+      setEndereco(null)
+      setToken('')
+      setCodigo('')
+      avisos.sucesso('Código aceite e acesso remoto ligado. O túnel liga em alguns segundos.')
     } catch (e) {
       avisos.erro(mensagemErro(e))
     } finally {
@@ -115,11 +132,22 @@ export function AcessoRemoto() {
         )}
         {!d.programaInstalado && (
           <Alerta tipo="aviso" titulo="Falta o programa do túnel">
-            Instale neste servidor o cloudflared com o instalador oficial da Cloudflare para Windows (ficheiro .msi, em developers.cloudflare.com → cloudflared → Downloads).
+            O programa do túnel (cloudflared) vem com o LAMGest-Setup: actualize este servidor com o Setup mais recente. Em alternativa, instale o cloudflared
+            com o instalador oficial da Cloudflare para Windows (ficheiro .msi, em developers.cloudflare.com → cloudflared → Downloads).
             Não é preciso configurar mais nada nele: o LAMGest arranca-o e pára-o sozinho.
           </Alerta>
         )}
 
+        <div>
+          <label htmlFor="remotoCodigo" className="rotulo">Código de acesso remoto (enviado pela LAM Company)</label>
+          <div className="flex flex-wrap gap-2">
+            <input id="remotoCodigo" type="password" className="campo min-w-0 flex-1" autoComplete="off" spellCheck={false} value={codigo}
+              placeholder="LAMGEST-REMOTO:…" onChange={(e) => setCodigo(e.target.value)} />
+            <button type="button" className="btn-primario" disabled={aGuardar || !podeGravar || !codigo.trim()} onClick={() => void usarCodigo()}>
+              Usar código
+            </button>
+          </div>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="remotoEndereco" className="rotulo">Endereço do restaurante</label>
@@ -159,7 +187,7 @@ export function AcessoRemoto() {
       </section>
 
       <details className="cartao p-4 text-sm">
-        <summary className="cursor-pointer font-semibold">Como criar o link na Cloudflare (uma vez por restaurante)</summary>
+        <summary className="cursor-pointer font-semibold">Como criar o link na Cloudflare à mão (sem código da LAM Company)</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-slate-600">
           <li>No painel da Cloudflare (conta com o domínio, ex.: lamgest.co.mz): Zero Trust → Networks → Tunnels → «Create a tunnel» → Cloudflared; dê o nome do restaurante.</li>
           <li>Em «Install and run a connector», escolha Windows e copie só o token (o texto comprido depois de «service install»). Cole-o acima.</li>

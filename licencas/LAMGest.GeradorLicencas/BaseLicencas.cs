@@ -16,6 +16,9 @@ public sealed record PagamentoRegisto(int Id, DateOnly Data, decimal Valor, int 
 public sealed record LicencaRegisto(int Id, Guid LicencaId, DateOnly EmitidaEm, DateOnly ValidaAte, string Texto, int? PagamentoId,
     string? Observacoes, DateTime EmitidaEmUtc, string EmitidaPor);
 
+/// <summary>Link (acesso remoto) de um cliente: túnel na Cloudflare e endereço. O token não se guarda (pede-se à Cloudflare quando é preciso).</summary>
+public sealed record AcessoRemotoRegisto(int Id, string TunelId, string Endereco, DateTime CriadoEmUtc, string CriadoPor);
+
 public sealed record EventoHistorico(DateTime DataUtc, string Accao, string Detalhe, string Utilizador);
 
 /// <summary>
@@ -208,6 +211,15 @@ public sealed class BaseLicencas
             IF OBJECT_ID('dbo.TR_Historico_SoInsercao') IS NULL
                 EXEC('CREATE TRIGGER dbo.TR_Historico_SoInsercao ON dbo.Historico INSTEAD OF UPDATE, DELETE AS
                       THROW 50001, ''O histórico só recebe linhas novas.'', 1;');
+            IF OBJECT_ID('dbo.AcessosRemotos') IS NULL
+                CREATE TABLE dbo.AcessosRemotos (
+                    Id int IDENTITY PRIMARY KEY,
+                    ClienteId int NOT NULL REFERENCES dbo.Clientes(Id),
+                    TunelId nvarchar(64) NOT NULL,
+                    Endereco nvarchar(253) NOT NULL,
+                    CriadoEmUtc datetime2 NOT NULL,
+                    CriadoPor nvarchar(100) NOT NULL,
+                    ApagadoEmUtc datetime2 NULL);
             IF NOT EXISTS (SELECT 1 FROM dbo.Esquema) INSERT dbo.Esquema (Versao) VALUES (1);
             """);
         var versao = (int)Escalar(con, null, "SELECT MAX(Versao) FROM dbo.Esquema")!;
@@ -477,6 +489,63 @@ public sealed class BaseLicencas
         using var c = Abrir();
         return Ler(c, "SELECT DataUtc, Accao, Detalhe, Utilizador FROM dbo.Historico WHERE ClienteId = @c ORDER BY Id DESC",
             r => new EventoHistorico(DateTime.SpecifyKind(r.GetDateTime(0), DateTimeKind.Utc), r.GetString(1), r.GetString(2), r.GetString(3)), ("@c", clienteId));
+    }
+
+    // ---------------------------------------------------------------- Acesso remoto (link do restaurante)
+
+    /// <summary>Link actual do cliente (null se não tiver).</summary>
+    public AcessoRemotoRegisto? AcessoRemoto(int clienteId)
+    {
+        using var c = Abrir();
+        return Ler(c, """
+            SELECT TOP 1 Id, TunelId, Endereco, CriadoEmUtc, CriadoPor FROM dbo.AcessosRemotos
+            WHERE ClienteId = @c AND ApagadoEmUtc IS NULL ORDER BY Id DESC
+            """, r => new AcessoRemotoRegisto(r.GetInt32(0), r.GetString(1), r.GetString(2), DateTime.SpecifyKind(r.GetDateTime(3), DateTimeKind.Utc), r.GetString(4)),
+            ("@c", clienteId)).FirstOrDefault();
+    }
+
+    /// <summary>Endereço já usado por outro cliente (para não criar dois links iguais).</summary>
+    public string? DonoDoEndereco(string endereco, int clienteId)
+    {
+        using var c = Abrir();
+        return Escalar(c, null, """
+            SELECT TOP 1 cl.Nome FROM dbo.AcessosRemotos a JOIN dbo.Clientes cl ON cl.Id = a.ClienteId
+            WHERE a.Endereco = @e AND a.ClienteId <> @c AND a.ApagadoEmUtc IS NULL
+            """, ("@e", endereco), ("@c", clienteId)) as string;
+    }
+
+    /// <summary>Regista o link criado na Cloudflare (substitui o anterior do cliente, se houver).</summary>
+    public void RegistarAcessoRemoto(int clienteId, TunelRestaurante tunel)
+    {
+        using var c = Abrir();
+        using var t = c.BeginTransaction();
+        Executar(c, t, "UPDATE dbo.AcessosRemotos SET ApagadoEmUtc = SYSUTCDATETIME() WHERE ClienteId = @c AND ApagadoEmUtc IS NULL", ("@c", clienteId));
+        Executar(c, t, """
+            INSERT dbo.AcessosRemotos (ClienteId, TunelId, Endereco, CriadoEmUtc, CriadoPor) VALUES (@c, @t, @e, SYSUTCDATETIME(), @u)
+            """, ("@c", clienteId), ("@t", tunel.TunelId), ("@e", tunel.Endereco), ("@u", utilizador));
+        Registar(c, t, clienteId, "acesso-remoto.criar", $"https://{tunel.Endereco} (túnel {tunel.TunelId})");
+        t.Commit();
+    }
+
+    /// <summary>Marca o link como apagado (depois de apagado na Cloudflare). Fica na base para o histórico.</summary>
+    public void ApagarAcessoRemoto(int clienteId, string motivo)
+    {
+        motivo = motivo.Trim();
+        if (motivo.Length < 3)
+            throw new ArgumentException("Indique o motivo.");
+        var actual = AcessoRemoto(clienteId) ?? throw new InvalidOperationException("Este cliente não tem acesso remoto.");
+        using var c = Abrir();
+        using var t = c.BeginTransaction();
+        Executar(c, t, "UPDATE dbo.AcessosRemotos SET ApagadoEmUtc = SYSUTCDATETIME() WHERE Id = @id", ("@id", actual.Id));
+        Registar(c, t, clienteId, "acesso-remoto.apagar", $"https://{actual.Endereco}: {motivo}");
+        t.Commit();
+    }
+
+    /// <summary>Fica no histórico sempre que o código (que leva o token do túnel) é copiado para enviar ao cliente.</summary>
+    public void RegistarCodigoAcessoRemoto(int clienteId, string endereco)
+    {
+        using var c = Abrir();
+        Registar(c, null, clienteId, "acesso-remoto.codigo", $"Código do link https://{endereco} copiado para enviar ao cliente");
     }
 
     // ---------------------------------------------------------------- Importação e cópia

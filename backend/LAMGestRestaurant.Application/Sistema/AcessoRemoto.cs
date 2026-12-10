@@ -46,8 +46,11 @@ public sealed class ConfigAcessoRemoto
 public sealed record AcessoRemotoDto(bool Activo, string? Endereco, bool TemToken, EstadoTunel Estado, string? Mensagem, DateTime? DesdeUtc,
     bool ProgramaInstalado, IReadOnlyList<string> PermissoesBloqueadas);
 
-/// <summary><paramref name="Token"/>: null ou vazio = manter o guardado.</summary>
-public sealed record GuardarAcessoRemoto(bool Activo, string? Endereco, string? Token);
+/// <summary>
+/// <paramref name="Token"/>: null ou vazio = manter o guardado. <paramref name="Codigo"/>: código de acesso remoto enviado pela LAM Company
+/// (endereço e token num só texto); quando vem, substitui o endereço e o token.
+/// </summary>
+public sealed record GuardarAcessoRemoto(bool Activo, string? Endereco, string? Token, string? Codigo = null);
 
 /// <summary>Programa do túnel (cloudflared): onde está instalado neste servidor e como arrancá-lo.</summary>
 public interface IProgramaTunel
@@ -79,6 +82,12 @@ public partial class ServicoAcessoRemoto(IAppDbContext db, IAuditoria auditoria,
 
     public async Task<AcessoRemotoDto> GuardarAsync(GuardarAcessoRemoto dados, CancellationToken ct = default)
     {
+        if (!string.IsNullOrWhiteSpace(dados.Codigo))
+        {
+            var lido = LAMGestRestaurant.Licenciamento.CodigoAcessoRemoto.Ler(dados.Codigo)
+                ?? throw new RegraNegocioException("O código de acesso remoto não é válido: copie-o inteiro da mensagem da LAM Company (começa por «LAMGEST-REMOTO:»).");
+            dados = dados with { Endereco = lido.Endereco, Token = lido.Token, Codigo = null };
+        }
         var endereco = NormalizarEndereco(dados.Endereco);
         if (dados.Endereco is { Length: > 0 } && endereco is null)
             throw new RegraNegocioException("Escreva só o endereço do restaurante (ex.: restaurante.lamgest.co.mz), sem «https://» nem barras.");

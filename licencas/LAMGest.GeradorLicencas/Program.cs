@@ -60,7 +60,7 @@ internal static class Program
                         using var janela = new JanelaPrincipal(armazem, teste) { StartPosition = FormStartPosition.Manual, Location = new Point(-3000, -3000), ShowInTaskbar = false };
                         janela.Show();
                         janela.SeleccionarPrimeiro();
-                        foreach (var (separador, sufixo) in new[] { (0, ""), (1, "-pagamentos"), (2, "-licencas") })
+                        foreach (var (separador, sufixo) in new[] { (0, ""), (1, "-pagamentos"), (2, "-licencas"), (3, "-acesso-remoto") })
                         {
                             janela.MostrarSeparador(separador);
                             Application.DoEvents();

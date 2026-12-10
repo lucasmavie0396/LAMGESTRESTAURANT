@@ -99,8 +99,11 @@ public class AcessoRemotoTests(AplicacaoTeste app)
             await fora.GetAsync("/api/saude").Esperar(HttpStatusCode.Forbidden);
             Assert.Contains("desligado", await (await fora.GetAsync("/")).Content.ReadAsStringAsync());
 
-            // Ligado (o token fica o guardado).
-            Assert.True((await (await admin.Put(Url, new GuardarAcessoRemoto(true, "teste.lamgest.co.mz", null)).Esperar(HttpStatusCode.OK)).Ler<AcessoRemotoDto>()).Activo);
+            // Ligado com o código enviado pela LAM Company (endereço e token num só texto; com quebras de linha de copiar/colar).
+            await admin.Put(Url, new GuardarAcessoRemoto(true, null, null, "LAMGEST-REMOTO:sem-token")).Esperar(HttpStatusCode.UnprocessableEntity);
+            var codigo = LAMGestRestaurant.Licenciamento.CodigoAcessoRemoto.Criar("teste.lamgest.co.mz", Token).Insert(30, "\n");
+            var ligado = await (await admin.Put(Url, new GuardarAcessoRemoto(true, null, null, codigo)).Esperar(HttpStatusCode.OK)).Ler<AcessoRemotoDto>();
+            Assert.Equal((true, "teste.lamgest.co.mz", true), (ligado.Activo, ligado.Endereco, ligado.TemToken));
 
             // Sem a permissão do acesso remoto: recusado, mesmo com a palavra-passe certa (o Gerente não a tem por omissão).
             var gerente = await app.CriarUtilizadorAsync(PerfisPadrao.Gerente);

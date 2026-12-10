@@ -14,10 +14,33 @@ IP fixo, e a Cloudflare trata do HTTPS.
 ### O que é preciso
 
 - Um domínio na Cloudflare (ex.: `lamgest.co.mz`; o plano gratuito chega). Cada restaurante usa um subdomínio.
-- No servidor do restaurante: internet sempre ligada e o `cloudflared` instalado com o **instalador oficial da Cloudflare para Windows**
-  (`.msi`, em developers.cloudflare.com → cloudflared → Downloads). Não se configura nada nele: o LAMGest arranca-o e pára-o sozinho.
+- No servidor do restaurante: internet sempre ligada. O `cloudflared` vem com o **LAMGest-Setup** (pasta `cloudflared` da instalação);
+  em alternativa serve o instalador oficial da Cloudflare para Windows (`.msi`). Não se configura nada nele: o LAMGest arranca-o e pára-o sozinho.
 
-### Criar o link (uma vez por restaurante)
+### Criar o link pelo gerador de licenças (recomendado)
+
+Uma vez, no computador da LAM Company:
+
+1. Painel da Cloudflare → **My Profile → API Tokens → Create Token** → «Custom token» com as permissões
+   **Account · Cloudflare Tunnel · Edit** e **Zone · DNS · Edit** (só no domínio dos links). Copiar o token.
+2. LAMGest-Licencas → menu **Acesso remoto → Conta Cloudflare…**: domínio, ID da conta («Account ID», na página inicial da conta),
+   token da API e a porta do LAMGest nos restaurantes (normalmente 8080). O gerador confirma na Cloudflare antes de guardar; o token
+   fica cifrado pelo Windows para esse utilizador (`cloudflare.json` na pasta de dados), nunca em claro.
+
+Por restaurante:
+
+1. Escolher o cliente → separador **Acesso remoto** → confirmar o subdomínio (sugerido pelo nome) → **Criar acesso remoto**.
+   O gerador cria o túnel `lamgest-<NUIT>`, aponta-o para `http://localhost:<porta>` (qualquer outro endereço recebe 404) e cria o
+   endereço no DNS. Pode repetir-se sem estragar nada. Nunca substitui um endereço do DNS que aponte para outro lado.
+2. A mensagem com o **código de acesso remoto** (`LAMGEST-REMOTO:…`, endereço e token do túnel) fica copiada: enviá-la só ao
+   restaurante. «Copiar mensagem com o código» volta a pedi-lo à Cloudflare (o token não fica guardado no gerador).
+3. No restaurante: LAMGest → Configurações → **Acesso remoto** → colar o código → **Usar código**. O estado passa a «Ligado».
+4. Utilizadores → Perfis: dar a permissão **«Entrar pelo acesso remoto»** a quem pode entrar de fora.
+
+**Apagar acesso remoto…** (com motivo) apaga o endereço e o túnel na Cloudflare: o código antigo deixa de servir. Tudo fica no histórico
+do cliente (`acesso-remoto.criar`, `.codigo`, `.apagar`).
+
+### Criar o link à mão (uma vez por restaurante)
 
 1. Painel da Cloudflare → **Zero Trust → Networks → Tunnels → Create a tunnel** → Cloudflared; nome = nome do restaurante.
 2. Em «Install and run a connector», escolher Windows e copiar **só o token** (o texto comprido depois de `service install`).

@@ -41,6 +41,51 @@ internal static class Dialogos
         return null;
     }
 
+    /// <summary>
+    /// Conta Cloudflare dos links dos restaurantes: domínio, ID da conta, token da API (vazio = manter o guardado) e porta do LAMGest.
+    /// Devolve a conta já verificada na Cloudflare (null = cancelado).
+    /// </summary>
+    public static ContaCloudflare? ContaCloudflare(IWin32Window dono, ContaCloudflare? actual, Func<ContaCloudflare, string?> verificar)
+    {
+        using var f = Janela("Conta Cloudflare (acesso remoto dos restaurantes)", 600, 330);
+        var ajuda = new Label
+        {
+            Location = new Point(12, 12), Size = new Size(576, 74), ForeColor = Color.FromArgb(71, 85, 105),
+            Text = "Cada restaurante recebe um endereço neste domínio (ex.: omeurestaurante.lamgest.co.mz). O domínio tem de estar na conta " +
+                   "Cloudflare. Token da API: painel da Cloudflare → My Profile → API Tokens → Create Token, com as permissões " +
+                   "«Account · Cloudflare Tunnel · Edit» e «Zone · DNS · Edit» (só neste domínio). Fica guardado cifrado neste computador.",
+        };
+        var dominio = new TextBox { Location = new Point(190, 96), Width = 260, Text = actual?.Dominio ?? "", PlaceholderText = "lamgest.co.mz" };
+        var conta = new TextBox { Location = new Point(190, 132), Width = 390, Text = actual?.ContaId ?? "", PlaceholderText = "Account ID (32 caracteres)" };
+        var token = new TextBox { Location = new Point(190, 168), Width = 390, UseSystemPasswordChar = true,
+            PlaceholderText = actual is null ? "Token da API" : "(guardado; escreva só para o trocar)" };
+        var porta = new NumericUpDown { Location = new Point(190, 204), Width = 100, Minimum = 1, Maximum = 65535,
+            Value = actual?.Porta ?? GeradorLicencas.ContaCloudflare.PortaPadrao };
+        f.Controls.AddRange([ajuda, Rotulo("Domínio", 12, 96), dominio, Rotulo("ID da conta", 12, 132), conta, Rotulo("Token da API", 12, 168), token,
+            Rotulo("Porta do LAMGest", 12, 204), porta,
+            new Label { Text = "(a porta HTTP dos servidores dos restaurantes; normalmente 8080)", Location = new Point(300, 208), AutoSize = true, ForeColor = Color.FromArgb(71, 85, 105) }]);
+        Botoes(f, 284);
+        while (f.ShowDialog(dono) == DialogResult.OK)
+        {
+            try
+            {
+                var tokenApi = token.Text.Trim().Length > 0 ? token.Text.Trim() : actual?.TokenApi() ?? "";
+                var nova = GeradorLicencas.ContaCloudflare.Criar(dominio.Text, conta.Text, tokenApi, (int)porta.Value);
+                f.UseWaitCursor = true;
+                var erro = verificar(nova);
+                f.UseWaitCursor = false;
+                if (erro is null)
+                    return nova;
+                MessageBox.Show(f, erro, f.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (ArgumentException ex)
+            {
+                MessageBox.Show(f, ex.Message, f.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+        return null;
+    }
+
     /// <summary>Pagamento: data, meses, valor (sugerido pelo valor por mês) e referência; mostra até quando fica a licença.</summary>
     public static (DateOnly Data, decimal Valor, int Meses, string? Referencia)? Pagamento(IWin32Window dono, ClienteResumo cliente)
     {

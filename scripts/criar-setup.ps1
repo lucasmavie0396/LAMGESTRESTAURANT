@@ -97,6 +97,20 @@ try { if (-not $zipApk.GetEntry('AndroidManifest.xml')) { throw "$apk não é um
 finally { $zipApk.Dispose() }
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'android') | Out-Null
 Copy-Item $apk (Join-Path $app 'android\LAMGest-Venda.apk') -Force
+# Programa do túnel do acesso remoto (cloudflared, da Cloudflare, licença Apache 2.0): vai para a pasta «cloudflared» da instalação,
+# onde o serviço o encontra (só lê e executa; nunca o descarrega nem o troca). Descarregado à mão para publicar\ e só entra se
+# a assinatura digital for válida e da Cloudflare.
+$cloudflared = Join-Path $saida 'cloudflared.exe'
+if (-not (Test-Path $cloudflared)) {
+    throw "Falta $cloudflared. Descarregue-o de https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe e grave-o com esse nome."
+}
+$assinaturaCf = Get-AuthenticodeSignature $cloudflared
+if ($assinaturaCf.Status -ne 'Valid' -or $assinaturaCf.SignerCertificate.Subject -notmatch 'O=Cloudflare') {
+    throw "$cloudflared não tem uma assinatura válida da Cloudflare ($($assinaturaCf.Status); $($assinaturaCf.SignerCertificate.Subject)). Volte a descarregá-lo."
+}
+New-Item -ItemType Directory -Force -Path (Join-Path $app 'cloudflared') | Out-Null
+Copy-Item $cloudflared (Join-Path $app 'cloudflared\cloudflared.exe') -Force
+Write-Host "cloudflared: $((Get-Item $cloudflared).VersionInfo.ProductVersion) (assinado pela Cloudflare)"
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'docs') | Out-Null
 'INSTALACAO_LAN.md', 'BACKUP.md', 'PRODUCAO.md', 'SETUP.md' | ForEach-Object {
     $doc = Join-Path $raiz "docs\$_"

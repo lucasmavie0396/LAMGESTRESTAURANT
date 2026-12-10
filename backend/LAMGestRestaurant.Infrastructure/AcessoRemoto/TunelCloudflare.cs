@@ -134,7 +134,8 @@ public sealed class TunelCloudflare(IServiceScopeFactory ambitos, ConfigAcessoRe
 }
 
 /// <summary>
-/// cloudflared instalado pelo instalador oficial da Cloudflare (Program Files) ou indicado em <c>AcessoRemoto:Cloudflared</c>.
+/// cloudflared que vem com o LAMGest (pasta «cloudflared» da instalação, posto lá pelo Setup), o do instalador oficial da Cloudflare
+/// (Program Files) ou o indicado em <c>AcessoRemoto:Cloudflared</c>.
 /// Só pastas protegidas (o serviço não consegue escrever nelas): o servidor nunca descarrega nem corre um programa que ele próprio possa trocar.
 /// </summary>
 public sealed class ProgramaCloudflared(IConfiguration configuracao) : IProgramaTunel
@@ -143,6 +144,8 @@ public sealed class ProgramaCloudflared(IConfiguration configuracao) : IPrograma
     {
         if (configuracao["AcessoRemoto:Cloudflared"] is { Length: > 0 } indicado)
             return File.Exists(indicado) ? indicado : null;
+        if (Path.Combine(AppContext.BaseDirectory, "cloudflared", "cloudflared.exe") is var proprio && File.Exists(proprio))
+            return proprio;
         foreach (var pasta in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles })
         {
             var raiz = Environment.GetFolderPath(pasta);
