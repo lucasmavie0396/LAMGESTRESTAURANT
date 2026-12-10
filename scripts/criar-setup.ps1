@@ -105,7 +105,7 @@ if (-not (Test-Path $cloudflared)) {
     throw "Falta $cloudflared. Descarregue-o de https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe e grave-o com esse nome."
 }
 $assinaturaCf = Get-AuthenticodeSignature $cloudflared
-if ($assinaturaCf.Status -ne 'Valid' -or $assinaturaCf.SignerCertificate.Subject -notmatch 'O=Cloudflare') {
+if ($assinaturaCf.Status -ne 'Valid' -or $assinaturaCf.SignerCertificate.Subject -notmatch '(^|, )O="?Cloudflare, Inc\.') {
     throw "$cloudflared não tem uma assinatura válida da Cloudflare ($($assinaturaCf.Status); $($assinaturaCf.SignerCertificate.Subject)). Volte a descarregá-lo."
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'cloudflared') | Out-Null
