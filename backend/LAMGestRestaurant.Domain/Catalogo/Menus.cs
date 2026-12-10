@@ -39,11 +39,27 @@ public class Menu : EntidadeAuditavel, IDesactivavel
     public string? CorDestaque { get; set; }
     /// <summary>Letra maior (menus de parede, A3).</summary>
     public bool LetraGrande { get; set; }
-    /// <summary>Produto em destaque no topo (caixa «Prato do dia»); vazio = sem destaque.</summary>
+    /// <summary>
+    /// O primeiro dos <see cref="PratosDoDia"/> (vazio = nenhum). Era o único prato do dia antes de haver vários; continua
+    /// preenchido para quem ainda o lê.
+    /// </summary>
     public int? PratoDoDiaId { get; set; }
     public bool Activo { get; set; } = true;
     public List<MenuCategoria> Categorias { get; set; } = [];
     public List<MenuProdutoOculto> ProdutosOcultos { get; set; } = [];
+    /// <summary>Produtos da caixa «Prato(s) do dia» no topo, pela <see cref="MenuPratoDoDia.Ordem"/>.</summary>
+    public List<MenuPratoDoDia> PratosDoDia { get; set; } = [];
+
+    /// <summary>Máximo de pratos do dia num menu (a caixa não pode tomar o menu todo).</summary>
+    public const int MaxPratosDoDia = 6;
+}
+
+/// <summary>Produto na caixa «Prato(s) do dia» de um menu; <see cref="Ordem"/> 0 = o primeiro.</summary>
+public class MenuPratoDoDia : Entidade
+{
+    public int MenuId { get; set; }
+    public int ProdutoId { get; set; }
+    public int Ordem { get; set; }
 }
 
 /// <summary>Categoria (ou subcategoria) que aparece no menu.</summary>

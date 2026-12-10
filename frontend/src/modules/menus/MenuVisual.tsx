@@ -48,7 +48,8 @@ export function MenuVisual({ menu, ecraCheio = false, telemovel = false }: { men
   const lado = e.cabecalho === 'faixa' || e.cabecalho === 'jornal' ? e.cabecalho
     : ecra && !grande ? 'esquerda' : e.cabecalho ?? (menu.modelo === 'Escuro' || menu.modelo === 'Fotografias' ? 'esquerda' : 'centro')
   const cabecalho = <Cabecalho menu={menu} e={e} lado={lado} pad={pad} />
-  const prato = menu.pratoDoDia ? <PratoDoDia i={menu.pratoDoDia} menu={menu} e={e} preco={(v) => preco(v)} /> : null
+  const pratosDoDia = menu.pratosDoDia ?? (menu.pratoDoDia ? [menu.pratoDoDia] : [])
+  const prato = pratosDoDia.length > 0 ? <PratosDoDia itens={pratosDoDia} menu={menu} e={e} preco={(v) => preco(v)} /> : null
 
   const corpo = menu.seccoes.length === 0
     ? <p style={{ color: e.suave, textAlign: 'center', marginTop: '3em' }}>Este menu ainda não tem produtos.</p>
@@ -109,19 +110,43 @@ function Capa({ menu, e, prato, qr }: { menu: MenuGerado; e: Estilo; prato: Reac
   )
 }
 
-/** Caixa «Prato do dia» no topo do menu (ou na capa do tríptico). */
-function PratoDoDia({ i, menu, e, preco }: { i: ItemMenu; menu: MenuGerado; e: Estilo; preco: (v: number) => string }) {
+/**
+ * Caixa «Prato do dia» no topo do menu (ou na capa do tríptico). Com um prato fica como sempre foi; com vários, o título passa a
+ * «Pratos do dia» e cada prato tem a sua linha.
+ */
+function PratosDoDia({ itens, menu, e, preco }: { itens: ItemMenu[]; menu: MenuGerado; e: Estilo; preco: (v: number) => string }) {
   const giz = e.seccao === 'giz'
+  const titulo = <div style={{ color: e.destaque, fontSize: '0.75em', letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 600 }}>{itens.length > 1 ? 'Pratos do dia' : 'Prato do dia'}</div>
+  const foto = (i: ItemMenu) => menu.mostrarFotografias && i.imagem && <img src={i.imagem} alt="" style={{ width: '3.6em', height: '3.6em', objectFit: 'cover', borderRadius: '0.4em' }} />
+  const linha = (i: ItemMenu) => (
+    <>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6em' }}>
+        <span style={{ flex: 1, fontSize: '1.1em', fontWeight: 600 }}>{i.nome}</span>
+        <span style={{ color: e.destaque, fontWeight: 600, whiteSpace: 'nowrap' }}>{preco(i.preco)}</span>
+      </div>
+      {menu.mostrarDescricoes && i.descricao && <div style={{ color: e.suave, fontSize: '0.85em' }}>{i.descricao}</div>}
+    </>
+  )
+  const caixa = { border: `1.5px ${giz ? 'dashed' : 'solid'} ${e.destaque}`, borderRadius: '0.6em', padding: '0.7em 0.9em', background: menu.modelo === 'Triptico' ? '#FFFFFF' : undefined, breakInside: 'avoid' as const }
+  if (itens.length === 1) {
+    const i = itens[0]
+    return (
+      <div style={{ ...caixa, display: 'flex', gap: '0.8em', alignItems: 'center' }}>
+        {foto(i)}
+        <div style={{ flex: 1, minWidth: 0 }}>{titulo}{linha(i)}</div>
+      </div>
+    )
+  }
   return (
-    <div style={{ border: `1.5px ${giz ? 'dashed' : 'solid'} ${e.destaque}`, borderRadius: '0.6em', padding: '0.7em 0.9em', display: 'flex', gap: '0.8em', alignItems: 'center', background: menu.modelo === 'Triptico' ? '#FFFFFF' : undefined, breakInside: 'avoid' }}>
-      {menu.mostrarFotografias && i.imagem && <img src={i.imagem} alt="" style={{ width: '3.6em', height: '3.6em', objectFit: 'cover', borderRadius: '0.4em' }} />}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ color: e.destaque, fontSize: '0.75em', letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 600 }}>Prato do dia</div>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6em' }}>
-          <span style={{ flex: 1, fontSize: '1.1em', fontWeight: 600 }}>{i.nome}</span>
-          <span style={{ color: e.destaque, fontWeight: 600, whiteSpace: 'nowrap' }}>{preco(i.preco)}</span>
-        </div>
-        {menu.mostrarDescricoes && i.descricao && <div style={{ color: e.suave, fontSize: '0.85em' }}>{i.descricao}</div>}
+    <div style={caixa}>
+      {titulo}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5em', marginTop: '0.3em' }}>
+        {itens.map((i) => (
+          <div key={i.id} style={{ display: 'flex', gap: '0.8em', alignItems: 'center' }}>
+            {foto(i)}
+            <div style={{ flex: 1, minWidth: 0 }}>{linha(i)}</div>
+          </div>
+        ))}
       </div>
     </div>
   )

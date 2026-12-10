@@ -169,4 +169,43 @@ public class MenusTests(AplicacaoTeste app)
         Assert.Equal(((string?)null, (int?)null), (simples.CorDestaque, simples.PratoDoDiaId));
         Assert.Null((await g.Obter<MenuGerado>($"/api/menus/{menu.Id}/gerado")).PratoDoDia);
     }
+
+    [Fact]
+    public async Task Varios_pratos_do_dia_pela_ordem_escolhida_com_limite()
+    {
+        var (g, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
+        var tabela = await (await g.Post("/api/tabelas-preco", new GuardarTabelaPreco(Unico("Dia "), null)).Esperar(HttpStatusCode.OK)).Ler<TabelaPrecoDto>();
+        var pratos = await CategoriaAsync(g, "Pratos ");
+        var caril = await ProdutoAsync(g, pratos.Id, "Caril de caranguejo", 700m, new PrecoTabelaProduto(tabela.Id, 750m));
+        var matapa = await ProdutoAsync(g, pratos.Id, "Matapa", 650m);
+        var frango = await ProdutoAsync(g, pratos.Id, "Frango à zambeziana", 600m);
+
+        var dados = Menu(Unico("Dia "), [pratos.Id], tabela: tabela.Id) with { PratosDoDia = [matapa.Id, caril.Id, matapa.Id] };
+        var menu = await (await g.Post("/api/menus", dados).Esperar(HttpStatusCode.OK)).Ler<MenuDto>();
+        Assert.Equal([matapa.Id, caril.Id], menu.PratosDoDia!);
+        Assert.Equal(matapa.Id, menu.PratoDoDiaId);
+
+        var gerado = await g.Obter<MenuGerado>($"/api/menus/{menu.Id}/gerado");
+        Assert.Equal([(matapa.Id, 650m), (caril.Id, 750m)], gerado.PratosDoDia!.Select(p => (p.Id, p.Preco)));
+        Assert.Equal(matapa.Id, gerado.PratoDoDia!.Id);
+
+        // Mudar a ordem e acrescentar um; a pré-visualização mostra o mesmo sem gravar.
+        var reordenado = dados with { PratosDoDia = [frango.Id, caril.Id, matapa.Id] };
+        var editado = await (await g.Put($"/api/menus/{menu.Id}", reordenado).Esperar(HttpStatusCode.OK)).Ler<MenuDto>();
+        Assert.Equal([frango.Id, caril.Id, matapa.Id], editado.PratosDoDia!);
+        var previsto = await (await g.Post($"/api/menus/pre-visualizar?id={menu.Id}", reordenado with { PratosDoDia = [caril.Id] }).Esperar(HttpStatusCode.OK)).Ler<MenuGerado>();
+        Assert.Equal([caril.Id], previsto.PratosDoDia!.Select(p => p.Id));
+
+        // Mais de seis, ou um produto que não existe: recusado.
+        await g.Put($"/api/menus/{menu.Id}", dados with { PratosDoDia = [.. Enumerable.Range(caril.Id, 7)] }).Esperar(HttpStatusCode.UnprocessableEntity);
+        await g.Put($"/api/menus/{menu.Id}", dados with { PratosDoDia = [caril.Id, int.MaxValue] }).Esperar(HttpStatusCode.UnprocessableEntity);
+
+        // O antigo PratoDoDiaId continua a funcionar sozinho; uma lista vazia tira a caixa.
+        var antigo = await (await g.Put($"/api/menus/{menu.Id}", dados with { PratosDoDia = null, PratoDoDiaId = caril.Id }).Esperar(HttpStatusCode.OK)).Ler<MenuDto>();
+        Assert.Equal([caril.Id], antigo.PratosDoDia!);
+        var vazio = await (await g.Put($"/api/menus/{menu.Id}", dados with { PratosDoDia = [] }).Esperar(HttpStatusCode.OK)).Ler<MenuDto>();
+        Assert.Empty(vazio.PratosDoDia!);
+        Assert.Null(vazio.PratoDoDiaId);
+        Assert.Empty((await g.Obter<MenuGerado>($"/api/menus/{menu.Id}/gerado")).PratosDoDia!);
+    }
 }

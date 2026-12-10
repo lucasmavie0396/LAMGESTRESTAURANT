@@ -137,8 +137,10 @@ export interface Menu {
   /** «#RRGGBB» no lugar da cor do modelo; null = a do modelo. */
   corDestaque?: string | null
   letraGrande?: boolean
-  /** Produto da caixa «Prato do dia»; null = sem destaque. */
+  /** O primeiro dos pratos do dia (antigo: um só); null = nenhum. */
   pratoDoDiaId?: number | null
+  /** Produtos da caixa «Prato(s) do dia», pela ordem; vazio = sem destaque. */
+  pratosDoDia?: number[]
 }
 
 export interface ItemMenu { id: number; nome: string; descricao: string | null; preco: number; imagem: string | null }
@@ -164,4 +166,6 @@ export interface MenuGerado {
   corDestaque?: string | null
   letraGrande?: boolean
   pratoDoDia?: ItemMenu | null
+  /** Pratos do dia pela ordem do menu (os indisponíveis já ficaram de fora). */
+  pratosDoDia?: ItemMenu[]
 }

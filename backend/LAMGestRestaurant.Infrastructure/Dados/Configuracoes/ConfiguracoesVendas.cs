@@ -444,6 +444,17 @@ public class MenuConfig : IEntityTypeConfiguration<Menu>
         e.HasOne(x => x.TabelaPreco).WithMany().HasForeignKey(x => x.TabelaPrecoId).OnDelete(DeleteBehavior.Restrict);
         e.HasMany(x => x.Categorias).WithOne().HasForeignKey(x => x.MenuId).OnDelete(DeleteBehavior.Cascade);
         e.HasMany(x => x.ProdutosOcultos).WithOne().HasForeignKey(x => x.MenuId).OnDelete(DeleteBehavior.Cascade);
+        e.HasMany(x => x.PratosDoDia).WithOne().HasForeignKey(x => x.MenuId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class MenuPratoDoDiaConfig : IEntityTypeConfiguration<MenuPratoDoDia>
+{
+    public void Configure(EntityTypeBuilder<MenuPratoDoDia> e)
+    {
+        e.ToTable("MenusPratosDoDia");
+        e.HasOne<Produto>().WithMany().HasForeignKey(x => x.ProdutoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.MenuId, x.ProdutoId }).IsUnique();
     }
 }
 

@@ -21,12 +21,13 @@ async function catalogo(request: APIRequestContext, sufixo: string) {
   await produto('Camarão grelhado', 'Com arroz e salada', mariscos.id, 1250)
   const lagosta = await produto('Lagosta', 'Ao peso', mariscos.id, 3000)
   await produto('Matapa com caranguejo', null, mariscos.id, 650)
-  await produto('Frango à zambeziana', 'Com xima', carnes.id, 550)
+  const frango = await produto('Frango à zambeziana', 'Com xima', carnes.id, 550)
   await produto('Cerveja 2M', null, bebidas.id, 90)
-  return { pratos, mariscos, carnes, bebidas, lagosta }
+  return { pratos, mariscos, carnes, bebidas, lagosta, frango }
 }
 
 test('menu: criar no ecrã com categorias e produtos de fora, imprimir e abrir pelo QR sem sessão', async ({ page, browser }) => {
+  test.setTimeout(240_000)
   await entrar(page)
   await expect(page.getByText('Ligado ao servidor')).toBeVisible()
   const sufixo = String(Date.now()).slice(-5)
@@ -92,6 +93,32 @@ test('menu: criar no ecrã com categorias e produtos de fora, imprimir e abrir p
     if (novo) await expect(page.getByText('Prato do dia')).toBeVisible()
     if (CAPTURAS) await page.screenshot({ path: join(CAPTURAS, `menu-${modelo}.png`), fullPage: true })
   }
+
+  // Vários pratos do dia: a caixa passa a «Pratos do dia», com um por linha e pela ordem escolhida.
+  for (const modelo of ['Classico', 'Triptico']) {
+    const r = await page.request.put(`/api/menus/${menu.id}`, { data: { ...corpo, modelo, papel: 'A4', pratosDoDia: [c.frango.id, c.lagosta.id] } })
+    expect(r.ok()).toBeTruthy()
+    await page.setViewportSize(modelo === 'Triptico' ? { width: 1123, height: 794 } : { width: 794, height: 1123 })
+    await page.goto(`/menu/${menu.chavePublica}`)
+    await expect(page.getByText('Pratos do dia')).toBeVisible()
+    await expect(page.getByText('Lagosta')).toBeVisible()
+    if (CAPTURAS) await page.screenshot({ path: join(CAPTURAS, `menu-${modelo}-varios-pratos.png`), fullPage: true })
+  }
+
+  // Na ficha do menu: a lista dos escolhidos, mudar a ordem e tirar.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/produtos')
+  await page.getByRole('tab', { name: 'Menus' }).click()
+  await page.getByRole('listitem').filter({ hasText: menu.nome }).getByRole('button', { name: 'Editar' }).click()
+  const lista = page.getByRole('list', { name: 'Pratos do dia escolhidos' })
+  await expect(lista.getByRole('listitem')).toHaveText([/Frango à zambeziana/, /Lagosta/])
+  await page.getByRole('button', { name: 'Subir Lagosta' }).click()
+  await expect(lista.getByRole('listitem')).toHaveText([/Lagosta/, /Frango à zambeziana/])
+  if (CAPTURAS) await page.getByRole('dialog').screenshot({ path: join(CAPTURAS, 'menu-ficha-pratos-do-dia.png') })
+  await page.getByRole('button', { name: 'Tirar Frango à zambeziana' }).click()
+  await expect(lista.getByRole('listitem')).toHaveText([/Lagosta/])
+  await page.getByLabel('Pratos do dia (opcional)').selectOption({ label: 'Frango à zambeziana' })
+  await expect(lista.getByRole('listitem')).toHaveText([/Lagosta/, /Frango à zambeziana/])
 
   if (CAPTURAS) {
     await page.setViewportSize({ width: 390, height: 844 })

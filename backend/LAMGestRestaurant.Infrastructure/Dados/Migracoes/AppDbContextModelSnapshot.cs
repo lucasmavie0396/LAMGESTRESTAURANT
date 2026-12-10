@@ -1201,6 +1201,33 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.ToTable("MenusCategorias", (string)null);
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.MenuPratoDoDia", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("MenuId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProdutoId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProdutoId");
+
+                    b.HasIndex("MenuId", "ProdutoId")
+                        .IsUnique();
+
+                    b.ToTable("MenusPratosDoDia", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.MenuProdutoOculto", b =>
                 {
                     b.Property<int>("Id")
@@ -4807,6 +4834,21 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.MenuPratoDoDia", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Menu", null)
+                        .WithMany("PratosDoDia")
+                        .HasForeignKey("MenuId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Produto", null)
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.MenuProdutoOculto", b =>
                 {
                     b.HasOne("LAMGestRestaurant.Domain.Catalogo.Menu", null)
@@ -5900,6 +5942,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.Menu", b =>
                 {
                     b.Navigation("Categorias");
+
+                    b.Navigation("PratosDoDia");
 
                     b.Navigation("ProdutosOcultos");
                 });

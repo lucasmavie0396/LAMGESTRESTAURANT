@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Copy, ExternalLink, Loader2, Monitor, Pencil, Plus, Power, Printer, QrCode, RefreshCw } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, ExternalLink, Loader2, Monitor, Pencil, Plus, Power, Printer, QrCode, RefreshCw, X } from 'lucide-react'
 import { api, query } from '../../api/cliente'
 import { Alerta, Carregando, Confirmacao, Etiqueta, Modal, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -116,8 +116,12 @@ interface Formulario {
   /** null = a cor do modelo. */
   corDestaque: string | null
   letraGrande: boolean
-  pratoDoDiaId: number | null
+  /** Pratos do dia pela ordem (até MAX_PRATOS). */
+  pratosDoDia: number[]
 }
+
+/** Máximo de pratos do dia (o mesmo do servidor). */
+const MAX_PRATOS = 6
 
 const formularioDe = (m: Menu | null): Formulario => ({
   nome: m?.nome ?? '',
@@ -135,7 +139,7 @@ const formularioDe = (m: Menu | null): Formulario => ({
   produtosOcultos: m?.produtosOcultos ?? [],
   corDestaque: m?.corDestaque ?? null,
   letraGrande: m?.letraGrande ?? false,
-  pratoDoDiaId: m?.pratoDoDiaId ?? null,
+  pratosDoDia: m?.pratosDoDia ?? (m?.pratoDoDiaId ? [m.pratoDoDiaId] : []),
 })
 
 const corpoDe = (f: Formulario) => ({ ...f, nome: f.nome.trim() || 'Menu', titulo: f.titulo.trim() || null, rodape: f.rodape.trim() || null })
@@ -244,11 +248,7 @@ function EditorMenu({ menu, aoFechar }: { menu: Menu | null; aoFechar: (ok?: boo
                   : <span className="text-sm text-slate-600">A do modelo</span>}
               </div>
             </div>
-            <div><label htmlFor="mnPrato" className="rotulo">Prato do dia (opcional)</label>
-              <select id="mnPrato" className="campo" value={f.pratoDoDiaId ?? ''} onChange={(e) => mudar('pratoDoDiaId', e.target.value ? Number(e.target.value) : null)}>
-                <option value="">Sem prato do dia</option>
-                {[...(produtos.dados ?? [])].sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-              </select></div>
+            <PratosDoDia escolhidos={f.pratosDoDia} produtos={produtos.dados ?? []} mudar={(v) => mudar('pratosDoDia', v)} />
           </div>
           <div><label htmlFor="mnRodape" className="rotulo">Nota no fim (opcional)</label>
             <input id="mnRodape" className="campo" maxLength={300} value={f.rodape} onChange={(e) => mudar('rodape', e.target.value)} /></div>
@@ -456,4 +456,43 @@ function JanelaQr({ menu, podeGerir, aoFechar }: { menu: Menu; podeGerir: boolea
 
 function escapar(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+}
+
+/** Pratos do dia do menu: a lista pela ordem (subir, descer, tirar) e uma lista para acrescentar mais, até ao máximo. */
+function PratosDoDia({ escolhidos, produtos, mudar }: { escolhidos: number[]; produtos: Produto[]; mudar: (v: number[]) => void }) {
+  const nome = (id: number) => produtos.find((p) => p.id === id)?.nome ?? `Produto ${id}`
+  const mover = (i: number, d: number) => {
+    const v = [...escolhidos]
+    ;[v[i], v[i + d]] = [v[i + d], v[i]]
+    mudar(v)
+  }
+  const livres = [...produtos].filter((p) => !escolhidos.includes(p.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))
+  return (
+    <div>
+      <label htmlFor="mnPrato" className="rotulo">Pratos do dia (opcional)</label>
+      {escolhidos.length > 0 && (
+        <ol className="mb-2 space-y-1" aria-label="Pratos do dia escolhidos">
+          {escolhidos.map((id, i) => (
+            <li key={id} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-sm">
+              <span className="min-w-0 flex-1 truncate">{nome(id)}</span>
+              <button type="button" className="rounded p-1 hover:bg-slate-100 disabled:opacity-30" disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${nome(id)}`} title="Subir">
+                <ArrowUp className="h-4 w-4" aria-hidden /></button>
+              <button type="button" className="rounded p-1 hover:bg-slate-100 disabled:opacity-30" disabled={i === escolhidos.length - 1} onClick={() => mover(i, 1)} aria-label={`Descer ${nome(id)}`} title="Descer">
+                <ArrowDown className="h-4 w-4" aria-hidden /></button>
+              <button type="button" className="rounded p-1 text-red-700 hover:bg-red-50" onClick={() => mudar(escolhidos.filter((x) => x !== id))} aria-label={`Tirar ${nome(id)}`} title="Tirar">
+                <X className="h-4 w-4" aria-hidden /></button>
+            </li>
+          ))}
+        </ol>
+      )}
+      {escolhidos.length < MAX_PRATOS
+        ? (
+          <select id="mnPrato" className="campo" value="" onChange={(e) => e.target.value && mudar([...escolhidos, Number(e.target.value)])}>
+            <option value="">{escolhidos.length === 0 ? 'Sem prato do dia' : '+ Acrescentar prato'}</option>
+            {livres.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
+        )
+        : <p className="text-sm text-slate-600">No máximo {MAX_PRATOS} pratos do dia.</p>}
+    </div>
+  )
 }

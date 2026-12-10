@@ -770,6 +770,12 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Migration `MenusMaisModelos` só aditiva (Menus.CorDestaque, LetraGrande, PratoDoDiaId); testes `MenusTests` (3), `modelos.test.ts` e E2E `04-menus.spec.ts` (abre os seis modelos novos com o prato do dia)
 - [ ] Confirmar no restaurante: impressão do tríptico (dobra) e da letra «Quadro de giz» na impressora
 
+## Menus: vários pratos do dia (10/12/2026)
+- [x] Na ficha do menu, «Pratos do dia (opcional)»: lista dos escolhidos (subir, descer, tirar) e «+ Acrescentar prato», até 6 por menu
+- [x] No menu: com um prato a caixa fica como antes; com vários, o título passa a «Pratos do dia» e cada prato tem a sua linha (no topo, ou na capa do tríptico), pela ordem escolhida e com o preço da tabela do menu; os inactivos e (com «Esconder os esgotados») os esgotados ficam de fora
+- [x] Migration `VariosPratosDoDia` só aditiva: tabela `MenusPratosDoDia` (menu, produto, ordem), com o prato do dia que cada menu já tinha copiado para lá; `Menus.PratoDoDiaId` fica com o primeiro e o pedido antigo (só `pratoDoDiaId`) continua a ser aceite
+- [x] Testes: `MenusTests` (ordem, repetidos, limite, produto inexistente, pedido antigo, lista vazia, pré-visualização) e E2E `04-menus.spec.ts` (caixa com dois pratos no Clássico e no tríptico; subir, tirar e acrescentar na ficha)
+
 ## Bip da impressora ao imprimir um pedido (09/12/2026)
 - [x] Configurações → Impressoras, nas de Cozinha, Bar e Outro centro em impressão directa (talão de 58/80 mm): «Bip ao imprimir um pedido», com «Tipo de bip» (Normal: Epson, Xprinter e compatíveis, `ESC B`; Campainha ligada na ficha da gaveta, `ESC p`; Star, `BEL`), «Número de bips» (1 a 9, 3 por omissão) e «Testar bip» (só o bip, sem papel, com o que está escolhido na ficha)
 - [x] Apita nos talões de pedido novo, anulação e alteração; não nas reimpressões; só na primeira cópia; nunca em PDF nem nas impressoras de caixa/etiquetas. O comando segue junto com o corte do papel (servidor e agentes dos postos; agentes antigos ignoram-no até serem actualizados)
@@ -786,7 +792,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Testes `AcessoRemotoTests` (endereço, token, regras de fora, auditoria, túnel com programa simulado) e E2E `06-acesso-remoto.spec.ts`
 - [x] Gerador de licenças: menu Acesso remoto → Conta Cloudflare (domínio, conta, token da API cifrado por DPAPI, porta; verificado na Cloudflare) e separador «Acesso remoto» por cliente: criar o túnel `lamgest-<NUIT>` + endereço no DNS pela API (repetível; nunca substitui DNS alheio), copiar a mensagem com o código `LAMGEST-REMOTO:`, abrir o link e apagar (com motivo); tabela `AcessosRemotos` (só acrescenta; o token não fica guardado) e histórico
 - [x] LAMGest: campo «Código de acesso remoto» + «Usar código» (guarda endereço e token e liga); o formato do código é partilhado (`LAMGestRestaurant.Licenciamento/CodigoAcessoRemoto`)
-- [x] Setup: `criar-setup.ps1` põe `publicarcloudflared.exe` (descarregado à mão, só com assinatura válida da Cloudflare) na pasta `cloudflared` da instalação
+- [x] Setup: `criar-setup.ps1` põe `publicar\cloudflared.exe` (descarregado à mão, só com assinatura válida da Cloudflare) na pasta `cloudflared` da instalação
 - [x] Testes: gerador (API da Cloudflare simulada, conta, subdomínio, código, base) e backend (código aceite/recusado)
-- [ ] Descarregar o cloudflared para `publicarcloudflared.exe` antes do próximo Setup
+- [x] Descarregar o cloudflared para `publicar\cloudflared.exe` antes do próximo Setup
 - [ ] Criar o domínio e o token da API na Cloudflare, configurar no gerador e experimentar num restaurante real

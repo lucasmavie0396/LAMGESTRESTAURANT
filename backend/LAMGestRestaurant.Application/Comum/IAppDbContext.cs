@@ -28,6 +28,7 @@ public interface IAppDbContext
     DbSet<Menu> Menus { get; }
     DbSet<MenuCategoria> MenusCategorias { get; }
     DbSet<MenuProdutoOculto> MenusProdutosOcultos { get; }
+    DbSet<MenuPratoDoDia> MenusPratosDoDia { get; }
     DbSet<GrupoAcompanhamentos> GruposAcompanhamentos { get; }
     DbSet<OpcaoAcompanhamento> OpcoesAcompanhamento { get; }
     DbSet<ProdutoGrupoAcompanhamentos> ProdutosGruposAcompanhamentos { get; }

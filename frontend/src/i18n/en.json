@@ -3395,4 +3395,15 @@
 "Começar no {0}":"Start at {0}",
 "{0} mesa":"{0} table",
 "{0} horizontal":"{0} landscape",
-"O número de bips tem de ser de 1 a {0}.":"The number of beeps must be from 1 to {0}."}}
+"O número de bips tem de ser de 1 a {0}.":"The number of beeps must be from 1 to {0}.",
+"Pratos do dia (opcional)":"Dishes of the day (optional)",
+"Pratos do dia escolhidos":"Chosen dishes of the day",
+"Pratos do dia":"Dishes of the day",
+"+ Acrescentar prato":"+ Add dish",
+"Subir":"Move up",
+"Descer":"Move down",
+"Tirar":"Remove",
+"Tirar {0}":"Remove {0}",
+"No máximo":"At most",
+"pratos do dia.":"dishes of the day."}
+}
