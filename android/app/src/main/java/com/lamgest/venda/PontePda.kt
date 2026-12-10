@@ -12,7 +12,14 @@ class PontePda(
     private val lerComCamara: () -> Unit,
     private val mudarDeLoja: (String) -> Unit,
     private val nfc: LeitorNfc,
+    private val bloqueado: (String) -> Unit = {},
 ) {
+    /** O servidor recusou este aparelho (bloqueado ou retirado em Configurações → Postos): mostra o motivo. */
+    @JavascriptInterface fun aparelhoBloqueado(mensagem: String) = bloqueado(mensagem)
+
+    /** Nome deste aparelho (registo dos tablets). */
+    @JavascriptInterface fun nomeAparelho(): String = config.nomeAparelho
+
     @JavascriptInterface fun terminalId(): Int = config.terminalId
     @JavascriptInterface fun posto(): String = config.posto
     @JavascriptInterface fun destino(): String = config.destino

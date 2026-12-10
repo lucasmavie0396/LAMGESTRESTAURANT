@@ -22,13 +22,21 @@ class Config(contexto: Context) {
         val posto: String,
         /** Autoridade local do servidor (Base64, DER) para o HTTPS; vazio = loja em HTTP. */
         val certificado: String = "",
+        /**
+         * Token deste aparelho no servidor (registo dos tablets). Vazio = emparelhado por uma versão antiga da app (tem de
+         * emparelhar de novo); [SEM_REGISTO] = servidor antigo, sem registo de aparelhos.
+         */
+        val aparelhoToken: String = "",
     ) {
         fun json(): JSONObject = JSONObject().put("id", id).put("nome", nome).put("servidor", servidor)
             .put("servidorExterno", servidorExterno).put("terminalId", terminalId).put("posto", posto).put("certificado", certificado)
+            .put("aparelhoToken", aparelhoToken)
 
         companion object {
+            const val SEM_REGISTO = "-"
+
             fun de(o: JSONObject) = Loja(o.optString("id"), o.optString("nome"), o.optString("servidor"), o.optString("servidorExterno"),
-                o.optInt("terminalId"), o.optString("posto"), o.optString("certificado"))
+                o.optInt("terminalId"), o.optString("posto"), o.optString("certificado"), o.optString("aparelhoToken"))
         }
     }
 
@@ -84,6 +92,17 @@ class Config(contexto: Context) {
     val certificado: String get() = lojaActual?.certificado ?: ""
 
     val terminalId: Int get() = lojaActual?.terminalId ?: 0
+
+    /** Token deste aparelho na loja actual (vazio ou [Loja.SEM_REGISTO] = sem token). */
+    val aparelhoToken: String get() = lojaActual?.aparelhoToken?.takeIf { it != Loja.SEM_REGISTO } ?: ""
+
+    /** Loja emparelhada (com posto) por uma versão antiga da app: falta registar o aparelho. */
+    val faltaRegistar: Boolean get() = lojaActual?.let { it.terminalId > 0 && it.aparelhoToken.isEmpty() } ?: false
+
+    /** Nome deste aparelho (ex.: Tablet Sala 1), proposto ao emparelhar. */
+    var nomeAparelho: String
+        get() = prefs.getString("nomeAparelho", "") ?: ""
+        set(valor) = prefs.edit().putString("nomeAparelho", valor).apply()
     val posto: String get() = lojaActual?.posto ?: ""
 
     /** Aparelho de gestor: recebe as outras lojas ligadas e mostra o seletor de lojas. */

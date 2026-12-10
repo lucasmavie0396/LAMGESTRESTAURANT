@@ -27,8 +27,10 @@ public partial class ServicoPedidos(
     Impressao.IFilaImpressao impressao,
     Catalogo.ServicoAcompanhamentos acompanhamentos,
     Catalogo.ServicoPromocoes promocoes,
-    TimeProvider relogio)
+    TimeProvider relogio,
+    IAparelhoActual aparelhoActual)
 {
+    private readonly IAparelhoActual aparelhoActual = aparelhoActual;
     // Dependências em campos: o serviço está dividido em ficheiros parciais (ServicoPedidos.*.cs) por assunto.
     private readonly IAppDbContext db = db;
     private readonly IUtilizadorActual actual = actual;
@@ -87,8 +89,10 @@ public partial class ServicoPedidos(
                 break;
             case TipoPedido.Mesa:
                 mesa = await PrepararMesaAsync(dados.MesaId, dados.ConfirmarMesaReservada);
-                if (!await Sala.ServicoSala.ZonaNoPostoAsync(db, mesa.ZonaId, dados.TerminalId))
-                    throw new RegraNegocioException($"A mesa {mesa.Nome} é de uma zona que não está disponível neste posto.");
+                if (!await Sala.ServicoSala.ZonaNoPostoAsync(db, mesa.ZonaId, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId, aparelhoActual.Aparelho?.Zonas))
+                    throw new RegraNegocioException(aparelhoActual.Aparelho is { Zonas.Count: > 0 } ap
+                        ? $"A mesa {mesa.Nome} é de uma zona que não está disponível neste aparelho ({ap.Nome})."
+                        : $"A mesa {mesa.Nome} é de uma zona que não está disponível neste posto.");
                 pedido.MesaId = mesa.Id;
                 pedido.ZonaId = mesa.ZonaId;
                 pedido.TabelaPrecoId = await TabelaDaZonaAsync(mesa.ZonaId);

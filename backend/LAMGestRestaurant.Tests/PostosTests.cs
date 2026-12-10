@@ -103,7 +103,7 @@ public class PostosTests(AplicacaoTeste app)
             }
             // A app de venda emparelha sem sessão e recebe o posto; com um código errado é recusada.
             var anonimo = app.CreateClient();
-            var emparelhado = await (await anonimo.Post("/api/tablets/emparelhar", new Emparelhar(codigoA.Codigo)).Esperar(HttpStatusCode.OK)).Ler<PostoEmparelhado>();
+            var emparelhado = await (await anonimo.Post("/api/tablets/emparelhar", new Emparelhar(codigoA.Codigo, "Tablet Sala", "Sunmi V2", "1.9")).Esperar(HttpStatusCode.OK)).Ler<PostoEmparelhado>();
             Assert.Equal((a.Id, a.Nome), (emparelhado.TerminalId, emparelhado.Nome));
             await anonimo.Post("/api/tablets/emparelhar", new Emparelhar("AAAA-BBBB")).Esperar(HttpStatusCode.UnprocessableEntity);
             await using (var db = app.CriarContexto())

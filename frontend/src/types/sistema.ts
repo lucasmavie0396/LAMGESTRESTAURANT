@@ -11,6 +11,8 @@ export interface PostoEstado {
   agenteRegistado: boolean; agenteLigado: boolean; agenteVistoEmUtc: string | null; agenteVersao: string | null; impressorasWindows: string[]
   impressorasConfiguradas: string[]
   ligacaoTablets: boolean; tabletsCodigoGeradoEmUtc: string | null
+  /** Máximo de tablets activos (0 = sem limite) e quantos estão activos. */
+  tabletsMaximo?: number; tabletsActivos?: number
   visor?: VisorPosto
   /** Ecrã do posto: modo táctil e tamanho do sistema em %. */
   ecra?: { tactil: boolean; escala: number }
@@ -120,3 +122,13 @@ export interface TransferenciaArmazem {
   utilizador: string | null; motivo: string | null; valor: number
 }
 export interface RelatorioTransferencias { desde: string; ate: string; armazem: string | null; linhas: TransferenciaArmazem[]; porPercurso: LinhaValor[] }
+
+export type EstadoAparelho = 'Activo' | 'Bloqueado' | 'Removido'
+/** Tablet/telemóvel com a app de venda (Configurações → Postos). */
+export interface Aparelho {
+  id: number; terminalId: number; posto: string; nome: string; modelo: string | null; versaoApp: string | null; estado: EstadoAparelho
+  emparelhadoEmUtc: string; online: boolean; vistoEmUtc: string | null; vistoEndereco: string | null; vistoPor: string | null
+  bloqueadoEmUtc: string | null; bloqueadoPor: string | null; motivoBloqueio: string | null
+  /** Zonas de mesas próprias (vazio = as do posto). */
+  zonas: number[]
+}

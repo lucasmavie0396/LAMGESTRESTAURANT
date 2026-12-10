@@ -34,3 +34,12 @@ export function documentoVenda(numero: string | null | undefined): string {
   if (numero.startsWith('FT-')) return `Fatura a crédito ${numero}`
   return numero.startsWith('VD-') ? `Venda a dinheiro ${numero}` : `Recibo ${numero}`
 }
+
+/** Há quanto tempo (texto curto): «agora», «há 5 min», «há 3 h» ou a data. */
+export function haQuanto(isoUtc: string) {
+  const minutos = Math.max(0, Math.round((Date.now() - new Date(isoUtc).getTime()) / 60_000))
+  if (minutos < 1) return 'agora'
+  if (minutos < 60) return `há ${minutos} min`
+  const horas = Math.round(minutos / 60)
+  return horas < 48 ? `há ${horas} h` : formatarDataHora(isoUtc)
+}

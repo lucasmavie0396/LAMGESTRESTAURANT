@@ -45,6 +45,7 @@ public interface IAppDbContext
     DbSet<TransferenciaMesa> TransferenciasMesa { get; }
 
     DbSet<Terminal> Terminais { get; }
+    DbSet<Aparelho> Aparelhos { get; }
     DbSet<MetodoPagamento> MetodosPagamento { get; }
     DbSet<SessaoCaixa> SessoesCaixa { get; }
     DbSet<DiaOperacao> DiasOperacao { get; }

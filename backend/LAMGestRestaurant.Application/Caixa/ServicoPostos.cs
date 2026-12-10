@@ -18,7 +18,10 @@ public sealed record PostoEstadoDto(
     EcraPostoDto? Ecra = null,
     BalancaPostoDto? Balanca = null,
     /// <summary>Posto do próprio servidor (abre por localhost), criado pelo instalador.</summary>
-    bool DoServidor = false);
+    bool DoServidor = false,
+    /// <summary>Máximo de tablets activos (0 = sem limite) e quantos estão activos.</summary>
+    int TabletsMaximo = 0,
+    int TabletsActivos = 0);
 
 /// <summary>Ecrã do posto: modo táctil e tamanho do sistema em % (o navegador do posto recebe-o no sinal de presença).</summary>
 public sealed record EcraPostoDto(bool Tactil, int Escala)
@@ -31,10 +34,8 @@ public sealed record CodigoTablets(int TerminalId, string Codigo, DateTime Gerad
 
 public sealed record DefinirTablets(bool Activo);
 
-public sealed record Emparelhar(string? Codigo);
-
-/// <summary>Posto a que a app de venda ficou ligada.</summary>
-public sealed record PostoEmparelhado(int TerminalId, int? Numero, string Nome, string? Endereco = null);
+/// <summary>Posto a que a app de venda ficou ligada; <see cref="Token"/> é o token do aparelho (só desta vez).</summary>
+public sealed record PostoEmparelhado(int TerminalId, int? Numero, string Nome, string? Endereco = null, int? AparelhoId = null, string? Token = null);
 
 /// <summary>
 /// Postos (computadores) registados: o navegador de cada posto envia um sinal a cada minuto (online = sinal há menos de
@@ -42,7 +43,8 @@ public sealed record PostoEmparelhado(int TerminalId, int? Numero, string Nome, 
 /// Um posto pode ser escolhido para a ligação dos tablets (app Android, mais tarde): fica com um código de emparelhamento
 /// (guardado só em hash) que os tablets usarão, juntamente com o endereço do servidor na rede.
 /// </summary>
-public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditoria auditoria, IConsultaUtilizadores utilizadores, TimeProvider relogio)
+public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditoria auditoria, IConsultaUtilizadores utilizadores, TimeProvider relogio,
+    ServicoAparelhos aparelhos)
 {
     public static readonly TimeSpan Online = TimeSpan.FromMinutes(2);
     /// <summary>Sinais mais próximos do que isto (do mesmo utilizador e endereço) não se gravam.</summary>
@@ -92,7 +94,8 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
             {
                 t.Id, t.Numero, t.Nome, t.Descricao, t.Activo, t.VistoEmUtc, t.VistoUtilizadorId, t.VistoEndereco,
                 AgenteRegistado = t.AgenteTokenHash != null, t.AgenteVistoEmUtc, t.AgenteVersao, t.AgenteImpressoras,
-                t.LigacaoTablets, t.TabletsCodigoGeradoEmUtc,
+                t.LigacaoTablets, t.TabletsCodigoGeradoEmUtc, t.TabletsMaximo,
+                TabletsActivos = db.Aparelhos.Count(a => a.TerminalId == t.Id && a.Estado == EstadoAparelho.Activo),
                 t.EcraTactil, t.EcraEscala,
                 t.BalancaModo, t.BalancaPorta, t.BalancaVelocidade, t.BalancaFormato,
                 t.VisorTipo, t.VisorPorta, t.VisorProtocolo, t.VisorVelocidade, t.VisorColunas, t.VisorEcra, t.VisorChave, t.AgentePortas, t.AgenteEcras,
@@ -115,7 +118,7 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
                 p.AgenteRegistado ? ServicoVisor.Lista<PortaSerie>(p.AgentePortas) : [], p.AgenteRegistado ? ServicoVisor.Lista<EcraPosto>(p.AgenteEcras) : []),
             new EcraPostoDto(p.EcraTactil, p.EcraEscala),
             new BalancaPostoDto(p.BalancaModo, p.BalancaPorta, p.BalancaVelocidade, p.BalancaFormato),
-            p.Id == doServidor))];
+            p.Id == doServidor, p.TabletsMaximo, p.TabletsActivos))];
     }
 
     /// <summary>
@@ -173,13 +176,14 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
         await PostoDoCodigoAsync(codigo, ct) is not null;
 
     /// <summary>Emparelhamento da app de venda: o código indica o posto a que o dispositivo fica ligado (caixa e impressoras desse posto).</summary>
-    public async Task<PostoEmparelhado> EmparelharAsync(string? codigo, System.Net.IPAddress? tablet, IReadOnlyList<Subrede> subredes, CancellationToken ct = default)
+    public async Task<PostoEmparelhado> EmparelharAsync(Emparelhar dados, System.Net.IPAddress? tablet, IReadOnlyList<Subrede> subredes, CancellationToken ct = default)
     {
-        var posto = await PostoDoCodigoAsync(codigo, ct)
+        var posto = await PostoDoCodigoAsync(dados.Codigo, ct)
             ?? throw new RegraNegocioException("Código de emparelhamento inválido. Gere um código novo em Configurações → Postos.");
         if (RedeLocal.ErroEmparelhamento(tablet, posto.Endereco, posto.Nome, subredes) is { } erro)
             throw new RegraNegocioException(erro);
-        return posto;
+        var (id, token) = await aparelhos.RegistarAsync(posto.TerminalId, dados, tablet?.ToString(), ct);
+        return posto with { AparelhoId = id, Token = token };
     }
 
     private async Task<PostoEmparelhado?> PostoDoCodigoAsync(string? codigo, CancellationToken ct)
@@ -189,7 +193,7 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
             return null;
         var hash = ServicoAgentes.Hash(normalizado);
         return await db.Terminais.AsNoTracking().Where(t => t.Activo && t.LigacaoTablets && t.TabletsCodigoHash == hash)
-            .Select(t => new PostoEmparelhado(t.Id, t.Numero, t.Nome, t.VistoEndereco)).FirstOrDefaultAsync(ct);
+            .Select(t => new PostoEmparelhado(t.Id, t.Numero, t.Nome, t.VistoEndereco, null, null)).FirstOrDefaultAsync(ct);
     }
 
     private CodigoTablets NovoCodigo(Domain.Caixa.Terminal t)

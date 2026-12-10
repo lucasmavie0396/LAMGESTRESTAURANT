@@ -69,18 +69,23 @@ public record SugestaoSerieMesas(string Prefixo, int ProximoNumero, string? Ulti
 public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActual actual, IConsultaUtilizadores utilizadores)
 {
     /// <summary>Zonas; com <paramref name="terminalId"/> (o posto que pede), só as que aparecem nesse posto.</summary>
-    public async Task<IReadOnlyList<ZonaDto>> ListarZonasAsync(bool incluirInactivas, CancellationToken ct, int? terminalId = null) =>
+    /// <param name="zonasAparelho">Zonas próprias do tablet que pede (vazio/null = as do posto).</param>
+    public async Task<IReadOnlyList<ZonaDto>> ListarZonasAsync(bool incluirInactivas, CancellationToken ct, int? terminalId = null, IReadOnlyList<int>? zonasAparelho = null) =>
         await db.Zonas.AsNoTracking()
             .Where(z => incluirInactivas || z.Activo)
-            .Where(z => terminalId == null || !z.Postos.Any() || z.Postos.Any(p => p.TerminalId == terminalId))
+            .Where(z => zonasAparelho != null && zonasAparelho.Count > 0
+                ? zonasAparelho.Contains(z.Id)
+                : terminalId == null || !z.Postos.Any() || z.Postos.Any(p => p.TerminalId == terminalId))
             .OrderBy(z => z.Ordem).ThenBy(z => z.Nome)
             .Select(z => new ZonaDto(z.Id, z.Nome, z.Ordem, z.Activo, db.Mesas.Count(m => m.ZonaId == z.Id && m.Activo), z.TabelaPrecoId,
                 z.TabelaPreco != null ? z.TabelaPreco.Nome : null, z.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList()))
             .ToListAsync(ct);
 
     /// <summary>A zona aparece neste posto? (sem posto conhecido, ou zona sem postos escolhidos: sim)</summary>
-    public static async Task<bool> ZonaNoPostoAsync(IAppDbContext db, int zonaId, int? terminalId) =>
-        terminalId is not int t || !await db.Zonas.AnyAsync(z => z.Id == zonaId && z.Postos.Any() && !z.Postos.Any(p => p.TerminalId == t));
+    /// <remarks>Com zonas próprias do tablet (<paramref name="zonasAparelho"/>), só essas.</remarks>
+    public static async Task<bool> ZonaNoPostoAsync(IAppDbContext db, int zonaId, int? terminalId, IReadOnlyList<int>? zonasAparelho = null) =>
+        zonasAparelho is { Count: > 0 } ? zonasAparelho.Contains(zonaId)
+            : terminalId is not int t || !await db.Zonas.AnyAsync(z => z.Id == zonaId && z.Postos.Any() && !z.Postos.Any(p => p.TerminalId == t));
 
     private async Task<List<int>> ValidarPostosAsync(IReadOnlyList<int> postos)
     {
@@ -152,10 +157,12 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
     }
 
     /// <summary>Mesas; com <paramref name="terminalId"/> (o posto que pede), só as das zonas que aparecem nesse posto.</summary>
-    public async Task<IReadOnlyList<MesaDto>> ListarMesasAsync(int? zonaId, bool incluirInactivas, CancellationToken ct, int? terminalId = null) =>
+    public async Task<IReadOnlyList<MesaDto>> ListarMesasAsync(int? zonaId, bool incluirInactivas, CancellationToken ct, int? terminalId = null, IReadOnlyList<int>? zonasAparelho = null) =>
         await Projectar(db.Mesas.AsNoTracking()
                 .Where(m => (incluirInactivas || m.Activo) && (zonaId == null || m.ZonaId == zonaId))
-                .Where(m => terminalId == null || !db.Zonas.Any(z => z.Id == m.ZonaId && z.Postos.Any() && !z.Postos.Any(p => p.TerminalId == terminalId))), ct);
+                .Where(m => zonasAparelho != null && zonasAparelho.Count > 0
+                    ? zonasAparelho.Contains(m.ZonaId)
+                    : terminalId == null || !db.Zonas.Any(z => z.Id == m.ZonaId && z.Postos.Any() && !z.Postos.Any(p => p.TerminalId == terminalId))), ct);
 
     public async Task<MesaDto> ObterMesaAsync(int id) =>
         (await Projectar(db.Mesas.AsNoTracking().Where(m => m.Id == id))).FirstOrDefault()

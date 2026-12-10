@@ -817,3 +817,12 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Relatório novo **Consumo interno** (ecrã, exportação e documento imprimível): valor de venda, custo, por tipo, por pessoa (com assinatura no documento), por produto, por dia, pedido a pedido e anulados
 - [x] Fecho do dia com «Consumo interno (não é venda)» por tipo; Financeiro com o custo do consumo interno descontado do resultado estimado; Lista de vendas com o filtro «Consumo interno»
 - [x] Migration `ConsumoInterno` só aditiva (colunas novas em Pedidos); testes `ConsumoInternoTests`, `ModalConsumoInterno.test.tsx` e E2E em `02-vendas.spec.ts`
+
+## Registo dos tablets (10/12/2026)
+- [x] Cada tablet/telemóvel com a app de venda fica registado no emparelhamento (tabela `Aparelhos`, migration `AparelhosTablets` só aditiva): nome escolhido no aparelho, modelo, versão da app e token próprio (guardado só em hash). A app envia o token em todos os pedidos (cabeçalho `X-LAMGest-Aparelho` e cookie `lamgest_aparelho` no WebView)
+- [x] Configurações → Postos → «Tablets emparelhados»: estado (online/offline/bloqueado), último sinal, operador e IP, zonas; mudar o nome e as zonas, bloquear (com motivo), desbloquear, retirar da lista; «Bloquear todos» do posto; máximo de tablets activos por posto (0 = sem limite). Tudo auditado (`aparelho.*`, `posto.tablets-maximo`)
+- [x] Aparelho bloqueado ou retirado: o servidor recusa todos os pedidos dele (403 `aparelho-bloqueado`, também com a sessão aberta); a app mostra o motivo. Os outros tablets e os postos (navegadores sem token) não são afectados
+- [x] Zonas por tablet: o tablet só vê e abre contas nas mesas das suas zonas; sem zonas próprias, as zonas do posto a que está ligado (antes os tablets viam todas)
+- [x] App de venda: nome do aparelho no emparelhamento, reaproveita o registo ao emparelhar de novo (aparelho bloqueado não se desbloqueia assim); tablets emparelhados com a app antiga pedem para emparelhar uma vez; a app antiga deixa de poder emparelhar (pede a actualização)
+- [x] Testes `AparelhosTests`, `TabletsAparelhos.test.tsx` e E2E em `03-gestao.spec.ts`
+- [ ] Testar a APK nova num tablet real: emparelhar, bloquear e desbloquear em Configurações → Postos, zonas do tablet

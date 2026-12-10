@@ -259,6 +259,24 @@ public class TerminalConfig : IEntityTypeConfiguration<Terminal>
     }
 }
 
+public class AparelhoConfig : IEntityTypeConfiguration<Aparelho>
+{
+    public void Configure(EntityTypeBuilder<Aparelho> e)
+    {
+        e.ToTable("Aparelhos");
+        e.HasOne(x => x.Terminal).WithMany().HasForeignKey(x => x.TerminalId).OnDelete(DeleteBehavior.Restrict);
+        e.Property(x => x.Nome).HasMaxLength(60);
+        e.Property(x => x.Modelo).HasMaxLength(100);
+        e.Property(x => x.VersaoApp).HasMaxLength(30);
+        e.Property(x => x.TokenHash).HasMaxLength(64);
+        e.HasIndex(x => x.TokenHash).IsUnique();
+        e.Property(x => x.VistoEndereco).HasMaxLength(64);
+        e.Property(x => x.MotivoBloqueio).HasMaxLength(200);
+        e.Property(x => x.Zonas).HasMaxLength(400);
+        e.HasIndex(x => new { x.TerminalId, x.Estado });
+    }
+}
+
 public class MetodoPagamentoConfig : IEntityTypeConfiguration<MetodoPagamento>
 {
     public void Configure(EntityTypeBuilder<MetodoPagamento> e)

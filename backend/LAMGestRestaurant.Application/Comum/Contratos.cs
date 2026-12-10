@@ -9,6 +9,17 @@ public interface IUtilizadorActual
     bool TemPermissao(string permissao);
 }
 
+/// <summary>
+/// Aparelho da app de venda que fez o pedido (token válido), ou null num navegador. As zonas próprias do aparelho
+/// (vazio = as do posto) limitam as mesas que vê e onde abre contas.
+/// </summary>
+public interface IAparelhoActual
+{
+    AparelhoLigado? Aparelho { get; }
+}
+
+public sealed record AparelhoLigado(int Id, int TerminalId, string Nome, IReadOnlyList<int> Zonas);
+
 /// <summary>Nomes de utilizadores para apresentação (as contas vivem no Identity, na Infrastructure).</summary>
 public interface IConsultaUtilizadores
 {

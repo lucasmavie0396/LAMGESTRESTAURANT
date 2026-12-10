@@ -1,3 +1,4 @@
+using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Api.Seguranca;
 using LAMGestRestaurant.Application.Sala;
 using LAMGestRestaurant.Application.Seguranca;
@@ -11,8 +12,11 @@ public class ZonasController(ServicoSala servico) : ControllerBase
 {
     [HttpGet]
     [ExigeAlgumaPermissao(Permissoes.MesasVer, Permissoes.MesasGerir, Permissoes.PosUsar)]
-    public Task<IReadOnlyList<ZonaDto>> Listar(bool incluirInactivas = false, int? terminalId = null, CancellationToken ct = default) =>
-        servico.ListarZonasAsync(incluirInactivas, ct, terminalId);
+    public Task<IReadOnlyList<ZonaDto>> Listar([FromServices] IAparelhoActual aparelho, bool incluirInactivas = false, int? terminalId = null, CancellationToken ct = default) =>
+        // Num tablet (fora da gestão): as zonas próprias do aparelho ou, sem elas, as do posto a que está ligado.
+        incluirInactivas || aparelho.Aparelho is not { } a
+            ? servico.ListarZonasAsync(incluirInactivas, ct, terminalId)
+            : servico.ListarZonasAsync(false, ct, terminalId ?? a.TerminalId, a.Zonas);
 
     [HttpPost]
     [ExigePermissao(Permissoes.MesasGerir)]
@@ -41,8 +45,10 @@ public class MesasController(ServicoSala servico) : ControllerBase
 {
     [HttpGet]
     [ExigeAlgumaPermissao(Permissoes.MesasVer, Permissoes.MesasGerir, Permissoes.PosUsar)]
-    public Task<IReadOnlyList<MesaDto>> Listar(int? zonaId, bool incluirInactivas = false, int? terminalId = null, CancellationToken ct = default) =>
-        servico.ListarMesasAsync(zonaId, incluirInactivas, ct, terminalId);
+    public Task<IReadOnlyList<MesaDto>> Listar([FromServices] IAparelhoActual aparelho, int? zonaId, bool incluirInactivas = false, int? terminalId = null, CancellationToken ct = default) =>
+        incluirInactivas || aparelho.Aparelho is not { } a
+            ? servico.ListarMesasAsync(zonaId, incluirInactivas, ct, terminalId)
+            : servico.ListarMesasAsync(zonaId, false, ct, terminalId ?? a.TerminalId, a.Zonas);
 
     [HttpGet("{id:int}")]
     [ExigeAlgumaPermissao(Permissoes.MesasVer, Permissoes.MesasGerir, Permissoes.PosUsar)]

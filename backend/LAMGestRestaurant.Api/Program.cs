@@ -59,6 +59,7 @@ try
 
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<IUtilizadorActual, UtilizadorActual>();
+    builder.Services.AddScoped<IAparelhoActual, AparelhoActual>();
     builder.Services.AddInfraestrutura(builder.Configuration);
     builder.Services.AddAplicacao();
     // Testes automáticos (E2E e integração): chave pública de teste. Em produção vale sempre a chave do fabricante embutida.
@@ -169,6 +170,8 @@ try
         app.UseCors();
     app.UseAuthentication();
     app.UseSessaoRemota();
+    // Tablets com a app de venda: aparelho bloqueado ou retirado não entra (nem com a sessão aberta).
+    app.UseAparelhos();
     // Enquanto o utilizador tiver de alterar a palavra-passe, só pode usar /api/auth (e /api/saude).
     app.Use(async (ctx, next) =>
     {

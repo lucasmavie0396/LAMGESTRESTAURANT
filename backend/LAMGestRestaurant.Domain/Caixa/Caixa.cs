@@ -29,6 +29,8 @@ public class Terminal : Entidade, IDesactivavel
     /// <summary>Hash SHA-256 do código de emparelhamento dos tablets (o código só se mostra ao gerá-lo).</summary>
     public string? TabletsCodigoHash { get; set; }
     public DateTime? TabletsCodigoGeradoEmUtc { get; set; }
+    /// <summary>Máximo de tablets activos emparelhados com este posto (0 = sem limite).</summary>
+    public int TabletsMaximo { get; set; }
 
     /// <summary>Visor do cliente do posto, comandado pelo agente: visor de poste (porta COM) ou segundo monitor.</summary>
     public TipoVisor VisorTipo { get; set; }
@@ -207,4 +209,29 @@ public class SerieDocumento : Entidade, IConcorrente
     public int Ano { get; set; }
     public int UltimoNumero { get; set; }
     public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>
+/// Tablet ou telemóvel com a app de venda, emparelhado com um posto. Recebe um token próprio no emparelhamento (aqui só o hash),
+/// enviado em todos os pedidos: bloqueado ou removido, o servidor recusa-o. Pode ter zonas de mesas próprias.
+/// </summary>
+public class Aparelho : Entidade
+{
+    public int TerminalId { get; set; }
+    public Terminal? Terminal { get; set; }
+    public string Nome { get; set; } = string.Empty;
+    public string? Modelo { get; set; }
+    public string? VersaoApp { get; set; }
+    /// <summary>Hash SHA-256 do token do aparelho (o token só existe no aparelho).</summary>
+    public string TokenHash { get; set; } = string.Empty;
+    public EstadoAparelho Estado { get; set; } = EstadoAparelho.Activo;
+    public DateTime EmparelhadoEmUtc { get; set; }
+    public DateTime? VistoEmUtc { get; set; }
+    public string? VistoEndereco { get; set; }
+    public int? VistoUtilizadorId { get; set; }
+    public DateTime? BloqueadoEmUtc { get; set; }
+    public int? BloqueadoPorId { get; set; }
+    public string? MotivoBloqueio { get; set; }
+    /// <summary>Zonas de mesas deste aparelho (ids separados por vírgula); vazio = as do posto.</summary>
+    public string? Zonas { get; set; }
 }

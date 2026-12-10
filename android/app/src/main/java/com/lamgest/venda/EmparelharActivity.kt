@@ -1,6 +1,7 @@
 package com.lamgest.venda
 
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -23,6 +24,7 @@ class EmparelharActivity : ComponentActivity() {
     private lateinit var estado: TextView
     private lateinit var ligar: Button
     private lateinit var gestor: CheckBox
+    private lateinit var nomeAparelho: EditText
 
     private val leitor = registerForActivityResult(ScanContract()) { resultado ->
         val lido = resultado.contents ?: return@registerForActivityResult
@@ -49,8 +51,17 @@ class EmparelharActivity : ComponentActivity() {
             text = if (config.posto.isEmpty()) "No computador: Configurações → Postos → Ligar tablets a este posto." else "Ligado ao posto ${config.posto}."
             textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 32)
+            setPadding(0, 16, 0, 16)
         })
+        // Motivo de voltar aqui (ex.: aparelho bloqueado, ou registo dos tablets em falta).
+        intent.getStringExtra(EXTRA_MENSAGEM)?.takeIf { it.isNotEmpty() }?.let { aviso ->
+            painel.addView(TextView(this).apply { text = aviso; textSize = 15f; gravity = Gravity.CENTER; setTextColor(0xFFB45309.toInt()); setPadding(0, 0, 0, 16) })
+        }
+        nomeAparelho = EditText(this).apply {
+            hint = "Nome deste aparelho (ex.: Tablet Sala 1)"
+            setText(config.nomeAparelho.ifEmpty { Build.MODEL ?: "" })
+        }
+        painel.addView(nomeAparelho)
         painel.addView(Button(this).apply {
             text = "Ler QR code"
             setOnClickListener {
@@ -99,10 +110,19 @@ class EmparelharActivity : ComponentActivity() {
             estado.text = "Indique o servidor e o código."
             return
         }
+        val nome = nomeAparelho.text.toString().trim()
+        if (nome.length < 2) {
+            estado.text = "Indique o nome deste aparelho (ex.: Tablet Sala 1)."
+            return
+        }
+        config.nomeAparelho = nome
+        // Token deste aparelho no mesmo servidor (se já estava emparelhado): o servidor reaproveita o registo.
+        val anteriorToken = config.lojas.firstOrNull { it.servidor == endereco || it.servidor.substringAfter("://").substringBefore(":") == endereco.substringAfter("://").substringBefore(":") }
+            ?.aparelhoToken?.takeIf { it != Config.Loja.SEM_REGISTO } ?: ""
         ligar.isEnabled = false
         estado.text = "A ligar…"
         thread {
-            val resultado = runCatching { ligarComHttps(endereco, codigoLido) }
+            val resultado = runCatching { ligarComHttps(endereco, codigoLido, nome, anteriorToken) }
             runOnUiThread {
                 ligar.isEnabled = true
                 resultado.onSuccess { (base, certificado, posto, loja) ->
@@ -110,8 +130,10 @@ class EmparelharActivity : ComponentActivity() {
                     val id = loja?.optString("identificador")?.takeIf { it.isNotEmpty() } ?: base
                     val anterior = config.lojas.firstOrNull { it.id == id || it.servidor == base || it.servidor == endereco }
                     config.gestor = gestor.isChecked
+                    // Servidores antigos não devolvem token: fica marcado para não pedir o emparelhamento outra vez.
+                    val token = posto.optString("token").takeIf { it.isNotEmpty() && it != "null" } ?: Config.Loja.SEM_REGISTO
                     config.guardarLoja(Config.Loja(id, loja?.optString("nome")?.takeIf { it.isNotEmpty() } ?: posto.getString("nome"), base,
-                        anterior?.servidorExterno ?: "", posto.getInt("terminalId"), posto.getString("nome"), certificado), tornarActual = true)
+                        anterior?.servidorExterno ?: "", posto.getInt("terminalId"), posto.getString("nome"), certificado, token), tornarActual = true)
                     finish()
                 }.onFailure { estado.text = it.message ?: "Não foi possível ligar ao servidor." }
             }
@@ -124,19 +146,19 @@ class EmparelharActivity : ComponentActivity() {
      * Se o servidor tiver HTTPS, o emparelhamento (e tudo o resto) já vai cifrado, com a autoridade local do servidor.
      * Com HTTPS indisponível (ex.: porta fechada), um endereço HTTP continua em HTTP.
      */
-    private fun ligarComHttps(endereco: String, codigoLido: String): Ligado {
+    private fun ligarComHttps(endereco: String, codigoLido: String, nome: String, anteriorToken: String): Ligado {
         val autoridade = LigacaoSegura.descobrir(endereco)
         if (autoridade == null && endereco.startsWith("https://"))
             throw IllegalStateException("Não foi possível confirmar o certificado de segurança do servidor. Use o endereço http:// do servidor.")
         if (autoridade != null) {
             val https = LigacaoSegura.enderecoHttps(endereco, autoridade.porta)
             try {
-                return Ligado(https, autoridade.certificado, pedir(https, codigoLido, autoridade.certificado), identidade(https, autoridade.certificado))
+                return Ligado(https, autoridade.certificado, pedir(https, codigoLido, autoridade.certificado, nome, anteriorToken), identidade(https, autoridade.certificado))
             } catch (e: IllegalStateException) {
                 if (endereco.startsWith("https://") || e.cause !is java.io.IOException) throw e
             }
         }
-        return Ligado(endereco, "", pedir(endereco, codigoLido, ""), identidade(endereco, ""))
+        return Ligado(endereco, "", pedir(endereco, codigoLido, "", nome, anteriorToken), identidade(endereco, ""))
     }
 
     /** Identidade da loja (identificador, nome); null nos servidores que ainda não a têm. */
@@ -151,7 +173,7 @@ class EmparelharActivity : ComponentActivity() {
         }
     }.getOrNull()
 
-    private fun pedir(endereco: String, codigoLido: String, certificado: String): JSONObject {
+    private fun pedir(endereco: String, codigoLido: String, certificado: String, nome: String, anteriorToken: String): JSONObject {
         val ligacao = LigacaoSegura.abrir("$endereco/api/tablets/emparelhar", certificado)
         try {
             ligacao.requestMethod = "POST"
@@ -159,7 +181,11 @@ class EmparelharActivity : ComponentActivity() {
             ligacao.readTimeout = 8000
             ligacao.doOutput = true
             ligacao.setRequestProperty("Content-Type", "application/json")
-            ligacao.outputStream.use { it.write(JSONObject().put("codigo", codigoLido).toString().toByteArray()) }
+            val corpoPedido = JSONObject().put("codigo", codigoLido).put("nome", nome)
+                .put("modelo", listOf(Build.MANUFACTURER, Build.MODEL).filter { !it.isNullOrBlank() }.joinToString(" ").ifEmpty { "Android" })
+                .put("versao", versaoApp())
+            if (anteriorToken.isNotEmpty()) corpoPedido.put("tokenAnterior", anteriorToken)
+            ligacao.outputStream.use { it.write(corpoPedido.toString().toByteArray()) }
             val estadoHttp = ligacao.responseCode
             val corpo = (if (estadoHttp in 200..299) ligacao.inputStream else ligacao.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             if (estadoHttp in 200..299) return JSONObject(corpo)
@@ -169,5 +195,13 @@ class EmparelharActivity : ComponentActivity() {
         } finally {
             ligacao.disconnect()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun versaoApp(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }.getOrDefault("")
+
+    companion object {
+        /** Texto mostrado no topo (motivo de voltar ao emparelhamento). */
+        const val EXTRA_MENSAGEM = "mensagem"
     }
 }

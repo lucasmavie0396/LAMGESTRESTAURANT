@@ -101,6 +101,10 @@ class MainActivity : ComponentActivity() {
             abrirEmparelhamento()
             return
         }
+        if (config.faltaRegistar) {
+            abrirEmparelhamento("Esta versão da app regista cada tablet no servidor. Emparelhe este aparelho de novo com o QR code do posto (uma só vez).")
+            return
+        }
         val versao = Regex("Chrome/(\\d+)").find(WebSettings.getDefaultUserAgent(this))?.groupValues?.get(1)?.toIntOrNull() ?: 0
         if (versao in 1 until VERSAO_MINIMA) {
             mostrarMensagem("O componente Android System WebView deste PDA é demasiado antigo (versão $versao). Actualize-o para a versão $VERSAO_MINIMA ou mais recente.")
@@ -109,9 +113,12 @@ class MainActivity : ComponentActivity() {
         mostrarMensagem("A ligar ao servidor…", botoes = false)
         thread {
             val base = escolherServidor()
+            val recusa = base?.let { verificarAparelho(it) }
             runOnUiThread {
                 val loja = config.lojaActual?.nome?.let { " ($it)" } ?: ""
-                if (base == null) {
+                if (recusa != null) {
+                    mostrarMensagem(recusa)
+                } else if (base == null) {
                     mostrarMensagem(
                         if (config.servidorExterno.isEmpty()) "Não foi possível ligar ao servidor$loja ${config.servidor}. Verifique a rede Wi-Fi."
                         else "Não foi possível ligar ao servidor$loja, nem pela rede da loja nem pela VPN. Verifique o Wi-Fi ou os dados móveis e a VPN.",
@@ -225,11 +232,44 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Este aparelho pode vender? Com token, pergunta ao servidor: bloqueado ou retirado (403) devolve o motivo. Sem resposta
+     * clara (servidor antigo, rede) deixa seguir: a página de venda também é recusada se o aparelho estiver bloqueado.
+     */
+    private fun verificarAparelho(base: String): String? {
+        val token = config.aparelhoToken
+        if (token.isEmpty()) return null
+        return runCatching {
+            val ligacao = LigacaoSegura.abrir("$base/api/tablets/aparelho", config.certificado)
+            try {
+                ligacao.connectTimeout = 5000
+                ligacao.readTimeout = 5000
+                ligacao.setRequestProperty(CABECALHO_APARELHO, token)
+                if (ligacao.responseCode != 403) return@runCatching null
+                val corpo = ligacao.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                runCatching { JSONObject(corpo) }.getOrNull()?.takeIf { it.optString("type") == "aparelho-bloqueado" }
+                    ?.optString("detail")?.ifEmpty { null } ?: "Este aparelho foi bloqueado. Fale com o gerente."
+            } finally {
+                ligacao.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    /** Cookie com o token do aparelho para as páginas do servidor (o servidor recusa um aparelho bloqueado). */
+    private fun cookieAparelho(base: String) {
+        val cookies = CookieManager.getInstance()
+        val token = config.aparelhoToken
+        val seguro = if (base.startsWith("https://")) "; Secure" else ""
+        cookies.setCookie(base, if (token.isEmpty()) "$COOKIE_APARELHO=; Max-Age=0; Path=/"
+            else "$COOKIE_APARELHO=$token; Max-Age=315360000; Path=/; HttpOnly; SameSite=Strict$seguro")
+        cookies.flush()
+    }
+
     private var aEmparelhar = false
 
-    private fun abrirEmparelhamento() {
+    private fun abrirEmparelhamento(mensagem: String? = null) {
         aEmparelhar = true
-        startActivity(Intent(this, EmparelharActivity::class.java))
+        startActivity(Intent(this, EmparelharActivity::class.java).apply { if (mensagem != null) putExtra(EmparelharActivity.EXTRA_MENSAGEM, mensagem) })
     }
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
@@ -239,9 +279,11 @@ class MainActivity : ComponentActivity() {
         vista.settings.javaScriptEnabled = true
         vista.settings.domStorageEnabled = true
         CookieManager.getInstance().setAcceptCookie(true)
+        cookieAparelho(base)
         vista.removeJavascriptInterface("LamgestPDA")
         vista.addJavascriptInterface(PontePda(config, impressora, { runOnUiThread { abrirEmparelhamento() } }, { runOnUiThread { lerComCamara() } },
-            { runOnUiThread { arrancar() } }, nfc), "LamgestPDA")
+            { runOnUiThread { arrancar() } }, nfc, { motivo -> runOnUiThread { mostrarMensagem(motivo.ifEmpty { "Este aparelho foi bloqueado. Fale com o gerente." }) } }),
+            "LamgestPDA")
         vista.webViewClient = object : WebViewClient() {
             // A ponte da impressora só fica ao alcance das páginas do próprio servidor.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = foraDoServidor(request.url)
@@ -352,6 +394,10 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val VERSAO_MINIMA = 70
+
+        /** Token do aparelho (registo dos tablets): cabeçalho nos pedidos da app e cookie no WebView. */
+        const val CABECALHO_APARELHO = "X-LAMGest-Aparelho"
+        const val COOKIE_APARELHO = "lamgest_aparelho"
 
         /** Pela VPN e com dados móveis lentos, o sistema (≈0,5 MB) pode demorar; depois disto é erro. */
         const val ESPERA_PAGINA_MS = 40_000L

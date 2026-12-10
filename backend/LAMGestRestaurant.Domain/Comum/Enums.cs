@@ -27,6 +27,8 @@ public enum EstadoEntrega { Recebido, EmPreparacao, Pronto, SaiuParaEntrega, Ent
 public enum EstadoPagamento { Valido, Anulado }
 
 public enum EstadoSessaoCaixa { Aberta, Fechada }
+/// <summary>Aparelho (tablet/telemóvel com a app de venda): Removido = esquecido (o registo fica para a auditoria).</summary>
+public enum EstadoAparelho { Activo, Bloqueado, Removido }
 
 /// <summary>Anulado: dia aberto por engano (ex.: com a data do servidor errada) e anulado sem movimentos; não conta para as datas seguintes.</summary>
 public enum EstadoDia { Aberto, Fechado, Anulado }

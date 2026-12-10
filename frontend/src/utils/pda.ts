@@ -31,6 +31,8 @@ export interface PontePda {
   lojas?(): string
   /** Muda para outra loja guardada no aparelho (a app volta a ligar-se). */
   mudarLoja?(id: string): void
+  /** O servidor recusou este aparelho (bloqueado/retirado): a app mostra o motivo e volta ao emparelhamento. */
+  aparelhoBloqueado?(mensagem: string): void
 }
 
 declare global {

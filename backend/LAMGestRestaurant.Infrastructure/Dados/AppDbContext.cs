@@ -57,6 +57,7 @@ public class AppDbContext(
 
     // Caixa e pagamentos
     public DbSet<Terminal> Terminais => Set<Terminal>();
+    public DbSet<Aparelho> Aparelhos => Set<Aparelho>();
     public DbSet<MetodoPagamento> MetodosPagamento => Set<MetodoPagamento>();
     public DbSet<SessaoCaixa> SessoesCaixa => Set<SessaoCaixa>();
     public DbSet<DiaOperacao> DiasOperacao => Set<DiaOperacao>();

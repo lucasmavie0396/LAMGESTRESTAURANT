@@ -6,22 +6,14 @@ import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { AppVendaServidor, CodigoTablets, PostoEstado, RedeServidor } from '../../types/api'
-import { formatarDataHora } from '../../utils/formatar'
+import { formatarDataHora, haQuanto } from '../../utils/formatar'
 import { enderecoPreferido } from '../../utils/pda'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { ConfigurarVisor, MensagensVisor, ResumoVisor } from './VisorCliente'
 import { ConfigurarEcra } from './EcraPosto'
 import { ConfigurarBalanca, ResumoBalanca } from './BalancaPosto'
 import { descreverEcra, ECRA_NORMAL } from '../../utils/ecraPosto'
-
-/** Há quanto tempo (texto curto). */
-function haQuanto(isoUtc: string) {
-  const minutos = Math.max(0, Math.round((Date.now() - new Date(isoUtc).getTime()) / 60_000))
-  if (minutos < 1) return 'agora'
-  if (minutos < 60) return `há ${minutos} min`
-  const horas = Math.round(minutos / 60)
-  return horas < 48 ? `há ${horas} h` : formatarDataHora(isoUtc)
-}
+import { TabletsAparelhos } from './TabletsAparelhos'
 
 /**
  * Configurações → Postos: todos os postos registados, quais estão online (o sistema aberto no posto envia um sinal a cada minuto),
@@ -191,6 +183,8 @@ export function Postos() {
           </li>
         ))}
       </ul>
+
+      <TabletsAparelhos postos={postos.dados ?? []} aoMudar={() => void postos.recarregar()} />
 
       <MensagensVisor />
 

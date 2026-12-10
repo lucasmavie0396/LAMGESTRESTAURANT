@@ -25,6 +25,7 @@ export class ErroApi extends Error {
 export const EVENTO_SESSAO_EXPIRADA = 'lamgest:sessao-expirada'
 
 interface ProblemDetails {
+  type?: string
   title?: string
   detail?: string
   errors?: Record<string, string[]>
@@ -64,6 +65,8 @@ async function pedido<T>(metodo: string, url: string, corpo?: unknown, cabecalho
     } catch {
       // resposta sem corpo JSON (ex.: proxy sem API)
     }
+    // Tablet bloqueado ou retirado (Configurações → Postos): a app de venda volta ao ecrã de emparelhamento.
+    if (resposta.status === 403 && problema.type === 'aparelho-bloqueado') window.LamgestPDA?.aparelhoBloqueado?.(problema.detail ?? '')
     const erros = Object.fromEntries(Object.entries(problema.errors ?? {}).map(([k, v]) => [camelCase(k), v]))
     const detalhe =
       problema.detail ??

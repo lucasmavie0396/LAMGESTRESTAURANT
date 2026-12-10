@@ -18,10 +18,53 @@ public sealed record AppVendaServidor(bool Disponivel, long? Tamanho, DateTime? 
 [ApiController]
 [Route("api/configuracoes/postos")]
 [ExigePermissao(Permissoes.ConfiguracoesGerir)]
-public class PostosConfigController(ServicoPostos postos) : ControllerBase
+public class PostosConfigController(ServicoPostos postos, ServicoAparelhos aparelhos) : ControllerBase
 {
     [HttpGet]
     public Task<IReadOnlyList<PostoEstadoDto>> Listar(CancellationToken ct) => postos.ListarAsync(ct);
+
+    /// <summary>Tablets e telemóveis com a app de venda (sem os retirados).</summary>
+    [HttpGet("aparelhos")]
+    public Task<IReadOnlyList<AparelhoDto>> Aparelhos(CancellationToken ct) => aparelhos.ListarAsync(ct);
+
+    [HttpPut("aparelhos/{id:int}")]
+    public async Task<IActionResult> GuardarAparelho(int id, GuardarAparelho dados, CancellationToken ct)
+    {
+        await aparelhos.GuardarAsync(id, dados, ct);
+        return NoContent();
+    }
+
+    [HttpPost("aparelhos/{id:int}/bloquear")]
+    public async Task<IActionResult> Bloquear(int id, MotivoAparelho dados, CancellationToken ct)
+    {
+        await aparelhos.BloquearAsync(id, dados.Motivo, ct);
+        return NoContent();
+    }
+
+    [HttpPost("aparelhos/{id:int}/desbloquear")]
+    public async Task<IActionResult> Desbloquear(int id, CancellationToken ct)
+    {
+        await aparelhos.DesbloquearAsync(id, ct);
+        return NoContent();
+    }
+
+    [HttpPost("aparelhos/{id:int}/remover")]
+    public async Task<IActionResult> Remover(int id, CancellationToken ct)
+    {
+        await aparelhos.RemoverAsync(id, ct);
+        return NoContent();
+    }
+
+    /// <summary>Bloqueia todos os tablets activos do posto; devolve quantos.</summary>
+    [HttpPost("{id:int}/tablets/bloquear-todos")]
+    public async Task<int> BloquearTodos(int id, MotivoAparelho dados, CancellationToken ct) => await aparelhos.BloquearTodosAsync(id, dados.Motivo, ct);
+
+    [HttpPut("{id:int}/tablets/maximo")]
+    public async Task<IActionResult> Maximo(int id, DefinirMaximoTablets dados, CancellationToken ct)
+    {
+        await aparelhos.DefinirMaximoAsync(id, dados.Maximo, ct);
+        return NoContent();
+    }
 
     /// <summary>
     /// Endereços deste servidor na rede local, com a porta em que ele está à escuta: é o que os tablets vão usar.
@@ -133,6 +176,8 @@ public class PostosConfigController(ServicoPostos postos) : ControllerBase
 
 public sealed record TextoQr(string Texto);
 
+public sealed record MotivoAparelho(string? Motivo);
+
 /// <summary>Emparelhamento da app de venda (Android). Sem sessão: o operador só entra depois, com o seu utilizador.</summary>
 [ApiController]
 [Route("api/tablets")]
@@ -141,7 +186,17 @@ public class TabletsController(ServicoPostos postos) : ControllerBase
     [HttpPost("emparelhar")]
     [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     public Task<PostoEmparelhado> Emparelhar(Emparelhar dados, CancellationToken ct) =>
-        postos.EmparelharAsync(dados.Codigo, HttpContext.Connection.RemoteIpAddress, [.. PlacasDeRede.Listar().Select(p => p.Subrede)], ct);
+        postos.EmparelharAsync(dados, HttpContext.Connection.RemoteIpAddress, [.. PlacasDeRede.Listar().Select(p => p.Subrede)], ct);
+
+    /// <summary>
+    /// Estado deste aparelho para a app (token no cabeçalho <c>X-LAMGest-Aparelho</c>): 200 se puder vender; bloqueado ou
+    /// desconhecido, o filtro dos aparelhos responde 403 antes de chegar aqui.
+    /// </summary>
+    [HttpGet("aparelho")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+    public ActionResult<EstadoAparelhoApp> Aparelho([FromServices] Application.Comum.IAparelhoActual actual) =>
+        actual.Aparelho is { } a ? new EstadoAparelhoApp(a.Id, a.Nome, a.TerminalId)
+            : Problem(statusCode: StatusCodes.Status400BadRequest, title: "Aparelho", detail: "Pedido sem o token do aparelho.");
 
     /// <summary>
     /// Endereço do servidor fora do restaurante (VPN), que a app guarda quando abre no Wi-Fi do restaurante (antes de entrar).

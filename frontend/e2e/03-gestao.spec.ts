@@ -526,3 +526,49 @@ test('sistema: o administrador vê o estado do servidor (cópias de segurança, 
   await expect(page.getByRole('alert').filter({ hasText: 'Sem cópias de segurança' })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('estado-servidor.png'), fullPage: true })
 })
+
+test('configurações → postos: cada tablet registado, com limite, zonas e bloqueio só desse aparelho', async ({ page, browser, baseURL }) => {
+  test.setTimeout(180_000)
+  page.on('dialog', (d) => void (d.type() === 'prompt' ? d.accept('Perdido no turno') : d.accept()))
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const nome = `Posto Aparelhos ${Date.now() % 100000}`
+  const posto = await criar<{ id: number }>(page.request, '/api/terminais', { nome, descricao: null, numero: null })
+  const { codigo } = await criar<{ codigo: string }>(page.request, `/api/configuracoes/postos/${posto.id}/tablets`, { activo: true })
+  try {
+    // A app emparelha (sem sessão) e recebe o token do aparelho; um segundo tablet passa o máximo de 1.
+    await page.request.put(`/api/configuracoes/postos/${posto.id}/tablets/maximo`, { data: { maximo: 1 } })
+    const tablet = await criar<{ token: string }>(page.request, '/api/tablets/emparelhar', { codigo, nome: 'Tablet E2E', modelo: 'Playwright', versao: 'e2e' })
+    const segundo = await page.request.post('/api/tablets/emparelhar', { data: { codigo, nome: 'Tablet a mais', modelo: 'Playwright', versao: 'e2e' } })
+    expect(segundo.status()).toBe(422)
+
+    // O tablet (outro navegador, com o cookie do aparelho como a app) fica online na lista.
+    const contexto = await browser.newContext()
+    await contexto.addCookies([{ name: 'lamgest_aparelho', value: tablet.token, url: baseURL! }])
+    expect((await contexto.request.get('/api/tablets/aparelho')).status()).toBe(200)
+
+    await page.goto('/configuracoes?aba=postos')
+    const lista = page.getByLabel('Tablets emparelhados')
+    const linha = lista.getByRole('row', { name: /Tablet E2E/ })
+    await expect(linha).toContainText('Online')
+    await expect(lista).toContainText(`1 activos no posto ${nome} (máximo 1)`)
+
+    // Bloquear só este aparelho: deixa de funcionar de imediato, com o motivo.
+    await linha.getByRole('button', { name: 'Bloquear Tablet E2E' }).click()
+    await expect(linha).toContainText('Bloqueado')
+    await expect(linha).toContainText('Perdido no turno')
+    const recusa = await contexto.request.get('/api/tablets/aparelho')
+    expect(recusa.status()).toBe(403)
+    expect(await recusa.text()).toContain('Perdido no turno')
+    await linha.getByRole('button', { name: 'Desbloquear Tablet E2E' }).click()
+    await expect(linha).toContainText('Online')
+    expect((await contexto.request.get('/api/tablets/aparelho')).status()).toBe(200)
+    await linha.getByRole('button', { name: 'Retirar Tablet E2E' }).click()
+    await expect(lista.getByRole('row', { name: /Tablet E2E/ })).toHaveCount(0)
+    expect((await contexto.request.get('/api/tablets/aparelho')).status()).toBe(403)
+    await contexto.close()
+  } finally {
+    await page.request.put(`/api/configuracoes/postos/${posto.id}/tablets/maximo`, { data: { maximo: 0 } })
+    await page.request.post(`/api/configuracoes/postos/${posto.id}/tablets`, { data: { activo: false } })
+  }
+})

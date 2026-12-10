@@ -22,6 +22,79 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.Aparelho", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("BloqueadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("BloqueadoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("EmparelhadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Modelo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("MotivoBloqueio")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("TerminalId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("VersaoApp")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime?>("VistoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("VistoEndereco")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("VistoUtilizadorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Zonas")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BloqueadoPorId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("TerminalId", "Estado");
+
+                    b.ToTable("Aparelhos", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.DiaOperacao", b =>
                 {
                     b.Property<int>("Id")
@@ -623,6 +696,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<string>("TabletsCodigoHash")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("TabletsMaximo")
+                        .HasColumnType("int");
 
                     b.Property<string>("VisorChave")
                         .HasMaxLength(64)
@@ -4499,6 +4575,22 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("UtilizadorTokens", (string)null);
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.Aparelho", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("BloqueadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Domain.Caixa.Terminal", "Terminal")
+                        .WithMany()
+                        .HasForeignKey("TerminalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Terminal");
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.DiaOperacao", b =>
