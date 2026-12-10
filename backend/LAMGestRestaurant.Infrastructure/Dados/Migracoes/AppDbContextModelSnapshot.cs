@@ -288,6 +288,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<decimal>("Gorjeta")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -348,6 +352,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.ToTable("Pagamentos", t =>
                         {
+                            t.HasCheckConstraint("CK_Pagamentos_Gorjeta", "[Gorjeta] >= 0");
+
                             t.HasCheckConstraint("CK_Pagamentos_Valores", "[Valor] > 0 AND [ValorRecebido] >= [Valor] AND [Troco] >= 0");
                         });
                 });

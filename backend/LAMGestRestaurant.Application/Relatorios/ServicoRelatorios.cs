@@ -59,7 +59,9 @@ public record RelatorioVendas(
     /// <summary>Vendas por posto (o terminal do caixa onde a conta foi paga).</summary>
     IReadOnlyList<LinhaValor>? PorPosto = null,
     /// <summary>Vendas por zona da mesa; «Sem mesa» para balcão, take away e delivery.</summary>
-    IReadOnlyList<LinhaValor>? PorZona = null);
+    IReadOnlyList<LinhaValor>? PorZona = null,
+    /// <summary>Gorjetas dos pedidos pagos no período (não são vendas: fora do total, do IVA e da margem).</summary>
+    decimal Gorjetas = 0);
 
 /// <summary>Caixa aberto no painel. Sem valores: o esperado só se conhece depois do fecho (fecho cego).</summary>
 public record CaixaAberto(int SessaoId, string Terminal, string Operador, DateTime AbertaEmUtc);
@@ -167,7 +169,7 @@ public class ServicoRelatorios(
         var pagamentos = await db.Pagamentos.AsNoTracking()
             .Where(p => p.Estado == EstadoPagamento.Valido && p.Pedido.Estado == EstadoPedido.Pago && p.Pedido.FechadoEmUtc >= inicio && p.Pedido.FechadoEmUtc < fim)
             .GroupBy(p => new { Metodo = p.MetodoPagamento.Nome, p.Pedido.CriadoPorId })
-            .Select(g => new { g.Key.Metodo, g.Key.CriadoPorId, Valor = g.Sum(p => p.Valor), Numero = g.Count() })
+            .Select(g => new { g.Key.Metodo, g.Key.CriadoPorId, Valor = g.Sum(p => p.Valor), Numero = g.Count(), Gorjetas = g.Sum(p => p.Gorjeta) })
             .ToListAsync(ct);
         var porMetodo = pagamentos.GroupBy(p => p.Metodo).Select(g => new LinhaValor(g.Key, g.Sum(p => p.Valor), g.Sum(p => p.Numero))).ToList();
 
@@ -226,7 +228,8 @@ public class ServicoRelatorios(
             [.. pedidos.GroupBy(p => p.TabelaPreco ?? "Preço normal").Select(g => new LinhaValor(g.Key, g.Sum(p => p.Total), g.Count())).OrderByDescending(l => l.Valor)],
             await VendasPorPromocaoAsync(inicio, fim, ct),
             PorGrupo(pedidos.Select(p => (p.Posto ?? SemPosto, p.Total))),
-            PorGrupo(pedidos.Select(p => (p.Zona ?? SemZona, p.Total))));
+            PorGrupo(pedidos.Select(p => (p.Zona ?? SemZona, p.Total))),
+            pagamentos.Sum(p => p.Gorjetas));
     }
 
     /// <summary>Linhas pagas com promoção no período: unidades, valor cobrado e desconto concedido, por promoção.</summary>

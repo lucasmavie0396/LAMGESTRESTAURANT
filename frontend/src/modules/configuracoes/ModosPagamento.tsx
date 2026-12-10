@@ -96,7 +96,54 @@ export function ModosPagamento() {
         <FormModo metodo={editar === 'novo' ? null : editar} ordemSugerida={Math.max(0, ...(metodos.dados?.map((m) => m.ordem) ?? [0])) + 1}
           aoFechar={(gravou) => { setEditar(null); if (gravou) void metodos.recarregar() }} />
       )}
+      <Gorjetas />
     </section>
+  )
+}
+
+const CHAVE_GORJETAS = 'pagamentos.gorjetas'
+
+/**
+ * Gorjetas ligadas ou desligadas. Ligadas: no pagamento em numerário com troco o POS pergunta se o troco é gorjeta (todo, parte
+ * ou não); nos outros métodos há um campo «Gorjeta». As gorjetas ficam fora do total, do IVA e das facturas.
+ */
+function Gorjetas() {
+  const { podeGravar } = useLigacao()
+  const avisos = useAvisos()
+  const config = useDados(() => api.get<{ chave: string; valor: string }[]>('/api/configuracoes'), [])
+  const [aGuardar, setAGuardar] = useState(false)
+  const ligadas = config.dados?.find((c) => c.chave === CHAVE_GORJETAS)?.valor === 'true'
+
+  const mudar = async (valor: boolean) => {
+    setAGuardar(true)
+    try {
+      config.setDados(await api.put('/api/configuracoes', { valores: { [CHAVE_GORJETAS]: valor ? 'true' : 'false' } }))
+      avisos.sucesso(valor ? 'Gorjetas ligadas: o POS pergunta se o troco é gorjeta.' : 'Gorjetas desligadas.')
+    } catch (e) {
+      avisos.erro(mensagemErro(e))
+    } finally {
+      setAGuardar(false)
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-slate-200 pt-4">
+      <h3 className="font-semibold">Gorjetas</h3>
+      {config.erro && <Alerta tipo="erro">{config.erro}</Alerta>}
+      <label className={`mt-2 flex items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm ${podeGravar && config.dados ? 'cursor-pointer' : 'opacity-60'}`}>
+        <input type="checkbox" className="mt-0.5 h-4 w-4" checked={ligadas} disabled={!podeGravar || !config.dados || aGuardar}
+          onChange={(e) => void mudar(e.target.checked)} />
+        <span>
+          <span className="font-medium">Aceitar gorjetas nos pagamentos</span>
+          {aGuardar && <Loader2 className="ml-2 inline h-4 w-4 animate-spin" aria-hidden />}
+          <span className="block text-xs text-slate-500">
+            Em numerário com troco, o POS pergunta se o troco é gorjeta: «Sim, todo», «Só uma parte» (escreve-se o valor) ou «Não».
+            Nos outros métodos (M-Pesa, cartão…) há um campo «Gorjeta» e cobra-se a conta mais a gorjeta. As gorjetas não entram no total,
+            no IVA nem nas facturas; contam no fecho de caixa e têm o seu relatório (Relatórios → Gorjetas), por empregado.
+          </span>
+        </span>
+      </label>
+    </div>
   )
 }
 

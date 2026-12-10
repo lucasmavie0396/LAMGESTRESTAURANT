@@ -712,3 +712,58 @@ test('acompanhamentos: o prato pede a escolha, sem mudar o preço', async ({ pag
   await expect(page.getByLabel('Pedido actual').getByTestId('acompanhamentos-item')).toHaveText('+ Arroz')
   await expect(page.getByRole('button', { name: /^Pagar 500,00/ })).toBeVisible()
 })
+
+test('gorjetas: ligar nas configurações, troco em parte como gorjeta e relatório por empregado', async ({ page }) => {
+  test.setTimeout(240_000)
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const categoria = await criar<{ id: number }>(page.request, '/api/categorias', { nome: 'Gorjetas E2E', descricao: null, categoriaPaiId: null, estacaoPreparacaoId: null, cor: null, ordem: 0 })
+  await criar(page.request, '/api/produtos', {
+    codigo: 'E2E-GOR', codigoBarras: '7891234500011', nome: 'Sumo natural', descricao: null, categoriaId: categoria.id, tipo: 'Bar', precoVenda: 80, custo: 30,
+    taxaImpostoId: null, imagemUrl: null, enviaCozinha: false, disponivel: true, rowVersion: null,
+  })
+  const terminais = await (await page.request.get('/api/terminais')).json() as { id: number; sessaoAbertaId: number | null }[]
+  let terminal = terminais.find((t) => t.sessaoAbertaId)?.id
+  if (!terminal) {
+    terminal = (await criar<{ id: number }>(page.request, '/api/terminais', { nome: 'Caixa Gorjetas', descricao: null })).id
+    await abrirSessaoCaixa(page.request, terminal)
+  }
+  await page.evaluate((id) => localStorage.setItem('lamgest.terminalId', String(id)), terminal)
+
+  try {
+    // Configurações → Modos de pagamento: ligar as gorjetas.
+    await page.goto('/configuracoes?aba=pagamentos')
+    const opcao = page.getByRole('checkbox', { name: /Aceitar gorjetas nos pagamentos/ })
+    await expect(opcao).toBeEnabled({ timeout: 30_000 }) // depois de ler as configurações
+    await opcao.click() // grava logo; fica marcada depois da resposta do servidor
+    await expect(page.getByText('Gorjetas ligadas: o POS pergunta se o troco é gorjeta.')).toBeVisible()
+    await expect(opcao).toBeChecked()
+
+    // Venda ao balcão de 80,00; o cliente dá 100,00 e deixa 15,00 de gorjeta.
+    await page.goto('/pos')
+    await expect(page.getByRole('button', { name: 'Balcão', exact: true })).toBeEnabled()
+    await expect(page.locator('body')).toHaveAttribute('data-leitor-codigos', 'activo')
+    await page.evaluate(() => {
+      for (const key of [...'7891234500011', 'Enter']) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    })
+    await page.getByRole('button', { name: /^Pagar 80,00/ }).click({ timeout: 45_000 })
+    const pagamento = page.getByRole('dialog')
+    await pagamento.getByLabel('Valor recebido (MT)').fill('100')
+    await expect(pagamento.getByText(/^O troco de 20,00\sMT é gorjeta\?$/)).toBeVisible()
+    const confirmar = pagamento.getByRole('button', { name: /^Confirmar 80,00/ })
+    await expect(confirmar).toBeDisabled() // tem de responder primeiro
+    await pagamento.getByRole('button', { name: 'Só uma parte' }).click()
+    await pagamento.getByLabel('Valor da gorjeta (MT)').fill('15')
+    await expect(pagamento.getByText(/Devolver ao cliente: 5,00/)).toBeVisible()
+    await confirmar.click()
+    await expect(page.getByText(/pago\. Venda a dinheiro VD-\d{4}-\d{6}/)).toBeVisible()
+
+    // Relatórios → Gorjetas: a gorjeta aparece por empregado e na lista.
+    await page.goto('/relatorios?tipo=gorjetas')
+    await expect(page.getByRole('heading', { name: 'Por empregado (a entregar)' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: /15,00/ }).first()).toBeVisible()
+  } finally {
+    const repor = await page.request.put('/api/configuracoes', { data: { valores: { 'pagamentos.gorjetas': 'false' } } })
+    expect(repor.ok()).toBeTruthy()
+  }
+})

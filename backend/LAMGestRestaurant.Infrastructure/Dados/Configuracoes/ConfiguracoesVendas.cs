@@ -320,7 +320,11 @@ public class PagamentoConfig : IEntityTypeConfiguration<Pagamento>
         e.HasIndex(x => x.PedidoId);
         e.HasIndex(x => new { x.SessaoCaixaId, x.Estado });
         e.HasIndex(x => x.DataUtc);
-        e.ToTable(t => t.HasCheckConstraint("CK_Pagamentos_Valores", "[Valor] > 0 AND [ValorRecebido] >= [Valor] AND [Troco] >= 0"));
+        e.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Pagamentos_Valores", "[Valor] > 0 AND [ValorRecebido] >= [Valor] AND [Troco] >= 0");
+            t.HasCheckConstraint("CK_Pagamentos_Gorjeta", "[Gorjeta] >= 0");
+        });
     }
 }
 

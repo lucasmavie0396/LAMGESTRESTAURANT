@@ -127,6 +127,12 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     public Task<RelatorioAnulacoes> Anulacoes(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosDetalhe detalhe, CancellationToken ct) =>
         detalhe.AnulacoesAsync(desde, ate, ct);
 
+    /// <summary>Gorjetas do período: por empregado, por método, por dia e pagamento a pagamento.</summary>
+    [HttpGet("relatorios/gorjetas")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<RelatorioGorjetas> Gorjetas(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosDetalhe detalhe, CancellationToken ct) =>
+        detalhe.GorjetasAsync(desde, ate, ct);
+
     /// <summary>Resultado estimado, despesas e fechos de caixa do período.</summary>
     [HttpGet("relatorios/financeiro")]
     [ExigePermissao(Permissoes.RelatoriosFinanceiros)]

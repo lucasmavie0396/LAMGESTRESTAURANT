@@ -63,7 +63,11 @@ public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Esta
     IReadOnlyList<PedidoAbertoDoDia>? PedidosAbertos = null,
     /// <summary>Vendas por posto e por zona (calculadas sempre; só se mostram com as opções do fecho ligadas).</summary>
     IReadOnlyList<Relatorios.LinhaValor>? PorPosto = null,
-    IReadOnlyList<Relatorios.LinhaValor>? PorZona = null);
+    IReadOnlyList<Relatorios.LinhaValor>? PorZona = null,
+    /// <summary>Gorjetas dos caixas do dia (não são vendas; entram com os pagamentos e contam no esperado dos caixas).</summary>
+    decimal Gorjetas = 0,
+    /// <summary>Gorjetas por empregado (o empregado da mesa, senão o responsável da conta, senão quem recebeu).</summary>
+    IReadOnlyList<Relatorios.LinhaValor>? GorjetasPorEmpregado = null);
 
 /// <summary>Conta ainda aberta no momento do resumo/fecho do dia.</summary>
 public record PedidoAbertoDoDia(int PedidoId, string Numero, string Local, string? Responsavel, decimal Total, decimal Pago);
@@ -230,7 +234,8 @@ public class ServicoDia(
         var ids = sessoes.Select(s => s.Id).ToList();
 
         var pagamentos = await db.Pagamentos.AsNoTracking().Where(p => ids.Contains(p.SessaoCaixaId))
-            .Select(p => new { p.SessaoCaixaId, p.PedidoId, p.MetodoPagamentoId, Metodo = p.MetodoPagamento.Nome, p.MetodoPagamento.Codigo, p.MetodoPagamento.Ordem, p.Valor, p.Estado })
+            .Select(p => new { p.SessaoCaixaId, p.PedidoId, p.MetodoPagamentoId, Metodo = p.MetodoPagamento.Nome, p.MetodoPagamento.Codigo, p.MetodoPagamento.Ordem, p.Valor, p.Estado,
+                p.Gorjeta, Empregado = p.Pedido.Garcom != null ? p.Pedido.Garcom.Nome : null, Responsavel = p.Pedido.UtilizadorResponsavelId ?? p.UtilizadorId, PedidoEstado = p.Pedido.Estado })
             .ToListAsync(ct);
         var validos = pagamentos.Where(p => p.Estado == EstadoPagamento.Valido).ToList();
         var fecho = await db.FechoCaixaLinhas.AsNoTracking().Where(l => ids.Contains(l.SessaoCaixaId))
@@ -263,7 +268,8 @@ public class ServicoDia(
 
         var nomes = await utilizadores.NomesAsync(sessoes.Select(s => s.UtilizadorAberturaId).Append(dia.UtilizadorAberturaId)
             .Concat(abertos.Select(p => p.UtilizadorResponsavelId ?? p.CriadoPorId).OfType<int>())
-            .Concat(dia.UtilizadorFechoId is int uf ? [uf] : []).Distinct(), ct);
+            .Concat(dia.UtilizadorFechoId is int uf ? [uf] : [])
+            .Concat(validos.Where(p => p.Gorjeta > 0 && p.Empregado is null).Select(p => p.Responsavel)).Distinct(), ct);
 
         var caixas = sessoes.Select(s =>
         {
@@ -293,6 +299,9 @@ public class ServicoDia(
             (p.UtilizadorResponsavelId ?? p.CriadoPorId) is int r ? nomes.GetValueOrDefault(r) : null, p.Total, p.TotalPago)).ToList();
         var semDinheiro = new[] { Cartoes.ServicoCartoes.CodigoMetodo, Facturacao.ServicoDocumentos.CodigoFacturaCredito };
         var recebido = validos.Where(p => !semDinheiro.Contains(p.Codigo)).Sum(p => p.Valor);
+        // Gorjetas: as dos pedidos estornados foram devolvidas ao cliente (no reembolso) e não contam.
+        var comGorjeta = validos.Where(p => p.Gorjeta > 0 && p.PedidoEstado != EstadoPedido.Estornado).ToList();
+        var gorjetas = comGorjeta.Sum(p => p.Gorjeta);
         var estornos = pedidos.Where(p => p.Estado == EstadoPedido.Estornado).ToList();
         var anuladosPag = pagamentos.Where(p => p.Estado == EstadoPagamento.Anulado).ToList();
         var liquidas = pagos.Sum(p => p.Total);
@@ -303,7 +312,7 @@ public class ServicoDia(
             pagos.Count, pagos.Sum(p => p.Subtotal), pagos.Sum(p => p.Desconto), pagos.Sum(p => p.TaxaEntrega), liquidas, pagos.Sum(p => p.Impostos),
             pagos.Count == 0 ? 0m : decimal.Round(liquidas / pagos.Count, 2, MidpointRounding.AwayFromZero),
             recebido,
-            recebido + porTipo.Where(m => m.Valor > 0).Sum(m => m.Valor),
+            recebido + gorjetas + porTipo.Where(m => m.Valor > 0).Sum(m => m.Valor),
             porTipo.Where(m => m.Valor < 0).Sum(m => m.Valor),
             caixas.Count == 0 || caixas.Any(c => c.Aberta) ? null : caixas.Sum(c => c.Diferenca ?? 0m),
             caixas, metodos, porTipo, categorias,
@@ -314,7 +323,9 @@ public class ServicoDia(
                 .. comContasAbertas ? [] : listaAbertos.Select(p => $"conta {p.Numero} ({p.Local}{(p.Responsavel is null ? "" : $", {p.Responsavel}")}) ainda aberta: {p.Total - p.Pago:N2} por pagar")],
             listaAbertos,
             Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (sessoes.FirstOrDefault(s => s.Id == p.SessaoCaixaId)?.Terminal ?? Relatorios.ServicoRelatorios.SemPosto, p.Total))),
-            Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (p.Zona ?? Relatorios.ServicoRelatorios.SemZona, p.Total))));
+            Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (p.Zona ?? Relatorios.ServicoRelatorios.SemZona, p.Total))),
+            gorjetas,
+            Relatorios.ServicoRelatorios.PorGrupo(comGorjeta.Select(p => (p.Empregado ?? nomes.GetValueOrDefault(p.Responsavel, "?"), p.Gorjeta))));
     }
 
     private async Task<DateOnly> HojeAsync() =>

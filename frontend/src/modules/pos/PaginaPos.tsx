@@ -46,9 +46,11 @@ export function PaginaPos() {
   const [pesquisa, setPesquisa] = useState('')
   // Visor do cliente do posto: o pedido no ecrã e, no pagamento, o valor recebido.
   const [recebidoVisor, setRecebidoVisor] = useState<number | null>(null)
+  const [gorjetaVisor, setGorjetaVisor] = useState(0)
   // Produto na balança (diálogo do peso aberto): o visor do cliente mostra o peso e o valor.
   const [pesagem, setPesagem] = useState<{ produtoId: number; peso: number } | null>(null)
-  const visorCliente = useVisorCliente(pedido, dialogo?.tipo === 'pagamento' ? recebidoVisor : null, dialogo?.tipo === 'quantidade' ? pesagem : null)
+  const visorCliente = useVisorCliente(pedido, dialogo?.tipo === 'pagamento' ? recebidoVisor : null, dialogo?.tipo === 'quantidade' ? pesagem : null,
+    dialogo?.tipo === 'pagamento' ? gorjetaVisor : 0)
   const pesquisaAtrasada = useAtraso(pesquisa, 250)
 
   const categorias = useDados(() => api.get<Categoria[]>('/api/categorias'), [])
@@ -625,7 +627,8 @@ export function PaginaPos() {
         <FormRecibo titulo="Pagamento de Fatura" aoFechar={() => setDialogo(null)} aoEmitir={(id) => { setDialogo(null); void imprimirReciboFatura(id) }} />
       )}
       {dialogo?.tipo === 'pagamento' && p && (
-        <ModalPagamento pedido={p} aoFechar={() => setDialogo(null)} aoMudarRecebido={setRecebidoVisor}
+        <ModalPagamento pedido={p} aoFechar={() => setDialogo(null)} gorjetas={publicas.dados?.gorjetas ?? false}
+          aoMudarRecebido={(recebido, gorjeta) => { setRecebidoVisor(recebido); setGorjetaVisor(gorjeta ?? 0) }}
           aoPagar={(actualizado) => {
             setPedido(actualizado)
             setDialogo(null)

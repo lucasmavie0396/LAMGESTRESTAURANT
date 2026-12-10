@@ -33,6 +33,8 @@ public static class ChavesConfiguracao
     public const string PontosPorMoeda = "fidelizacao.valor-por-ponto";
     public const string RodapeRecibo = "recibo.rodape";
     public const string ImprimirReciboAoPagar = "impressao.recibo-automatico";
+    /// <summary>Aceitar gorjetas nos pagamentos («true»/«false»): o troco (todo ou parte) ou um valor a mais fica como gorjeta.</summary>
+    public const string Gorjetas = "pagamentos.gorjetas";
     /// <summary>Texto legal impresso nas linhas com IVA a 0 % (ex.: artigo do Código do IVA que justifica a isenção).</summary>
     public const string MotivoIsencao = "facturacao.motivo-isencao";
     /// <summary>Prazo de pagamento por omissão das facturas, em dias.</summary>

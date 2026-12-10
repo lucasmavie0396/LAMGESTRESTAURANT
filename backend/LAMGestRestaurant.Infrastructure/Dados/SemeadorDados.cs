@@ -157,6 +157,7 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.PontosPorMoeda, "100", "Valor gasto para ganhar 1 ponto"),
             (ChavesConfiguracao.RodapeRecibo, "Obrigado pela preferência.", "Texto no rodapé da venda a dinheiro e do recibo"),
             (ChavesConfiguracao.ImprimirReciboAoPagar, "true", "Imprimir o recibo automaticamente na impressora do caixa ao fechar o pedido"),
+            (ChavesConfiguracao.Gorjetas, "false", "Aceitar gorjetas nos pagamentos (o troco, todo ou parte, ou um valor a mais fica como gorjeta)"),
             (ChavesConfiguracao.MotivoIsencao, "Isento nos termos do artigo 9 do Código do IVA", "Motivo legal impresso nas linhas com IVA a 0 %"),
             (ChavesConfiguracao.PrazoFacturaDias, "30", "Prazo de pagamento das facturas (dias)"),
             (ChavesConfiguracao.ValidadeCotacaoDias, "15", "Validade das cotações (dias)"),

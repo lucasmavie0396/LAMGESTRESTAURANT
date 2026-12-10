@@ -17,7 +17,7 @@ public partial class ServicoDocumentosRelatorio
         var pagamentos = await db.Pagamentos.AsNoTracking()
             .Where(p => p.DataUtc >= inicio && p.DataUtc < fim)
             .OrderBy(p => p.DataUtc).ThenBy(p => p.Id)
-            .Select(p => new { p.DataUtc, Pedido = p.Pedido.Numero, Metodo = p.MetodoPagamento.Nome, Ordem = p.MetodoPagamento.Ordem, p.Valor, p.Troco, p.Referencia, p.Estado, p.MotivoAnulacao })
+            .Select(p => new { p.DataUtc, Pedido = p.Pedido.Numero, Metodo = p.MetodoPagamento.Nome, Ordem = p.MetodoPagamento.Ordem, p.Valor, p.Troco, p.Gorjeta, p.Referencia, p.Estado, p.MotivoAnulacao })
             .ToListAsync(ct);
         var reembolsos = await db.MovimentosCaixa.AsNoTracking()
             .Where(m => m.Tipo == TipoMovimentoCaixa.Reembolso && m.DataUtc >= inicio && m.DataUtc < fim)
@@ -29,17 +29,21 @@ public partial class ServicoDocumentosRelatorio
         var variosDias = desde != ate;
         var recebido = validos.Sum(p => p.Valor);
         var totalReembolsos = reembolsos.Sum(r => r.Valor);
+        // Gorjetas: entram com os pagamentos mas não são venda; os reembolsos dos estornos devolvem-nas.
+        var gorjetas = validos.Sum(p => p.Gorjeta);
 
         var l = await CabecalhoAsync("Relatório de pagamentos", Periodo(desde, ate));
         l.Add(LinhaImpressao.NovoCartao($"Recebido ({validos.Count})", Valor(recebido)));
         l.Add(LinhaImpressao.NovoCartao($"Anulado ({anulados.Count})", Valor(anulados.Sum(p => p.Valor)), alerta: anulados.Count > 0));
         l.Add(LinhaImpressao.NovoCartao($"Reembolsado ({reembolsos.Count})", Valor(totalReembolsos), alerta: reembolsos.Count > 0));
-        l.Add(LinhaImpressao.NovoCartao("Líquido", Valor(recebido - totalReembolsos)));
+        if (gorjetas > 0)
+            l.Add(LinhaImpressao.NovoCartao($"Gorjetas ({validos.Count(p => p.Gorjeta > 0)})", Valor(gorjetas)));
+        l.Add(LinhaImpressao.NovoCartao("Líquido", Valor(recebido + gorjetas - totalReembolsos)));
 
         Grelha(l, "Pagamentos recebidos", Resumo(validos.Count, "pagamento", recebido),
             [variosDias ? "Data" : "Hora", "Pedido", "Método", "Ref. / troco", "Valor"],
             validos.Select(p => Lin(Hora(p.DataUtc, variosDias), p.Pedido, p.Metodo,
-                string.Join(" · ", new[] { p.Referencia is null ? null : $"Ref. {p.Referencia}", p.Troco > 0 ? $"troco {Valor(p.Troco)}" : null }.Where(x => x is not null)),
+                string.Join(" · ", new[] { p.Referencia is null ? null : $"Ref. {p.Referencia}", p.Gorjeta > 0 ? $"gorjeta {Valor(p.Gorjeta)}" : null, p.Troco > 0 ? $"troco {Valor(p.Troco)}" : null }.Where(x => x is not null)),
                 Valor(p.Valor))),
             subtotal: ["Total recebido", "", "", "", Valor(recebido)], texto: 4, vazio: "Sem pagamentos no período.");
         Grelha(l, "Totais por método", null, ["Método", "Pagamentos", "Valor", "%"],
@@ -69,6 +73,8 @@ public partial class ServicoDocumentosRelatorio
         l.Add(LinhaImpressao.NovoCartao("Pedidos pagos", Inteiro(r.NumeroPedidos)));
         l.Add(LinhaImpressao.NovoCartao("Ticket médio", Valor(r.TicketMedio)));
         l.Add(LinhaImpressao.NovoCartao("Margem estimada", Valor(r.MargemEstimada)));
+        if (r.Gorjetas > 0)
+            l.Add(LinhaImpressao.NovoCartao("Gorjetas (fora das vendas)", Valor(r.Gorjetas)));
 
         var resumo = new List<LinhaImpressao> { Lin("Descontos", Valor(r.Descontos)), Lin("Impostos incluídos", Valor(r.Impostos)) };
         if (r.TaxasEntrega > 0) resumo.Add(Lin("Taxas de entrega", Valor(r.TaxasEntrega)));
@@ -188,6 +194,7 @@ public partial class ServicoDocumentosRelatorio
         if (t.TaxaEntrega > 0) totais.Add(Lin("Taxas de entrega", Valor(t.TaxaEntrega)));
         totais.Add(Lin("Impostos incluídos", Valor(t.Impostos)));
         totais.Add(Lin("Recebido / troco", $"{Valor(t.Recebido)} / {Valor(t.Troco)}"));
+        if (t.Gorjeta > 0) totais.Add(Lin("Gorjetas", Valor(t.Gorjeta)));
         Grelha(l, "Totais", null, ["Descrição", "Valor"], totais);
         l.Add(new($"TOTAL ({t.Vendas} vendas)", Valor(t.Total), Negrito: true, Grande: true));
         Rodape(l);
@@ -263,10 +270,34 @@ public partial class ServicoDocumentosRelatorio
             subtotal: ["Total", "", "", "", "", "", Valor(r.ItensCancelados.Sum(i => i.Valor))], texto: 5);
         Grelha(l, "Pagamentos anulados", Resumo(r.PagamentosAnulados.Count, "pagamento", r.PagamentosAnulados.Sum(p => p.Valor)),
             [quando, "Pedido", "Método", "Por", "Motivo", "Valor"],
-            r.PagamentosAnulados.Select(p => Lin(Hora(p.DataUtc, variosDias), p.Pedido, p.Metodo, p.Por ?? "—", p.Motivo ?? "sem motivo", Valor(p.Valor))),
+            r.PagamentosAnulados.Select(p => Lin(Hora(p.DataUtc, variosDias), p.Pedido, p.Metodo, p.Por ?? "—",
+                (p.Motivo ?? "sem motivo") + (p.Gorjeta > 0 ? $" (gorjeta {Valor(p.Gorjeta)})" : ""), Valor(p.Valor))),
             subtotal: ["Total", "", "", "", "", Valor(r.PagamentosAnulados.Sum(p => p.Valor))], texto: 5);
         l.Add(new("Nenhum destes valores conta como venda."));
         Rodape(l);
         return new DocumentoImpressao("Anulações " + Periodo(desde, ate), l, cabecalho);
+    }
+
+    /// <summary>Gorjetas do período: por empregado (com espaço para a assinatura de quem recebe), por método e gorjeta a gorjeta.</summary>
+    private async Task<DocumentoImpressao> GorjetasAsync(DateOnly desde, DateOnly ate, CancellationToken ct)
+    {
+        var r = await detalhe.GorjetasAsync(desde, ate, ct);
+        var variosDias = desde != ate;
+        var l = await CabecalhoAsync("Gorjetas", Periodo(desde, ate));
+        l.Add(LinhaImpressao.NovoCartao($"Gorjetas ({r.Pagamentos})", Valor(r.Total)));
+        l.Add(LinhaImpressao.NovoCartao("Empregados", Inteiro(r.PorEmpregado.Count)));
+        Grelha(l, "Por empregado", "a entregar", ["Empregado", "Pagamentos", "Gorjetas", "Assinatura"],
+            r.PorEmpregado.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor), "____________")),
+            subtotal: ["Total", Inteiro(r.Pagamentos), Valor(r.Total), ""], vazio: "Sem gorjetas no período.");
+        Grelha(l, "Por método de pagamento", null, ["Método", "Pagamentos", "Gorjetas"],
+            r.PorMetodo.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor))),
+            subtotal: ["Total", Inteiro(r.Pagamentos), Valor(r.Total)], vazio: "Sem gorjetas no período.");
+        Grelha(l, "Gorjeta a gorjeta", Resumo(r.Pagamentos, "gorjeta", r.Total),
+            [variosDias ? "Data" : "Hora", "Pedido", "Empregado", "Método", "Conta", "Gorjeta"],
+            r.Lista.Select(g => Lin(Hora(g.DataUtc, variosDias), g.Mesa is null ? g.Pedido : $"{g.Pedido} ({g.Mesa})", g.Empregado, g.Metodo, Valor(g.ValorConta), Valor(g.Gorjeta))),
+            subtotal: ["Total", "", "", "", Valor(r.Lista.Sum(g => g.ValorConta)), Valor(r.Total)], texto: 3, vazio: "Sem gorjetas no período.");
+        l.Add(new("As gorjetas não são vendas: ficam fora do total, do IVA e das facturas."));
+        Rodape(l);
+        return new DocumentoImpressao("Gorjetas " + Periodo(desde, ate), l, cabecalho);
     }
 }

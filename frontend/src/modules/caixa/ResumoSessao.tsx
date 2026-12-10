@@ -16,6 +16,7 @@ const corDiferenca = (d: number | null) => (d === null || d === 0 ? undefined : 
 
 /** Resumo de uma sessão de caixa (aberta ou fechada). Também serve de relatório de abertura/fecho imprimível. */
 export function ResumoSessao({ sessao }: { sessao: SessaoCaixa }) {
+  const comGorjetas = (sessao.totalGorjetas ?? 0) > 0
   const fechada = sessao.estado === 'Fechada'
   return (
     <div className="space-y-4">
@@ -64,6 +65,7 @@ export function ResumoSessao({ sessao }: { sessao: SessaoCaixa }) {
                 <th scope="col" className="px-4 py-2">Método</th>
                 <th scope="col" className="px-4 py-2 text-right">Fundo</th>
                 <th scope="col" className="px-4 py-2 text-right">Recebido</th>
+                {comGorjetas && <th scope="col" className="px-4 py-2 text-right">Gorjetas</th>}
                 <th scope="col" className="px-4 py-2 text-right">Entradas</th>
                 <th scope="col" className="px-4 py-2 text-right">Saídas</th>
                 <th scope="col" className="px-4 py-2 text-right">Esperado</th>
@@ -77,6 +79,7 @@ export function ResumoSessao({ sessao }: { sessao: SessaoCaixa }) {
                   <td className="px-4 py-2 font-medium">{m.metodo}</td>
                   <td className="px-4 py-2 text-right">{formatarMoeda(m.fundo)}</td>
                   <td className="px-4 py-2 text-right">{formatarMoeda(m.recebimentos ?? 0)}</td>
+                  {comGorjetas && <td className="px-4 py-2 text-right">{formatarMoeda(m.gorjetas ?? 0)}</td>}
                   <td className="px-4 py-2 text-right">{formatarMoeda(m.entradas ?? 0)}</td>
                   <td className="px-4 py-2 text-right">{formatarMoeda(m.saidas ?? 0)}</td>
                   <td className="px-4 py-2 text-right font-semibold">{formatarMoeda(m.esperado ?? 0)}</td>

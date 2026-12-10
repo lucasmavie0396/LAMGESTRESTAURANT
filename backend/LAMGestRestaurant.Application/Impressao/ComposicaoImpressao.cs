@@ -81,7 +81,9 @@ public static class ComposicaoImpressao
         foreach (var p in r.Pagamentos)
         {
             l.Add(new(p.Referencia is null ? p.Metodo : $"{p.Metodo} ({p.Referencia})", Valor(p.Valor, r.Moeda)));
-            if (p.Troco > 0)
+            if (p.Gorjeta > 0)
+                l.Add(new("   Gorjeta", Valor(p.Gorjeta, r.Moeda)));
+            if (p.Troco > 0 || p.Gorjeta > 0)
                 l.Add(new($"   Recebido {Valor(p.ValorRecebido, r.Moeda)}", $"Troco {Valor(p.Troco, r.Moeda)}"));
         }
         if (r.Rodape is not null)

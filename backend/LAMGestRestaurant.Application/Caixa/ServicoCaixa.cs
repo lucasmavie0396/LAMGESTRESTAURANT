@@ -216,10 +216,11 @@ public class ServicoCaixa(
             fechada ? resumo.Sum(r => r.Contado ?? 0) : null,
             fechada ? resumo.Sum(r => r.Diferenca ?? 0) : null,
             [.. resumo.Select(r => fechada
-                ? new ResumoMetodo(r.MetodoPagamentoId, r.Metodo, r.ContaNaGaveta, r.Contar, r.Fundo, r.Recebimentos, r.Entradas, r.Saidas, r.Esperado, r.Contado, r.Diferenca)
+                ? new ResumoMetodo(r.MetodoPagamentoId, r.Metodo, r.ContaNaGaveta, r.Contar, r.Fundo, r.Recebimentos, r.Entradas, r.Saidas, r.Esperado, r.Contado, r.Diferenca, r.Gorjetas)
                 : new ResumoMetodo(r.MetodoPagamentoId, r.Metodo, r.ContaNaGaveta, r.Contar, r.Fundo, null, null, null, null, null, null))],
             [.. movimentos.Select(m => new MovimentoCaixaDto(m.Id, m.Tipo, m.Metodo, m.Valor, m.Motivo, nomes.GetValueOrDefault(m.UtilizadorId), m.DataUtc))],
-            sessao.RowVersion);
+            sessao.RowVersion,
+            fechada ? resumo.Sum(r => r.Gorjetas) : null);
     }
 
     public async Task<SessaoCaixaDto> RegistarMovimentoAsync(int sessaoId, RegistarMovimentoCaixa dados)
@@ -381,8 +382,8 @@ public class ServicoCaixa(
         var recebimentos = await db.Pagamentos.AsNoTracking()
             .Where(p => p.SessaoCaixaId == sessao.Id && p.Estado == EstadoPagamento.Valido)
             .GroupBy(p => p.MetodoPagamentoId)
-            .Select(g => new { MetodoId = g.Key, Total = g.Sum(p => p.Valor) })
-            .ToDictionaryAsync(x => x.MetodoId, x => x.Total);
+            .Select(g => new { MetodoId = g.Key, Total = g.Sum(p => p.Valor), Gorjetas = g.Sum(p => p.Gorjeta) })
+            .ToDictionaryAsync(x => x.MetodoId);
         var movimentos = await db.MovimentosCaixa.AsNoTracking()
             .Where(m => m.SessaoCaixaId == sessao.Id)
             .GroupBy(m => new { m.MetodoPagamentoId, Entrada = m.Tipo == TipoMovimentoCaixa.Entrada })
@@ -401,19 +402,21 @@ public class ServicoCaixa(
             .Select(m =>
             {
                 var fundo = m.Id == metodoFundo ? sessao.FundoInicial : 0m;
-                var receb = recebimentos.GetValueOrDefault(m.Id);
+                var receb = recebimentos.GetValueOrDefault(m.Id)?.Total ?? 0m;
+                // A gorjeta entra pelo mesmo método (na gaveta, no numerário): conta no esperado até ser entregue (saída de caixa).
+                var gorjetas = recebimentos.GetValueOrDefault(m.Id)?.Gorjetas ?? 0m;
                 var entradas = movimentos.Where(x => x.MetodoPagamentoId == m.Id && x.Entrada).Sum(x => x.Total);
                 var saidas = movimentos.Where(x => x.MetodoPagamentoId == m.Id && !x.Entrada).Sum(x => x.Total);
                 var linha = linhasFecho.GetValueOrDefault(m.Id);
                 // Numa sessão fechada mostra-se o esperado gravado no fecho (não muda se algo for corrigido depois).
-                var esperado = linha?.ValorEsperado ?? fundo + receb + entradas - saidas;
-                return new ValoresMetodo(m.Id, m.Nome, m.ContaNaGaveta, fundo, receb, entradas, saidas, esperado, linha?.ValorContado, linha?.Diferenca);
+                var esperado = linha?.ValorEsperado ?? fundo + receb + gorjetas + entradas - saidas;
+                return new ValoresMetodo(m.Id, m.Nome, m.ContaNaGaveta, fundo, receb, entradas, saidas, esperado, linha?.ValorContado, linha?.Diferenca, gorjetas);
             })];
     }
 
     /// <summary>Valores reais por método (uso interno: validações e fecho). O que sai para o ecrã passa por ResumoMetodo.</summary>
     private sealed record ValoresMetodo(int MetodoPagamentoId, string Metodo, bool ContaNaGaveta, decimal Fundo, decimal Recebimentos, decimal Entradas,
-        decimal Saidas, decimal Esperado, decimal? Contado, decimal? Diferenca)
+        decimal Saidas, decimal Esperado, decimal? Contado, decimal? Diferenca, decimal Gorjetas = 0)
     {
         /// <summary>Tem de ser contado no fecho: dinheiro da gaveta ou método com movimento nesta sessão.</summary>
         public bool Contar => ContaNaGaveta || Esperado != 0;

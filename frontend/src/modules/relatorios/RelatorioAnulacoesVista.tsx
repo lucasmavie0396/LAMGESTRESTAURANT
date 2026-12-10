@@ -83,15 +83,15 @@ export function RelatorioAnulacoesVista({ desde, ate }: { desde: string; ate: st
           )}
         </Seccao>
         <Seccao titulo="Pagamentos anulados"
-          exportar={() => tabela(`pagamentos-anulados_${sufixo}`, ['Pedido', 'Data/hora', 'Método', 'Valor (MT)', 'Por', 'Motivo'],
-            r.pagamentosAnulados.map((p) => [p.pedido, formatarDataHora(p.dataUtc), p.metodo, p.valor, p.por, p.motivo]))}>
+          exportar={() => tabela(`pagamentos-anulados_${sufixo}`, ['Pedido', 'Data/hora', 'Método', 'Valor (MT)', 'Gorjeta (MT)', 'Por', 'Motivo'],
+            r.pagamentosAnulados.map((p) => [p.pedido, formatarDataHora(p.dataUtc), p.metodo, p.valor, p.gorjeta ?? 0, p.por, p.motivo]))}>
           {r.pagamentosAnulados.length === 0 ? <p className="text-sm text-slate-500">Nenhum no período.</p> : (
             <ul className="divide-y divide-slate-100 text-sm">
               {r.pagamentosAnulados.map((p, n) => (
                 <li key={`${p.pedidoId}-${n}`} className="flex justify-between gap-3 py-1.5">
                   <span><strong>{p.metodo}</strong> · {p.pedido}<br />
                     <span className="text-xs text-slate-600">{formatarDataHora(p.dataUtc)} · {p.por ?? '—'}: {p.motivo ?? '—'}</span></span>
-                  <span className="tabular-nums">{formatarMoeda(p.valor)}</span>
+                  <span className="tabular-nums">{formatarMoeda(p.valor)}{p.gorjeta ? <span className="block text-xs text-slate-500">+ gorjeta {formatarMoeda(p.gorjeta)}</span> : null}</span>
                 </li>
               ))}
             </ul>

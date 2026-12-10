@@ -95,6 +95,8 @@ export interface ResumoMetodo {
   esperado: number | null
   contado: number | null
   diferenca: number | null
+  /** Gorjetas recebidas por este método (contam no esperado). Vazio com a sessão aberta. */
+  gorjetas?: number | null
 }
 
 export interface MovimentoCaixa {
@@ -128,6 +130,8 @@ export interface SessaoCaixa {
   porMetodo: ResumoMetodo[]
   movimentos: MovimentoCaixa[]
   rowVersion: string
+  /** Gorjetas da sessão (todos os métodos). Vazio com a sessão aberta. */
+  totalGorjetas?: number | null
 }
 
 // ---------- Dia de operação (Abrir Dia / Fechar Dia) ----------
@@ -173,5 +177,8 @@ export interface ResumoDia {
   pedidosAbertos?: { pedidoId: number; numero: string; local: string; responsavel: string | null; total: number; pago: number }[] | null
   /** Vendas por posto e por zona: só vêm com as opções do fecho ligadas (Documentos e POS). */
   porPosto?: { rotulo: string; valor: number; quantidade: number }[] | null
+  /** Gorjetas do dia (não são vendas) e por empregado (a entregar). */
+  gorjetas?: number
+  gorjetasPorEmpregado?: { rotulo: string; valor: number; quantidade: number }[] | null
   porZona?: { rotulo: string; valor: number; quantidade: number }[] | null
 }

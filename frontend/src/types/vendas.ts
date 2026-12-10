@@ -39,6 +39,8 @@ export interface Pagamento {
   dataUtc: string
   utilizador: string | null
   motivoAnulacao: string | null
+  /** Gorjeta deixada com o pagamento (fora do total do pedido). */
+  gorjeta?: number
 }
 
 export interface Pedido {

@@ -22,7 +22,9 @@ public record ConfiguracoesPublicas(string NomeEstabelecimento, string Moeda, st
     /// <summary>Tabela de preço do botão «Retalho» do balcão (null = sem botão).</summary>
     int? TabelaRetalhoId = null,
     /// <summary>Impressora e papel escolhidos para cada documento (conta, factura, fecho…), para as janelas de impressão e a impressão pelo navegador.</summary>
-    IReadOnlyDictionary<string, DestinoConfigurado>? Destinos = null);
+    IReadOnlyDictionary<string, DestinoConfigurado>? Destinos = null,
+    /// <summary>O ecrã de pagamento pergunta se o troco é gorjeta e aceita gorjetas nos outros métodos.</summary>
+    bool Gorjetas = false);
 
 /// <summary>Impressora (null = automática: a de caixa do terminal) e papel (58, 80, 210; null = o da impressora) de um documento.</summary>
 public record DestinoConfigurado(int? ImpressoraId, int? Papel);
@@ -110,6 +112,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         [ChavesConfiguracao.VisorBoasVindas] = v => Texto(v, 100),
         [ChavesConfiguracao.VisorAgradecimento] = v => Texto(v, 100),
         [ChavesConfiguracao.ImprimirReciboAoPagar] = v => v is "true" or "false" ? null : "Use true ou false.",
+        [ChavesConfiguracao.Gorjetas] = v => v is "true" or "false" ? null : "Use true ou false.",
         [ChavesConfiguracao.MotivoIsencao] = v => v.Length is >= 3 and <= 300 ? null : "Indique o motivo da isenção (3 a 300 caracteres).",
         [ChavesConfiguracao.PrazoFacturaDias] = v => int.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var d) && d is >= 0 and <= 365 ? null : "Prazo entre 0 e 365 dias.",
         [ChavesConfiguracao.ValidadeCotacaoDias] = v => int.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var d) && d is >= 1 and <= 365 ? null : "Validade entre 1 e 365 dias.",
@@ -143,7 +146,8 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
             int.TryParse(Ler(ChavesConfiguracao.PosTabelaRetalho, ""), NumberStyles.None, CultureInfo.InvariantCulture, out var retalho) ? retalho : null,
             ChavesConfiguracao.DocumentosComDestino.ToDictionary(d => d, d => new DestinoConfigurado(
                 int.TryParse(Ler(ChavesConfiguracao.PrefixoImpressora + d, ""), NumberStyles.None, CultureInfo.InvariantCulture, out var impressora) ? impressora : null,
-                Impressao.ServicoImpressao.Papel(Ler(ChavesConfiguracao.PrefixoPapel + d, "")))));
+                Impressao.ServicoImpressao.Papel(Ler(ChavesConfiguracao.PrefixoPapel + d, "")))),
+            Ler(ChavesConfiguracao.Gorjetas, "false") == "true");
     }
 
     public async Task<IReadOnlyList<ConfiguracaoDto>> GuardarAsync(IReadOnlyDictionary<string, string> valores)

@@ -21,7 +21,14 @@ interface Linha {
   referencia: string
   /** Cartão Evento lido (saldo no momento da leitura). */
   cartao?: CartaoEvento | null
+  /** Gorjeta escrita (MT): a parte do troco («Só uma parte») ou o valor a mais nos métodos sem troco. */
+  gorjeta: string
+  /** Resposta a «O troco é gorjeta?» (numerário com troco e gorjetas ligadas); null = ainda sem resposta. */
+  respostaGorjeta: 'nao' | 'todo' | 'parte' | null
 }
+
+/** Métodos que não aceitam gorjeta (o servidor recusa). */
+const SEM_GORJETA = ['CARTAO_EVENTO', FATURA_A_CREDITO]
 
 const MAXIMO_LINHAS = 10
 const centavos = (v: number) => Math.round(v * 100) / 100
@@ -32,10 +39,12 @@ const centavos = (v: number) => Math.round(v * 100) / 100
  * A chave de idempotência é criada uma vez por tentativa: se a resposta se perder e o operador
  * carregar de novo, o servidor reconhece a chave e não duplica os pagamentos.
  */
-export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
+export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gorjetas = false }: {
   pedido: Pedido; aoPagar: (p: Pedido) => void; aoFechar: () => void
-  /** Valor recebido escrito (para o visor do cliente mostrar o troco); null sem valor escrito. */
-  aoMudarRecebido?: (recebido: number | null) => void
+  /** Valor recebido escrito e a gorjeta (para o visor do cliente mostrar o troco); null sem valor escrito. */
+  aoMudarRecebido?: (recebido: number | null, gorjeta?: number) => void
+  /** Gorjetas ligadas (Configurações → Modos de pagamento): pergunta se o troco é gorjeta e aceita gorjeta nos outros métodos. */
+  gorjetas?: boolean
 }) {
   const { podeGravar } = useLigacao()
   const terminalId = lerTerminalLocal()
@@ -44,7 +53,7 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
     [terminalId],
   )
   const { dados: metodos } = useDados(() => api.get<MetodoPagamento[]>('/api/caixa/metodos-pagamento'), [])
-  const [linhas, setLinhas] = useState<Linha[]>([{ chave: 1, metodoId: null, valor: pedido.emDivida.toFixed(2), recebido: '', referencia: '' }])
+  const [linhas, setLinhas] = useState<Linha[]>([{ chave: 1, metodoId: null, valor: pedido.emDivida.toFixed(2), recebido: '', referencia: '', gorjeta: '', respostaGorjeta: null }])
   const [erro, setErro] = useState<string | null>(null)
   const [aPagar, setAPagar] = useState(false)
   const [clienteCredito, setClienteCredito] = useState<Pick<Cliente, 'id' | 'nome' | 'nuit'> | null>(
@@ -66,8 +75,18 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
   const calculadas = linhas.map((l) => {
     const metodo = activos.find((m) => m.id === l.metodoId) ?? null
     const v = Number(l.valor)
-    const r = l.recebido === '' || !metodo?.permiteTroco ? v : Number(l.recebido)
-    const troco = Number.isFinite(r) && Number.isFinite(v) ? centavos(r - v) : 0
+    const aceitaGorjeta = gorjetas && !!metodo && !SEM_GORJETA.includes(metodo.codigo)
+    const escrita = l.gorjeta === '' ? 0 : Number(l.gorjeta)
+    // Numerário: o que sobra do recebido (o troco «bruto»); com gorjetas, pergunta-se se é gorjeta (toda, parte ou nada).
+    const rTroco = l.recebido === '' || !metodo?.permiteTroco ? v : Number(l.recebido)
+    const sobra = metodo?.permiteTroco && Number.isFinite(rTroco) && Number.isFinite(v) ? centavos(rTroco - v) : 0
+    const pergunta = aceitaGorjeta && !!metodo?.permiteTroco && sobra > 0
+    const g = !aceitaGorjeta ? 0
+      : metodo?.permiteTroco ? (!pergunta ? 0 : l.respostaGorjeta === 'todo' ? sobra : l.respostaGorjeta === 'parte' ? escrita : 0)
+        : escrita
+    // Métodos sem troco: o cliente paga a conta mais a gorjeta.
+    const r = metodo?.permiteTroco ? rTroco : centavos(v + (Number.isFinite(g) ? g : 0))
+    const troco = Number.isFinite(r) && Number.isFinite(v) ? centavos(r - v - (Number.isFinite(g) ? g : 0)) : 0
     const cartaoEvento = metodo?.codigo === 'CARTAO_EVENTO'
     const erroLinha =
       !metodo ? 'Escolha o método.'
@@ -77,8 +96,11 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
         : cartaoEvento && v > l.cartao!.saldo ? `Saldo insuficiente no cartão: ${formatarMoeda(l.cartao!.saldo)}.`
           : !Number.isFinite(r) || r < v ? 'O valor recebido é inferior ao valor a pagar.'
             : metodo.exigeReferencia && !l.referencia.trim() ? `Indique a referência ${metodo.nome}.`
-              : null
-    return { ...l, metodo, v, r, troco, erroLinha, cartaoEvento }
+              : pergunta && l.respostaGorjeta === null ? `O troco de ${formatarMoeda(sobra)} é gorjeta? Responda antes de confirmar.`
+                : !Number.isFinite(g) || g < 0 ? 'A gorjeta não pode ser negativa.'
+                  : pergunta && l.respostaGorjeta === 'parte' && (g <= 0 || g > sobra) ? `Escreva a gorjeta: mais de 0 e até ${formatarMoeda(sobra)}.`
+                    : null
+    return { ...l, metodo, v, r, g: Number.isFinite(g) ? g : 0, troco, sobra, pergunta, aceitaGorjeta, erroLinha, cartaoEvento }
   })
   // Fatura a Crédito: cobre o pedido todo, sozinha, e precisa do cliente (da lista ou criado aqui).
   const aCredito = calculadas.some((l) => l.metodo?.codigo === FATURA_A_CREDITO)
@@ -90,16 +112,17 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
   const soma = centavos(calculadas.reduce((s, l) => s + (Number.isFinite(l.v) ? l.v : 0), 0))
   const resta = centavos(pedido.emDivida - soma)
   const trocoTotal = centavos(calculadas.reduce((s, l) => s + Math.max(l.troco, 0), 0))
+  const gorjetaTotal = centavos(calculadas.reduce((s, l) => s + l.g, 0))
   const recebidoEscrito = calculadas.some((l) => l.recebido !== '' && l.metodo?.permiteTroco)
     ? centavos(calculadas.reduce((s, l) => s + (Number.isFinite(l.r) ? l.r : 0), 0)) : null
-  useEffect(() => aoMudarRecebido?.(recebidoEscrito), [recebidoEscrito, aoMudarRecebido])
+  useEffect(() => aoMudarRecebido?.(recebidoEscrito, gorjetaTotal), [recebidoEscrito, gorjetaTotal, aoMudarRecebido])
   const erroLocal = calculadas.find((l) => l.erroLinha)?.erroLinha ?? erroCredito
     ?? (soma > pedido.emDivida ? `A soma (${formatarMoeda(soma)}) excede o saldo em dívida (${formatarMoeda(pedido.emDivida)}).` : null)
 
   const adicionarLinha = () => {
     const usados = new Set(linhas.map((l) => l.metodoId))
     const proximo = activos.find((m) => !usados.has(m.id)) ?? activos[0]
-    setLinhas((ls) => [...ls, { chave: Math.max(...ls.map((l) => l.chave)) + 1, metodoId: proximo?.id ?? null, valor: resta > 0 ? resta.toFixed(2) : '', recebido: '', referencia: '' }])
+    setLinhas((ls) => [...ls, { chave: Math.max(...ls.map((l) => l.chave)) + 1, metodoId: proximo?.id ?? null, valor: resta > 0 ? resta.toFixed(2) : '', recebido: '', referencia: '', gorjeta: '', respostaGorjeta: null }])
   }
 
   const pagar = async () => {
@@ -111,7 +134,7 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
         `/api/pedidos/${pedido.id}/pagamentos/multiplos`,
         {
           sessaoCaixaId: sessao.dados.id,
-          linhas: calculadas.map((l) => ({ metodoPagamentoId: l.metodo!.id, valor: l.v, valorRecebido: l.r, referencia: (l.cartaoEvento ? l.cartao?.numero : l.referencia.trim()) || null })),
+          linhas: calculadas.map((l) => ({ metodoPagamentoId: l.metodo!.id, valor: l.v, valorRecebido: l.r, referencia: (l.cartaoEvento ? l.cartao?.numero : l.referencia.trim()) || null, gorjeta: l.g })),
           reciboNoDispositivo: imprimeNoPda(),
           clienteId: aCredito ? clienteCredito?.id ?? null : null,
         },
@@ -165,7 +188,7 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {activos.map((m) => (
                     <button key={m.id} type="button"
-                      onClick={() => alterar(l.chave, { metodoId: m.id, recebido: '', referencia: '', cartao: null, ...(m.codigo === FATURA_A_CREDITO ? { valor: pedido.emDivida.toFixed(2) } : {}) })}
+                      onClick={() => alterar(l.chave, { metodoId: m.id, recebido: '', referencia: '', cartao: null, gorjeta: '', respostaGorjeta: null, ...(m.codigo === FATURA_A_CREDITO ? { valor: pedido.emDivida.toFixed(2) } : {}) })}
                       className={`${l.metodoId === m.id ? 'btn-primario' : 'btn-secundario'} min-h-12`} aria-pressed={l.metodoId === m.id}>
                       {m.nome}
                     </button>
@@ -198,8 +221,37 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
                       <input id={`referencia${l.chave}`} className="campo" maxLength={100} value={l.referencia} onChange={(e) => alterar(l.chave, { referencia: e.target.value })} />
                     </div>
                   )}
+                  {l.aceitaGorjeta && !l.metodo?.permiteTroco && (
+                    <div>
+                      <label htmlFor={`gorjeta${l.chave}`} className="rotulo">Gorjeta (MT, opcional)</label>
+                      <input id={`gorjeta${l.chave}`} type="number" inputMode="decimal" min={0} step="0.01" className="campo" value={l.gorjeta} placeholder="0,00"
+                        onChange={(e) => alterar(l.chave, { gorjeta: e.target.value })} />
+                      {l.g > 0 && <p className="mt-1 text-sm font-medium">A cobrar: {formatarMoeda(l.r)} (conta {formatarMoeda(l.v)} + gorjeta {formatarMoeda(l.g)})</p>}
+                    </div>
+                  )}
                 </div>
-                {l.troco > 0 && !l.erroLinha && <p className="mt-2 text-sm font-medium text-green-800">Troco: {formatarMoeda(l.troco)}</p>}
+                {l.pergunta && (
+                  <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3" role="group" aria-label={`Gorjeta do pagamento ${n + 1}`}>
+                    <p className="text-sm font-semibold">O troco de {formatarMoeda(l.sobra)} é gorjeta?</p>
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      {([['nao', 'Não'], ['todo', 'Sim, todo'], ['parte', 'Só uma parte']] as const).map(([valor, texto]) => (
+                        <button key={valor} type="button" className={`${l.respostaGorjeta === valor ? 'btn-primario' : 'btn-secundario'} min-h-11`} aria-pressed={l.respostaGorjeta === valor}
+                          onClick={() => alterar(l.chave, { respostaGorjeta: valor, gorjeta: valor === 'parte' ? l.gorjeta : '' })}>
+                          {texto}
+                        </button>
+                      ))}
+                    </div>
+                    {l.respostaGorjeta === 'parte' && (
+                      <div className="mt-2">
+                        <label htmlFor={`gorjetaParte${l.chave}`} className="rotulo">Valor da gorjeta (MT)</label>
+                        <input id={`gorjetaParte${l.chave}`} type="number" inputMode="decimal" min={0} max={l.sobra} step="0.01" className="campo text-lg" autoFocus
+                          value={l.gorjeta} onChange={(e) => alterar(l.chave, { gorjeta: e.target.value })} />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {l.g > 0 && l.metodo?.permiteTroco && !l.erroLinha && <p className="mt-2 text-sm font-medium text-primaria-700">Gorjeta: {formatarMoeda(l.g)}</p>}
+                {l.troco > 0 && !l.erroLinha && <p className="mt-2 text-sm font-medium text-green-800">{l.g > 0 ? 'Devolver ao cliente' : 'Troco'}: {formatarMoeda(l.troco)}</p>}
                 {l.erroLinha && linhas.length > 1 && <p className="mt-2 text-sm text-amber-700">{l.erroLinha}</p>}
               </li>
             ))}
@@ -216,9 +268,10 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido }: {
             <Plus className="h-4 w-4" aria-hidden /> Juntar outro método de pagamento
           </button>
 
-          <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3 text-center text-sm">
+          <div className={`grid ${gorjetaTotal > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-2 rounded-lg bg-slate-50 p-3 text-center text-sm`}>
             <div><p className="text-slate-500">A pagar agora</p><p className="font-semibold">{formatarMoeda(soma)}</p></div>
             <div><p className="text-slate-500">Fica em dívida</p><p className={`font-semibold ${resta > 0 ? 'text-amber-700' : ''}`}>{formatarMoeda(Math.max(resta, 0))}</p></div>
+            {gorjetaTotal > 0 && <div><p className="text-slate-500">Gorjeta</p><p className="font-semibold text-primaria-700">{formatarMoeda(gorjetaTotal)}</p></div>}
             <div><p className="text-slate-500">Troco</p><p className="text-lg font-bold text-green-700">{formatarMoeda(trocoTotal)}</p></div>
           </div>
           {erroLocal && <p className="text-sm text-amber-700">{erroLocal}</p>}

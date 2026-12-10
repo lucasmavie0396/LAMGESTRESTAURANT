@@ -54,6 +54,8 @@ export interface RelatorioVendas {
   cancelamentos: ResumoCancelamentos
   produtosSemVendas: ProdutoSemVenda[] | null
   operadores: VendaOperador[] | null
+  /** Gorjetas recebidas no período (não são vendas). */
+  gorjetas?: number
 }
 
 /** Estado do pedido nos relatórios: Pago (vendas), Cancelado ou Estornado. */
@@ -77,8 +79,10 @@ export interface LinhaVendaRelatorio {
   estado: EstadoPedido
   recibo: string | null
   motivo: string | null
+  /** Gorjetas deixadas nos pagamentos (fora do total). */
+  gorjeta?: number
 }
-export interface TotaisListaVendas { vendas: number; subtotal: number; desconto: number; impostos: number; taxaEntrega: number; total: number; recebido: number; troco: number }
+export interface TotaisListaVendas { vendas: number; subtotal: number; desconto: number; impostos: number; taxaEntrega: number; total: number; recebido: number; troco: number; gorjeta?: number }
 export interface OpcaoFiltro { id: number; nome: string }
 export interface ListaVendas { vendas: Pagina<LinhaVendaRelatorio>; totais: TotaisListaVendas; operadores: OpcaoFiltro[]; metodos: OpcaoFiltro[] }
 
@@ -112,7 +116,7 @@ export interface RelatorioImpostos {
 
 export interface PedidoAnulado { id: number; numero: string; dataUtc: string; tipo: TipoPedido; mesa: string | null; por: string | null; motivo: string | null; valor: number; recibo: string | null }
 export interface ItemAnulado { pedidoId: number; pedido: string; dataUtc: string; produto: string; quantidade: number; valor: number; por: string | null; motivo: string | null }
-export interface PagamentoAnulado { pedidoId: number; pedido: string; dataUtc: string; metodo: string; valor: number; por: string | null; motivo: string | null }
+export interface PagamentoAnulado { pedidoId: number; pedido: string; dataUtc: string; metodo: string; valor: number; por: string | null; motivo: string | null; gorjeta?: number }
 export interface RelatorioAnulacoes {
   desde: string
   ate: string
@@ -156,6 +160,20 @@ export interface RelatorioFinanceiro {
   diferencasPorMetodo: DiferencaMetodo[]
   sessoesAbertas: number
   metodologia: string
+  /** Gorjetas recebidas (dos empregados; fora do resultado). */
+  gorjetas?: number
+}
+
+/** Gorjeta de um pagamento (relatório «Gorjetas»). Empregado = garçom, responsável da conta ou quem recebeu. */
+export interface GorjetaPagamento {
+  pedidoId: number; pedido: string; dataUtc: string; mesa: string | null; empregado: string; metodo: string
+  valorConta: number; gorjeta: number; recebidoPor: string | null; posto: string
+}
+export interface RelatorioGorjetas {
+  desde: string; ate: string; total: number; pagamentos: number
+  porEmpregado: LinhaValor[]; porMetodo: LinhaValor[]; porDia: VendaDia[]; lista: GorjetaPagamento[]
+  /** Gorjetas ligadas agora nas configurações. */
+  activas: boolean
 }
 
 export interface ArtigoValor { artigoId: number; codigo: string; artigo: string; unidade: string; quantidade: number; valor: number; armazem?: string | null }

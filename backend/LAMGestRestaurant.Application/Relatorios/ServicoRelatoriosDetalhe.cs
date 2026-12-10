@@ -20,9 +20,12 @@ public record FiltroListaVendas(
 public record LinhaVendaRelatorio(
     int Id, string Numero, DateTime DataUtc, TipoPedido Tipo, string? Mesa, string? Cliente, string? Operador, string? Garcom,
     decimal Subtotal, decimal Desconto, decimal Impostos, decimal TaxaEntrega, decimal Total, decimal Recebido, decimal Troco,
-    string Metodos, EstadoPedido Estado, string? Recibo, string? Motivo);
+    string Metodos, EstadoPedido Estado, string? Recibo, string? Motivo,
+    /// <summary>Gorjetas deixadas com os pagamentos (fora do total). Recebido = total pago + gorjeta + troco.</summary>
+    decimal Gorjeta = 0);
 
-public record TotaisListaVendas(int Vendas, decimal Subtotal, decimal Desconto, decimal Impostos, decimal TaxaEntrega, decimal Total, decimal Recebido, decimal Troco);
+public record TotaisListaVendas(int Vendas, decimal Subtotal, decimal Desconto, decimal Impostos, decimal TaxaEntrega, decimal Total, decimal Recebido, decimal Troco,
+    decimal Gorjeta = 0);
 
 public record OpcaoFiltro(int Id, string Nome);
 
@@ -51,7 +54,9 @@ public record PedidoAnulado(int Id, string Numero, DateTime DataUtc, TipoPedido 
 /// <summary><see cref="Produto"/> inclui os acompanhamentos escolhidos (ex.: «Bife (Arroz, Salada fria)»).</summary>
 public record ItemAnulado(int PedidoId, string Pedido, DateTime DataUtc, string Produto, decimal Quantidade, decimal Valor, string? Por, string? Motivo);
 
-public record PagamentoAnulado(int PedidoId, string Pedido, DateTime DataUtc, string Metodo, decimal Valor, string? Por, string? Motivo);
+public record PagamentoAnulado(int PedidoId, string Pedido, DateTime DataUtc, string Metodo, decimal Valor, string? Por, string? Motivo,
+    /// <summary>Gorjeta anulada com o pagamento.</summary>
+    decimal Gorjeta = 0);
 
 public record RelatorioAnulacoes(DateOnly Desde, DateOnly Ate, IReadOnlyList<PedidoAnulado> PedidosCancelados, IReadOnlyList<PedidoAnulado> Estornos,
     IReadOnlyList<ItemAnulado> ItensCancelados, IReadOnlyList<PagamentoAnulado> PagamentosAnulados);
@@ -61,6 +66,19 @@ public record RelatorioAnulacoes(DateOnly Desde, DateOnly Ate, IReadOnlyList<Ped
 /// Mesmas regras dos resumos: uma venda é um pedido Pago, na data local (fuso configurado) em que fechou; estornos e
 /// cancelamentos nunca contam como facturação e aparecem à parte, pela data em que aconteceram.
 /// </summary>
+// ---------- Gorjetas ----------
+
+/// <summary>Uma gorjeta: o pagamento em que veio, o empregado a quem se entrega e quem a recebeu no caixa.</summary>
+public record GorjetaPagamento(int PedidoId, string Pedido, DateTime DataUtc, string? Mesa, string Empregado, string Metodo, decimal ValorConta, decimal Gorjeta,
+    string? RecebidoPor, string Posto);
+
+/// <summary>
+/// Gorjetas do período (pela data do pagamento): total, por empregado (para entregar), por método, por dia e pagamento a pagamento.
+/// Ficam de fora os pagamentos anulados e os pedidos estornados (a gorjeta foi devolvida).
+/// </summary>
+public record RelatorioGorjetas(DateOnly Desde, DateOnly Ate, decimal Total, int Pagamentos, IReadOnlyList<LinhaValor> PorEmpregado,
+    IReadOnlyList<LinhaValor> PorMetodo, IReadOnlyList<VendaDia> PorDia, IReadOnlyList<GorjetaPagamento> Lista, bool Activas);
+
 public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual, IConsultaUtilizadores utilizadores, ConfiguracoesSistema config)
 {
     public const int MaximoLinhas = 20_000;
@@ -123,10 +141,10 @@ public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual
         var pagamentos = await db.Pagamentos.AsNoTracking()
             .Where(pg => pg.Estado == EstadoPagamento.Valido && consulta.Select(p => p.Id).Contains(pg.PedidoId))
             .OrderBy(pg => pg.Id) // métodos pela ordem em que foram registados
-            .Select(pg => new { pg.PedidoId, pg.ValorRecebido, pg.Troco, Metodo = pg.MetodoPagamento.Nome })
+            .Select(pg => new { pg.PedidoId, pg.ValorRecebido, pg.Troco, pg.Gorjeta, Metodo = pg.MetodoPagamento.Nome })
             .ToListAsync(ct);
         var porPedido = pagamentos.GroupBy(pg => pg.PedidoId).ToDictionary(g => g.Key,
-            g => (Recebido: g.Sum(x => x.ValorRecebido), Troco: g.Sum(x => x.Troco), Metodos: string.Join(", ", g.Select(x => x.Metodo).Distinct())));
+            g => (Recebido: g.Sum(x => x.ValorRecebido), Troco: g.Sum(x => x.Troco), Gorjeta: g.Sum(x => x.Gorjeta), Metodos: string.Join(", ", g.Select(x => x.Metodo).Distinct())));
         var nomes = await utilizadores.NomesAsync(idsOperadores, ct);
 
         var todas = linhas.Select(l =>
@@ -135,11 +153,11 @@ public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual
             return new LinhaVendaRelatorio(l.Id, l.Numero, l.Data, l.Tipo, l.Mesa, l.Cliente,
                 l.CriadoPorId is int u ? nomes.GetValueOrDefault(u) : null, l.Garcom,
                 l.Subtotal, l.Desconto, l.Impostos, l.TaxaEntrega, l.Total, pg.Recebido, pg.Troco, pg.Metodos ?? "",
-                l.Estado, l.Recibo, l.MotivoCancelamento);
+                l.Estado, l.Recibo, l.MotivoCancelamento, pg.Gorjeta);
         }).ToList();
 
         var totais = new TotaisListaVendas(todas.Count, todas.Sum(v => v.Subtotal), todas.Sum(v => v.Desconto), todas.Sum(v => v.Impostos),
-            todas.Sum(v => v.TaxaEntrega), todas.Sum(v => v.Total), todas.Sum(v => v.Recebido), todas.Sum(v => v.Troco));
+            todas.Sum(v => v.TaxaEntrega), todas.Sum(v => v.Total), todas.Sum(v => v.Recebido), todas.Sum(v => v.Troco), todas.Sum(v => v.Gorjeta));
         var (pagina, tamanho) = f.Todas ? (1, Math.Max(1, todas.Count)) : Pagina<LinhaVendaRelatorio>.Normalizar(f.Pagina, f.Tamanho);
         var metodos = await db.MetodosPagamento.AsNoTracking().OrderBy(m => m.Ordem).Select(m => new OpcaoFiltro(m.Id, m.Nome)).ToListAsync(ct);
 
@@ -245,6 +263,40 @@ public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual
     /// aconteceram. Nenhum conta como facturação. O valor de um pedido cancelado é o dos seus itens no momento do cancelamento,
     /// antes do desconto e sem os retirados antes do envio (nunca chegaram a ser pedidos), como no resumo de vendas.
     /// </summary>
+    /// <summary>
+    /// Gorjetas recebidas no período. Empregado: o da mesa (Garçom) se houver, senão o responsável da conta, senão quem recebeu.
+    /// </summary>
+    public async Task<RelatorioGorjetas> GorjetasAsync(DateOnly desde, DateOnly ate, CancellationToken ct = default)
+    {
+        ServicoRelatorios.ValidarPeriodo(desde, ate);
+        var (inicio, fim) = await config.IntervaloUtcAsync(desde, ate);
+        var linhas = await db.Pagamentos.AsNoTracking()
+            .Where(p => p.Gorjeta > 0 && p.Estado == EstadoPagamento.Valido && p.Pedido.Estado != EstadoPedido.Estornado && p.DataUtc >= inicio && p.DataUtc < fim)
+            .OrderBy(p => p.DataUtc).ThenBy(p => p.Id)
+            .Select(p => new
+            {
+                p.PedidoId, Pedido = p.Pedido.Numero, p.DataUtc, Mesa = p.Pedido.Mesa != null ? p.Pedido.Mesa.Nome : null,
+                Garcom = p.Pedido.Garcom != null ? p.Pedido.Garcom.Nome : null, Responsavel = p.Pedido.UtilizadorResponsavelId,
+                Metodo = p.MetodoPagamento.Nome, p.Valor, p.Gorjeta, p.UtilizadorId, Posto = p.SessaoCaixa.Terminal.Nome,
+            })
+            .Take(MaximoLinhas + 1).ToListAsync(ct);
+        if (linhas.Count > MaximoLinhas)
+            throw new RegraNegocioException($"O período tem mais de {MaximoLinhas} gorjetas: escolha um período mais curto.");
+        var nomes = await utilizadores.NomesAsync(linhas.Select(l => l.UtilizadorId).Concat(linhas.Select(l => l.Responsavel).OfType<int>()).Distinct(), ct);
+        var diaComercial = await config.DiaComercialAsync();
+        var lista = linhas.Select(l => new GorjetaPagamento(l.PedidoId, l.Pedido, l.DataUtc, l.Mesa,
+            l.Garcom ?? nomes.GetValueOrDefault(l.Responsavel ?? l.UtilizadorId, "?"), l.Metodo, l.Valor, l.Gorjeta,
+            nomes.GetValueOrDefault(l.UtilizadorId), l.Posto)).ToList();
+        var porDia = lista.GroupBy(l => diaComercial(l.DataUtc)).ToDictionary(g => g.Key, g => (Total: g.Sum(l => l.Gorjeta), N: g.Count()));
+        return new RelatorioGorjetas(desde, ate, lista.Sum(l => l.Gorjeta), lista.Count,
+            ServicoRelatorios.PorGrupo(lista.Select(l => (l.Empregado, l.Gorjeta))),
+            ServicoRelatorios.PorGrupo(lista.Select(l => (l.Metodo, l.Gorjeta))),
+            [.. Enumerable.Range(0, ate.DayNumber - desde.DayNumber + 1).Select(desde.AddDays)
+                .Select(d => porDia.TryGetValue(d, out var v) ? new VendaDia(d, v.Total, v.N) : new VendaDia(d, 0m, 0))],
+            lista,
+            await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.Gorjetas, padrao: false));
+    }
+
     public async Task<RelatorioAnulacoes> AnulacoesAsync(DateOnly desde, DateOnly ate, CancellationToken ct = default)
     {
         ServicoRelatorios.ValidarPeriodo(desde, ate);
@@ -270,7 +322,7 @@ public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual
         var pagamentos = await db.Pagamentos.AsNoTracking()
             .Where(p => p.Estado == EstadoPagamento.Anulado && p.AnuladoEmUtc >= inicio && p.AnuladoEmUtc < fim)
             .OrderBy(p => p.AnuladoEmUtc)
-            .Select(p => new { p.PedidoId, Pedido = p.Pedido.Numero, Data = p.AnuladoEmUtc!.Value, Metodo = p.MetodoPagamento.Nome, p.Valor, p.AnuladoPorId, p.MotivoAnulacao })
+            .Select(p => new { p.PedidoId, Pedido = p.Pedido.Numero, Data = p.AnuladoEmUtc!.Value, Metodo = p.MetodoPagamento.Nome, p.Valor, p.AnuladoPorId, p.MotivoAnulacao, p.Gorjeta })
             .ToListAsync(ct);
 
         var nomes = await utilizadores.NomesAsync(
@@ -284,6 +336,6 @@ public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual
             [.. anulados.Where(a => a.Estado == EstadoPedido.Estornado)
                 .Select(a => new PedidoAnulado(a.Id, a.Numero, a.Data, a.Tipo, a.Mesa, Nome(a.CanceladoPorId), a.MotivoCancelamento, a.TotalPago, a.Recibo))],
             [.. itens.Select(i => new ItemAnulado(i.PedidoId, i.Pedido, i.Data, i.Acompanhamentos is null ? i.NomeProduto : $"{i.NomeProduto} ({i.Acompanhamentos})", i.Quantidade, i.Total, Nome(i.CanceladoPorId), i.MotivoCancelamento))],
-            [.. pagamentos.Select(p => new PagamentoAnulado(p.PedidoId, p.Pedido, p.Data, p.Metodo, p.Valor, Nome(p.AnuladoPorId), p.MotivoAnulacao))]);
+            [.. pagamentos.Select(p => new PagamentoAnulado(p.PedidoId, p.Pedido, p.Data, p.Metodo, p.Valor, Nome(p.AnuladoPorId), p.MotivoAnulacao, p.Gorjeta))]);
     }
 }

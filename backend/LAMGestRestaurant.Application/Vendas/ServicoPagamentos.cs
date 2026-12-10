@@ -14,6 +14,7 @@ namespace LAMGestRestaurant.Application.Vendas;
 /// - idempotência: a mesma Idempotency-Key nunca gera dois pagamentos (verificação + índice único na BD);
 /// - pagamentos parciais permitidos (vários métodos ou divisão por valor), nunca acima do saldo em dívida;
 /// - valor recebido ≥ valor pago; troco só em métodos que o permitem; referência obrigatória onde exigida;
+/// - gorjeta (com as gorjetas ligadas): parte do recebido acima do valor, fora do total do pedido; troco = recebido − valor − gorjeta;
 /// - o pagamento fica sempre associado a uma sessão de caixa aberta do operador;
 /// - quando o saldo chega a zero o pedido fecha na mesma transacção: mesa libertada, recibo emitido
 ///   e stock baixado uma única vez; é emitida a venda a dinheiro (VD), cujo número fica também no recibo do pedido.
@@ -39,7 +40,7 @@ public class ServicoPagamentos(
     /// <summary>Um só pagamento (um método).</summary>
     public Task<(PedidoDto Pedido, bool Criado)> RegistarAsync(int pedidoId, RegistarPagamento dados, string? chaveIdempotencia) =>
         RegistarVariosAsync(pedidoId,
-            new RegistarPagamentos(dados.SessaoCaixaId, [new LinhaPagamento(dados.MetodoPagamentoId, dados.Valor, dados.ValorRecebido, dados.Referencia)]),
+            new RegistarPagamentos(dados.SessaoCaixaId, [new LinhaPagamento(dados.MetodoPagamentoId, dados.Valor, dados.ValorRecebido, dados.Referencia, dados.Gorjeta)]),
             chaveIdempotencia);
 
     /// <summary>
@@ -88,7 +89,10 @@ public class ServicoPagamentos(
 
             var emDivida = CalculoPedido.EmDivida(pedido);
             var linhas = dados.Linhas.Select(l => (Metodo: metodos[l.MetodoPagamentoId], Valor: CalculoPedido.Arredondar(l.Valor),
-                Recebido: CalculoPedido.Arredondar(l.ValorRecebido), Referencia: string.IsNullOrWhiteSpace(l.Referencia) ? null : l.Referencia.Trim())).ToList();
+                Recebido: CalculoPedido.Arredondar(l.ValorRecebido), Referencia: string.IsNullOrWhiteSpace(l.Referencia) ? null : l.Referencia.Trim(),
+                Gorjeta: CalculoPedido.Arredondar(l.Gorjeta))).ToList();
+            if (linhas.Any(l => l.Gorjeta != 0) && !await config.BoolAsync(ChavesConfiguracao.Gorjetas, padrao: false))
+                throw new RegraNegocioException("As gorjetas estão desligadas (Configurações → Modos de pagamento).");
             var soma = linhas.Sum(l => l.Valor);
             if (soma > emDivida)
                 throw new RegraNegocioException(linhas.Count == 1
@@ -117,8 +121,16 @@ public class ServicoPagamentos(
                     throw new RegraNegocioException($"O valor a pagar tem de ser positivo{onde}.");
                 if (l.Recebido < l.Valor)
                     throw new RegraNegocioException($"O valor recebido é inferior ao valor a pagar{onde}. Para pagar só uma parte, reduza o valor a pagar.");
-                if (l.Recebido > l.Valor && !l.Metodo.PermiteTroco)
-                    throw new RegraNegocioException($"{l.Metodo.Nome} não permite troco: o valor recebido tem de ser igual ao valor a pagar.");
+                if (l.Gorjeta < 0)
+                    throw new RegraNegocioException($"A gorjeta não pode ser negativa{onde}.");
+                if (l.Gorjeta > 0 && (l.Metodo.Codigo == Facturacao.ServicoDocumentos.CodigoFacturaCredito || l.Metodo.Codigo == Cartoes.ServicoCartoes.CodigoMetodo))
+                    throw new RegraNegocioException($"{l.Metodo.Nome} não aceita gorjeta.");
+                if (l.Recebido < l.Valor + l.Gorjeta)
+                    throw new RegraNegocioException($"O valor recebido não cobre a conta e a gorjeta{onde}: a gorjeta só pode ser até {l.Recebido - l.Valor:N2}.");
+                if (l.Recebido > l.Valor + l.Gorjeta && !l.Metodo.PermiteTroco)
+                    throw new RegraNegocioException(l.Gorjeta > 0
+                        ? $"{l.Metodo.Nome} não permite troco: o valor recebido tem de ser a conta mais a gorjeta."
+                        : $"{l.Metodo.Nome} não permite troco: o valor recebido tem de ser igual ao valor a pagar.");
                 if (l.Metodo.ExigeReferencia && l.Referencia is null)
                     throw new RegraNegocioException($"Indique a referência da transacção {l.Metodo.Nome}.");
 
@@ -129,7 +141,8 @@ public class ServicoPagamentos(
                     MetodoPagamentoId = l.Metodo.Id,
                     Valor = l.Valor,
                     ValorRecebido = l.Recebido,
-                    Troco = l.Recebido - l.Valor,
+                    Gorjeta = l.Gorjeta,
+                    Troco = l.Recebido - l.Valor - l.Gorjeta,
                     Referencia = l.Referencia,
                     DataUtc = agora,
                     UtilizadorId = actual.Id!.Value,
@@ -147,7 +160,8 @@ public class ServicoPagamentos(
                 }
                 pagamentosNovos.Add((pagamento, l.Metodo));
                 pedido.TotalPago += l.Valor;
-                pedidos.Historico(pedido, "pagamento", null, null, $"{l.Metodo.Nome} {l.Valor:N2}" + (pagamento.Troco > 0 ? $" (troco {pagamento.Troco:N2})" : ""));
+                pedidos.Historico(pedido, "pagamento", null, null, $"{l.Metodo.Nome} {l.Valor:N2}"
+                    + (pagamento.Gorjeta > 0 ? $" (gorjeta {pagamento.Gorjeta:N2})" : "") + (pagamento.Troco > 0 ? $" (troco {pagamento.Troco:N2})" : ""));
             }
             pedido.AlteradoEmUtc = agora;
 
@@ -190,7 +204,7 @@ public class ServicoPagamentos(
             }
             foreach (var (pagamento, metodo) in pagamentosNovos)
                 auditoria.Registar("pagamento.registar", "Pagamento", pagamento.Id,
-                    new { Pedido = pedido.Numero, Metodo = metodo.Codigo, pagamento.Valor, Recebido = pagamento.ValorRecebido, pagamento.Troco, SessaoCaixa = sessao.Id });
+                    new { Pedido = pedido.Numero, Metodo = metodo.Codigo, pagamento.Valor, Recebido = pagamento.ValorRecebido, pagamento.Gorjeta, pagamento.Troco, SessaoCaixa = sessao.Id });
             if (fechou)
             {
                 auditoria.Registar("pedido.fechar", "Pedido", pedido.Id, new { pedido.Numero, pedido.Total, SessaoCaixa = sessao.Id });
@@ -244,8 +258,9 @@ public class ServicoPagamentos(
             pagamento.Pedido.AlteradoEmUtc = agora;
             if (pagamento.MetodoPagamento.Codigo == Cartoes.ServicoCartoes.CodigoMetodo)
                 await cartoes.CreditarAsync(pagamento, Domain.Cartoes.TipoMovimentoCartao.AnulacaoPagamento, $"Pagamento anulado: {pagamento.MotivoAnulacao}");
-            pedidos.Historico(pagamento.Pedido, "pagamento.anular", null, null, $"{pagamento.Valor:N2}: {pagamento.MotivoAnulacao}");
-            auditoria.Registar("pagamento.anular", "Pagamento", pagamento.Id, new { Pedido = pagamento.Pedido.Numero, pagamento.Valor, Motivo = pagamento.MotivoAnulacao });
+            pedidos.Historico(pagamento.Pedido, "pagamento.anular", null, null,
+                $"{pagamento.Valor:N2}" + (pagamento.Gorjeta > 0 ? $" (e a gorjeta {pagamento.Gorjeta:N2})" : "") + $": {pagamento.MotivoAnulacao}");
+            auditoria.Registar("pagamento.anular", "Pagamento", pagamento.Id, new { Pedido = pagamento.Pedido.Numero, pagamento.Valor, pagamento.Gorjeta, Motivo = pagamento.MotivoAnulacao });
             await db.SaveChangesAsync();
             await transacao.CommitAsync();
             pedidoId = pagamento.PedidoId;
@@ -286,7 +301,9 @@ public class ServicoPagamentos(
                          ?? throw new RegraNegocioException("Método de reembolso inexistente ou inactivo.");
             if (metodo.Codigo == Facturacao.ServicoDocumentos.CodigoFacturaCredito)
                 throw new RegraNegocioException("Não se reembolsa com Fatura a Crédito: escolha outro método.");
-            var valor = pedido.TotalPago;
+            // Devolve-se tudo o que o cliente pagou: a conta e as gorjetas (que deixam de contar).
+            var gorjetas = await db.Pagamentos.Where(p => p.PedidoId == pedidoId && p.Estado == EstadoPagamento.Valido).SumAsync(p => p.Gorjeta);
+            var valor = pedido.TotalPago + gorjetas;
             // Reembolso para o Cartão Evento: só se o pedido foi todo pago com cartões; cada cartão recebe o que pagou.
             if (metodo.Codigo == Cartoes.ServicoCartoes.CodigoMetodo)
             {
@@ -330,7 +347,7 @@ public class ServicoPagamentos(
             pedido.MotivoCancelamento = motivo;
             pedidos.Historico(pedido, "estornar", EstadoPedido.Pago.ToString(), EstadoPedido.Estornado.ToString(), $"{metodo.Nome} {valor:N2}: {motivo}");
             auditoria.Registar("pedido.estornar", "Pedido", pedido.Id,
-                new { pedido.Numero, Valor = valor, Metodo = metodo.Codigo, SessaoCaixa = sessao.Id, Recibo = recibo?.Numero, NotaCredito = notaCredito?.Numero, Motivo = motivo });
+                new { pedido.Numero, Valor = valor, Gorjetas = gorjetas, Metodo = metodo.Codigo, SessaoCaixa = sessao.Id, Recibo = recibo?.Numero, NotaCredito = notaCredito?.Numero, Motivo = motivo });
             await db.SaveChangesAsync();
             await transacao.CommitAsync();
         }

@@ -319,6 +319,7 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
     ['Ticket médio', formatarMoeda(r.ticketMedio)],
     ['IVA incluído', formatarMoeda(r.impostos)],
     ['Total entrado', formatarMoeda(r.totalEntrado), 'text-green-700'],
+    ...(r.gorjetas ? [['Gorjetas', formatarMoeda(r.gorjetas)] as [string, string]] : []),
     ['Total saído', formatarMoeda(r.totalSaido), r.totalSaido ? 'text-red-700' : ''],
     ['Diferença de caixa', r.diferenca === null ? '—' : comSinal(r.diferenca), corDiferenca(r.diferenca)],
   ]
@@ -399,6 +400,12 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
         )}
       </section>
 
+      {!!r.gorjetasPorEmpregado?.length && (
+        <div className="grid gap-5 md:grid-cols-2">
+          <VendasAgrupadas titulo="Gorjetas por empregado (a entregar)" coluna="Empregado" linhas={r.gorjetasPorEmpregado} total={r.gorjetas ?? 0} contagem="Pagamentos" />
+        </div>
+      )}
+
       {(!!r.porPosto?.length || !!r.porZona?.length) && (
         <div className="grid gap-5 md:grid-cols-2">
           {!!r.porPosto?.length && <VendasAgrupadas titulo="Vendas por posto" coluna="Posto" linhas={r.porPosto} total={r.vendasLiquidas} />}
@@ -465,14 +472,14 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
 }
 
 /** Vendas do dia agrupadas (por posto ou por zona), com o número de pedidos e a percentagem. */
-function VendasAgrupadas({ titulo, coluna, linhas, total }: { titulo: string; coluna: string; linhas: { rotulo: string; valor: number; quantidade: number }[]; total: number }) {
+function VendasAgrupadas({ titulo, coluna, linhas, total, contagem = 'Pedidos' }: { titulo: string; coluna: string; linhas: { rotulo: string; valor: number; quantidade: number }[]; total: number; contagem?: string }) {
   return (
     <section>
       <h3 className="mb-1 font-semibold">{titulo}</h3>
       <table className="w-full text-left">
         <thead className="border-b border-slate-300 text-slate-600"><tr>
           <th scope="col" className="py-1 pr-2">{coluna}</th>
-          <th scope="col" className="py-1 pr-2 text-right">Pedidos</th>
+          <th scope="col" className="py-1 pr-2 text-right">{contagem}</th>
           <th scope="col" className="py-1 pr-2 text-right">Total</th>
           <th scope="col" className="py-1 text-right">%</th>
         </tr></thead>

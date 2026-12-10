@@ -97,7 +97,9 @@ public static class ComposicaoDocumentos
                 foreach (var p in pagamentos)
                 {
                     l.Add(new(p.Referencia is null ? p.Metodo : $"{p.Metodo} ({p.Referencia})", V(p.Valor)));
-                    if (p.Troco > 0)
+                    if (p.Gorjeta > 0)
+                        l.Add(new("   Gorjeta", V(p.Gorjeta)));
+                    if (p.Troco > 0 || p.Gorjeta > 0)
                         l.Add(new($"   Recebido {V(p.ValorRecebido)}", $"Troco {V(p.Troco)}"));
                 }
             }

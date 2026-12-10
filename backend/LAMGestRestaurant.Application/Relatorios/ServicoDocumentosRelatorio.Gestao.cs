@@ -49,6 +49,8 @@ public partial class ServicoDocumentosRelatorio
         l.Add(LinhaImpressao.NovoCartao("Vendas (com impostos)", Valor(r.TotalVendas)));
         l.Add(LinhaImpressao.NovoCartao("Despesas", Valor(r.Despesas)));
         l.Add(LinhaImpressao.NovoCartao("Resultado estimado", Valor(r.ResultadoEstimado), alerta: r.ResultadoEstimado < 0));
+        if (r.Gorjetas > 0)
+            l.Add(LinhaImpressao.NovoCartao("Gorjetas (dos empregados)", Valor(r.Gorjetas)));
         Grelha(l, "Resultado", null, ["Descrição", "Valor"],
         [
             Lin("Vendas (com impostos)", Valor(r.TotalVendas)),

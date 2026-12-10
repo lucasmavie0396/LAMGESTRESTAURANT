@@ -28,7 +28,9 @@ public record RelatorioFinanceiro(
     IReadOnlyList<FechoSessao> SessoesFechadas,
     IReadOnlyList<DiferencaMetodo> DiferencasPorMetodo,
     int SessoesAbertas,
-    string Metodologia);
+    string Metodologia,
+    /// <summary>Gorjetas dos pedidos pagos no período: entram no caixa mas não são receita do restaurante (são entregues aos empregados).</summary>
+    decimal Gorjetas = 0);
 
 /// <summary><see cref="Armazem"/>: armazém do movimento (consumo, ajustes e entradas são por artigo e armazém).</summary>
 public record ArtigoValor(int ArtigoId, string Codigo, string Artigo, string Unidade, decimal Quantidade, decimal Valor, string? Armazem = null);
@@ -139,7 +141,8 @@ public class ServicoRelatoriosGestao(
                 s.UtilizadorFechoId is int f ? nomes.GetValueOrDefault(f, "?") : null, s.AbertaEmUtc, s.Fechada, s.Esperado, s.Contado, s.Diferenca, s.ObservacoesFecho))],
             [.. porMetodo.OrderBy(m => m.Ordem).Select(m => new DiferencaMetodo(m.Nome, m.Esperado, m.Contado, m.Diferenca))],
             abertas,
-            MetodologiaFinanceira);
+            MetodologiaFinanceira,
+            vendas.Gorjetas);
     }
 
     public async Task<RelatorioStock> StockAsync(DateOnly desde, DateOnly ate, CancellationToken ct = default, int? armazemId = null)

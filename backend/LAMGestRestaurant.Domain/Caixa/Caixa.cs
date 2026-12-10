@@ -171,6 +171,8 @@ public class Pagamento : EntidadeAuditavel
     /// <summary>Valor imputado ao pedido.</summary>
     public decimal Valor { get; set; }
     public decimal ValorRecebido { get; set; }
+    /// <summary>Gorjeta deixada com este pagamento (não é venda: fora do total do pedido, do IVA e da factura). Recebido = Valor + Gorjeta + Troco.</summary>
+    public decimal Gorjeta { get; set; }
     public decimal Troco { get; set; }
     public string? Referencia { get; set; }
     public EstadoPagamento Estado { get; set; } = EstadoPagamento.Valido;

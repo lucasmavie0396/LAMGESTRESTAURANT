@@ -796,3 +796,14 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Testes: gerador (API da Cloudflare simulada, conta, subdomínio, código, base) e backend (código aceite/recusado)
 - [x] Descarregar o cloudflared para `publicar\cloudflared.exe` antes do próximo Setup
 - [ ] Criar o domínio e o token da API na Cloudflare, configurar no gerador e experimentar num restaurante real
+
+## Gorjetas nos pagamentos (10/12/2026)
+- [x] Configurações → Modos de pagamento: «Aceitar gorjetas nos pagamentos» (`pagamentos.gorjetas`, desligado por omissão); desligadas, o servidor recusa qualquer gorjeta
+- [x] POS, numerário com troco: «O troco de X MT é gorjeta?» com «Não», «Sim, todo» e «Só uma parte» (valor da gorjeta até ao troco, mostra «Devolver ao cliente»); sem resposta não confirma
+- [x] POS, M-Pesa, cartão e transferência: campo «Gorjeta (MT, opcional)»; cobra-se a conta mais a gorjeta. Cartão Evento e Fatura a Crédito não aceitam gorjeta
+- [x] A gorjeta não entra no total do pedido, no IVA nem nas facturas; conta no esperado do fecho de caixa (coluna «Gorjetas» quando há); visor do cliente desconta-a do troco; recibo e VD com a linha «Gorjeta»
+- [x] Anular o pagamento anula a gorjeta; o estorno devolve a conta e a gorjeta; auditoria com a gorjeta
+- [x] Relatório novo **Gorjetas** (ecrã e documento imprimível): total, por empregado (a entregar, com assinatura no documento), por método, por dia e gorjeta a gorjeta; empregado = garçom, responsável da conta ou quem recebeu
+- [x] Revisão dos relatórios: gorjetas à parte em Vendas, Lista de vendas (coluna e total), Pagamentos (líquido inclui gorjetas), Anulações, Financeiro, fecho de caixa e fecho do dia («Gorjetas por empregado»)
+- [x] Migration `GorjetasPagamentos` só aditiva (Pagamentos.Gorjeta, 0 nos existentes)
+- [x] Testes `GorjetasTests`, `ModalPagamento.test.tsx` e E2E em `02-vendas.spec.ts`

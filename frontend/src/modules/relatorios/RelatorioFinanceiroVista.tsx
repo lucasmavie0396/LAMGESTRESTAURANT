@@ -28,7 +28,7 @@ export function RelatorioFinanceiroVista({ desde, ate }: { desde: string; ate: s
         exportar={() => tabela(`resultado_${sufixo}`, ['Rubrica', 'Valor (MT)'], [
           ['Vendas (com impostos)', r.totalVendas], ['Impostos incluídos', -r.impostos], ['Vendas sem impostos', r.vendasSemImpostos],
           ['Custo estimado das vendas', -r.custoEstimadoVendas], ['Despesas', -r.despesas], ['Resultado estimado', r.resultadoEstimado],
-          ['Estornos (não contam como venda)', r.estornos], ['Compras confirmadas (informativo)', r.comprasConfirmadas],
+          ['Estornos (não contam como venda)', r.estornos], ['Compras confirmadas (informativo)', r.comprasConfirmadas], ['Gorjetas dos empregados (informativo)', r.gorjetas ?? 0],
         ])}>
         <dl className="max-w-xl space-y-1.5 text-sm tabular-nums">
           {([
@@ -45,7 +45,8 @@ export function RelatorioFinanceiroVista({ desde, ate }: { desde: string; ate: s
           ))}
         </dl>
         <p className="mt-3 text-xs text-slate-500">
-          Fora do resultado: {r.pedidosEstornados} pedidos estornados ({formatarMoeda(r.estornos)}) e {r.numeroCompras} compras confirmadas ({formatarMoeda(r.comprasConfirmadas)}, com IVA).
+          Fora do resultado: {r.pedidosEstornados} pedidos estornados ({formatarMoeda(r.estornos)}) e {r.numeroCompras} compras confirmadas ({formatarMoeda(r.comprasConfirmadas)}, com IVA)
+          {r.gorjetas ? <>; gorjetas dos empregados: {formatarMoeda(r.gorjetas)}</> : null}.
         </p>
       </Seccao>
 

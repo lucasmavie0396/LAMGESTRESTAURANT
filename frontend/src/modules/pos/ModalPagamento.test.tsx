@@ -53,7 +53,7 @@ describe('pagamento no POS', () => {
     const envio = pedidos.find((p) => p.metodo === 'POST')!
     expect(envio.corpo).toEqual({
       sessaoCaixaId: 11,
-      linhas: [{ metodoPagamentoId: 1, valor: 450.5, valorRecebido: 500, referencia: null }],
+      linhas: [{ metodoPagamentoId: 1, valor: 450.5, valorRecebido: 500, referencia: null, gorjeta: 0 }],
       reciboNoDispositivo: false,
       clienteId: null,
     })
@@ -72,6 +72,52 @@ describe('pagamento no POS', () => {
     expect(screen.getByText('Indique a referência M-Pesa.')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Referência da transacção'), { target: { value: 'ABC123' } })
     await waitFor(() => expect(screen.getByRole('button', { name: /Confirmar/ })).toBeEnabled())
+  })
+
+  it('gorjetas ligadas: pergunta se o troco é gorjeta e só confirma depois de responder', async () => {
+    const { pedidos } = servidor()
+    const aoMudarRecebido = vi.fn()
+    desenhar(<ModalPagamento pedido={pedido} aoPagar={() => {}} aoFechar={() => {}} gorjetas aoMudarRecebido={aoMudarRecebido} />)
+    fireEvent.change(await screen.findByLabelText('Valor recebido (MT)'), { target: { value: '500' } })
+    expect(normalizar(screen.getByText(/é gorjeta\?$/).textContent)).toBe('O troco de 49,50 MT é gorjeta?')
+    const confirmar = screen.getByRole('button', { name: /Confirmar/ })
+    expect(confirmar).toBeDisabled()
+
+    // «Sim, todo»: sem troco a devolver.
+    fireEvent.click(screen.getByRole('button', { name: 'Sim, todo' }))
+    expect(normalizar(screen.getByText(/^Gorjeta:/).textContent)).toBe('Gorjeta: 49,50 MT')
+    expect(screen.queryByText(/^Troco:|^Devolver ao cliente:/)).not.toBeInTheDocument()
+
+    // «Só uma parte»: 20 de gorjeta, 29,50 a devolver; mais do que o troco não deixa confirmar.
+    fireEvent.click(screen.getByRole('button', { name: 'Só uma parte' }))
+    const valor = screen.getByLabelText('Valor da gorjeta (MT)')
+    fireEvent.change(valor, { target: { value: '60' } })
+    expect(normalizar(screen.getByText(/^Escreva a gorjeta/).textContent)).toBe('Escreva a gorjeta: mais de 0 e até 49,50 MT.')
+    expect(confirmar).toBeDisabled()
+    fireEvent.change(valor, { target: { value: '20' } })
+    expect(normalizar(screen.getByText(/^Devolver ao cliente:/).textContent)).toBe('Devolver ao cliente: 29,50 MT')
+    await waitFor(() => expect(aoMudarRecebido).toHaveBeenLastCalledWith(500, 20)) // o visor desconta a gorjeta do troco
+
+    await waitFor(() => expect(confirmar).toBeEnabled())
+    fireEvent.click(confirmar)
+    await waitFor(() => expect(pedidos.some((p) => p.metodo === 'POST')).toBe(true))
+    expect((pedidos.find((p) => p.metodo === 'POST')!.corpo as { linhas: unknown[] }).linhas)
+      .toEqual([{ metodoPagamentoId: 1, valor: 450.5, valorRecebido: 500, referencia: null, gorjeta: 20 }])
+  })
+
+  it('gorjetas ligadas: no M-Pesa a gorjeta soma-se ao valor cobrado', async () => {
+    const { pedidos } = servidor()
+    desenhar(<ModalPagamento pedido={pedido} aoPagar={() => {}} aoFechar={() => {}} gorjetas />)
+    fireEvent.click(await screen.findByRole('button', { name: 'M-Pesa' }))
+    fireEvent.change(screen.getByLabelText('Referência da transacção'), { target: { value: 'ABC123' } })
+    fireEvent.change(screen.getByLabelText('Gorjeta (MT, opcional)'), { target: { value: '50' } })
+    expect(normalizar(screen.getByText(/^A cobrar:/).textContent)).toBe('A cobrar: 500,50 MT (conta 450,50 MT + gorjeta 50,00 MT)')
+    const confirmar = screen.getByRole('button', { name: /Confirmar/ })
+    await waitFor(() => expect(confirmar).toBeEnabled())
+    fireEvent.click(confirmar)
+    await waitFor(() => expect(pedidos.some((p) => p.metodo === 'POST')).toBe(true))
+    expect((pedidos.find((p) => p.metodo === 'POST')!.corpo as { linhas: unknown[] }).linhas)
+      .toEqual([{ metodoPagamentoId: 2, valor: 450.5, valorRecebido: 500.5, referencia: 'ABC123', gorjeta: 50 }])
   })
 
   it('pagamento dividido em dois métodos não pode exceder o saldo em dívida', async () => {

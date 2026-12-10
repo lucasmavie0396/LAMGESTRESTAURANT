@@ -21,7 +21,7 @@ public partial class ServicoPedidos
             .Include(x => x.Itens).ThenInclude(i => i.Promocao)
             .FirstOrDefaultAsync(x => x.Id == id) ?? throw new NaoEncontradoException("Pedido não encontrado.");
         var pagamentos = await db.Pagamentos.AsNoTracking().Where(x => x.PedidoId == id).OrderBy(x => x.DataUtc)
-            .Select(x => new { x.Id, Metodo = x.MetodoPagamento.Nome, x.Valor, x.ValorRecebido, x.Troco, x.Referencia, x.Estado, x.DataUtc, x.UtilizadorId, x.MotivoAnulacao })
+            .Select(x => new { x.Id, Metodo = x.MetodoPagamento.Nome, x.Valor, x.ValorRecebido, x.Troco, x.Referencia, x.Estado, x.DataUtc, x.UtilizadorId, x.MotivoAnulacao, x.Gorjeta })
             .ToListAsync();
         var recibo = await db.Recibos.AsNoTracking().Where(r => r.PedidoId == id && !r.Anulado).Select(r => r.Numero).FirstOrDefaultAsync();
         var nomes = await utilizadores.NomesAsync(pagamentos.Select(x => x.UtilizadorId).Concat(p.CriadoPorId is int c ? [c] : Array.Empty<int>())
@@ -36,7 +36,7 @@ public partial class ServicoPedidos
                 i.Observacoes, i.EnviaCozinha, i.EstadoCozinha, i.EnviadoCozinhaEmUtc, i.Cancelado, i.MotivoCancelamento, i.Unidade, i.Acompanhamentos,
                 i.Desconto, i.Promocao?.Nome))],
             [.. pagamentos.Select(x => new PagamentoDto(x.Id, x.Metodo, x.Valor, x.ValorRecebido, x.Troco, x.Referencia, x.Estado, x.DataUtc,
-                nomes.GetValueOrDefault(x.UtilizadorId), x.MotivoAnulacao))],
+                nomes.GetValueOrDefault(x.UtilizadorId), x.MotivoAnulacao, x.Gorjeta))],
             p.RowVersion, p.NomeEntrega, p.UtilizadorResponsavelId,
             p.UtilizadorResponsavelId is int resp ? nomes.GetValueOrDefault(resp) : null, p.TabelaPrecoId, p.TabelaPreco?.Nome);
     }

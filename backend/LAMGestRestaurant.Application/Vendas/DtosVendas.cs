@@ -33,7 +33,9 @@ public record PagamentoDto(
     EstadoPagamento Estado,
     DateTime DataUtc,
     string? Utilizador,
-    string? MotivoAnulacao);
+    string? MotivoAnulacao,
+    /// <summary>Gorjeta deixada com o pagamento (fora do total do pedido).</summary>
+    decimal Gorjeta = 0);
 
 public record PedidoDto(
     int Id,
@@ -165,16 +167,23 @@ public record RegistarPagamento(
         ErrorMessage = "O valor a pagar tem de ser positivo.")] decimal Valor,
     [Range(typeof(decimal), "0.01", "999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
         ErrorMessage = "O valor recebido tem de ser positivo.")] decimal ValorRecebido,
-    [StringLength(100, ErrorMessage = "A referência não pode exceder 100 caracteres.")] string? Referencia);
+    [StringLength(100, ErrorMessage = "A referência não pode exceder 100 caracteres.")] string? Referencia,
+    [Range(typeof(decimal), "0", "999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "A gorjeta não pode ser negativa.")] decimal Gorjeta = 0);
 
-/// <summary>Uma parte de um pagamento com vários métodos (ex.: 500 em numerário + 300 por M-Pesa).</summary>
+/// <summary>
+/// Uma parte de um pagamento com vários métodos (ex.: 500 em numerário + 300 por M-Pesa). <see cref="Gorjeta"/>: parte do recebido
+/// que fica como gorjeta (só com as gorjetas ligadas); o troco é recebido − valor − gorjeta.
+/// </summary>
 public record LinhaPagamento(
     [Range(1, int.MaxValue, ErrorMessage = "Seleccione o método de pagamento.")] int MetodoPagamentoId,
     [Range(typeof(decimal), "0.01", "999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
         ErrorMessage = "O valor a pagar tem de ser positivo.")] decimal Valor,
     [Range(typeof(decimal), "0.01", "999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
         ErrorMessage = "O valor recebido tem de ser positivo.")] decimal ValorRecebido,
-    [StringLength(100, ErrorMessage = "A referência não pode exceder 100 caracteres.")] string? Referencia);
+    [StringLength(100, ErrorMessage = "A referência não pode exceder 100 caracteres.")] string? Referencia,
+    [Range(typeof(decimal), "0", "999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "A gorjeta não pode ser negativa.")] decimal Gorjeta = 0);
 
 /// <summary>Vários pagamentos do mesmo pedido confirmados de uma vez (tudo ou nada, uma só Idempotency-Key).</summary>
 public record RegistarPagamentos(

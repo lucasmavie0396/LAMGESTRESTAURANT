@@ -46,9 +46,9 @@ export function RelatorioListaVendasVista({ desde, ate }: { desde: string; ate: 
   const exportar = async () => {
     const todas = await api.get<ListaVendas>('/api/relatorios/lista-vendas' + parametros(filtros, { todas: true }))
     return tabela(`lista-vendas_${desde}_${ate}`,
-      ['Número', 'Data/hora', 'Tipo', 'Mesa', 'Cliente', 'Operador', 'Garçom', 'Subtotal', 'Desconto', 'Impostos', 'Taxa entrega', 'Total', 'Recebido', 'Troco', 'Métodos', 'Estado', 'Recibo', 'Motivo'],
+      ['Número', 'Data/hora', 'Tipo', 'Mesa', 'Cliente', 'Operador', 'Garçom', 'Subtotal', 'Desconto', 'Impostos', 'Taxa entrega', 'Total', 'Recebido', 'Troco', 'Gorjeta', 'Métodos', 'Estado', 'Recibo', 'Motivo'],
       todas.vendas.itens.map((v) => [v.numero, formatarDataHora(v.dataUtc), NOME_TIPO[v.tipo], v.mesa, v.cliente, v.operador, v.garcom,
-        v.subtotal, v.desconto, v.impostos, v.taxaEntrega, v.total, v.recebido, v.troco, v.metodos, v.estado, v.recibo, v.motivo]))
+        v.subtotal, v.desconto, v.impostos, v.taxaEntrega, v.total, v.recebido, v.troco, v.gorjeta ?? 0, v.metodos, v.estado, v.recibo, v.motivo]))
   }
 
   const r = lista.dados
@@ -107,7 +107,7 @@ export function RelatorioListaVendasVista({ desde, ate }: { desde: string; ate: 
             [vendas ? 'Total' : 'Total (não facturado)', formatarMoeda(r.totais.total), `${r.totais.vendas} ${vendas ? 'vendas' : 'pedidos'}`],
             ['Valor médio', formatarMoeda(r.totais.vendas ? r.totais.total / r.totais.vendas : 0), `Subtotal: ${formatarMoeda(r.totais.subtotal)}`],
             ['Descontos', formatarMoeda(r.totais.desconto), `Impostos incluídos: ${formatarMoeda(r.totais.impostos)}`],
-            ['Recebido', formatarMoeda(r.totais.recebido), `Troco: ${formatarMoeda(r.totais.troco)}`],
+            ['Recebido', formatarMoeda(r.totais.recebido), `Troco: ${formatarMoeda(r.totais.troco)}${r.totais.gorjeta ? ` · Gorjetas: ${formatarMoeda(r.totais.gorjeta)}` : ''}`],
           ]} />
           <Seccao titulo={vendas ? 'Vendas' : 'Pedidos'} exportar={exportar}>
             {r.vendas.itens.length === 0 ? <Vazio texto="Nenhuma venda com estes filtros." /> : (

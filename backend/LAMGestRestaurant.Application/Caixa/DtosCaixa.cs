@@ -41,7 +41,7 @@ public record FecharCaixa(
     byte[]? RowVersion);
 
 /// <summary>
-/// Valores por método de pagamento na sessão. Esperado = fundo (só gaveta) + recebimentos + entradas − saídas.
+/// Valores por método de pagamento na sessão. Esperado = fundo (só gaveta) + recebimentos + gorjetas + entradas − saídas.
 /// Fecho cego: enquanto a sessão está aberta, recebimentos, entradas, saídas e esperado vêm vazios (o operador conta sem
 /// saber quanto devia ter); <see cref="Contar"/> indica os métodos que tem de contar. Depois do fecho vem tudo.
 /// </summary>
@@ -56,7 +56,9 @@ public record ResumoMetodo(
     decimal? Saidas,
     decimal? Esperado,
     decimal? Contado,
-    decimal? Diferenca);
+    decimal? Diferenca,
+    /// <summary>Gorjetas recebidas por este método (ficam na gaveta/conta até serem entregues). Vazio com a sessão aberta.</summary>
+    decimal? Gorjetas = null);
 
 public record MovimentoCaixaDto(int Id, TipoMovimentoCaixa Tipo, string Metodo, decimal Valor, string Motivo, string? Utilizador, DateTime DataUtc);
 
@@ -80,7 +82,9 @@ public record SessaoCaixaDto(
     decimal? TotalDiferenca,
     IReadOnlyList<ResumoMetodo> PorMetodo,
     IReadOnlyList<MovimentoCaixaDto> Movimentos,
-    byte[] RowVersion);
+    byte[] RowVersion,
+    /// <summary>Gorjetas da sessão (todos os métodos). Vazio com a sessão aberta (fecho cego).</summary>
+    decimal? TotalGorjetas = null);
 
 public record SessaoCaixaResumo(
     int Id,

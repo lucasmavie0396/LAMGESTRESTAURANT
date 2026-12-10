@@ -32,7 +32,7 @@ export function RelatorioVendasVista({ desde, ate }: { desde: string; ate: strin
   return (
     <div className={`space-y-4 ${rel.aCarregar ? 'opacity-60' : ''}`}>
       <Indicadores itens={[
-        ['Total de vendas', formatarMoeda(r.totalVendas), `${r.numeroPedidos} pedidos`],
+        ['Total de vendas', formatarMoeda(r.totalVendas), `${r.numeroPedidos} pedidos${r.gorjetas ? ` · gorjetas à parte: ${formatarMoeda(r.gorjetas)}` : ''}`],
         ['Ticket médio', formatarMoeda(r.ticketMedio), `Descontos: ${formatarMoeda(r.descontos)}`],
         ['Impostos incluídos', formatarMoeda(r.impostos), `Taxas de entrega: ${formatarMoeda(r.taxasEntrega)}`],
         ['Margem estimada', formatarMoeda(r.margemEstimada), r.margemPercentagem === null ? '—' : `${r.margemPercentagem.toLocaleString('pt-MZ')}% da receita líquida`],

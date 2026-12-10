@@ -27,6 +27,8 @@ public partial class ServicoDocumentosRelatorio
         if (fechada && !contagemCega)
         {
             l.Add(LinhaImpressao.NovoCartao($"Pedidos pagos ({s.PedidosPagos})", Valor(s.TotalRecebido ?? 0)));
+            if (s.TotalGorjetas is > 0)
+                l.Add(LinhaImpressao.NovoCartao("Gorjetas", Valor(s.TotalGorjetas.Value)));
             l.Add(LinhaImpressao.NovoCartao("Esperado", Valor(s.TotalEsperado ?? 0)));
             l.Add(LinhaImpressao.NovoCartao("Contado", Valor(s.TotalContado ?? 0)));
             l.Add(LinhaImpressao.NovoCartao("Diferença", (s.TotalDiferenca > 0 ? "+" : "") + Valor(s.TotalDiferenca ?? 0), alerta: s.TotalDiferenca is not (null or 0)));
@@ -50,9 +52,14 @@ public partial class ServicoDocumentosRelatorio
         else if (fechada)
         {
             // Só métodos com movimento ou com algo contado (o fecho regista 0 nos restantes; não interessa no papel).
-            var metodos = s.PorMetodo.Where(m => m.Fundo != 0 || m.Recebimentos != 0 || m.Entradas != 0 || m.Saidas != 0 || m.Contado is > 0 || m.Diferenca is not (null or 0)).ToList();
-            Grelha(l, "Movimento por método", null, ["Método", "Fundo", "Recebido", "Entradas", "Saídas"],
-                metodos.Select(m => Lin(m.Metodo, Valor(m.Fundo), Valor(m.Recebimentos ?? 0), Valor(m.Entradas ?? 0), "-" + Valor(m.Saidas ?? 0))));
+            var metodos = s.PorMetodo.Where(m => m.Fundo != 0 || m.Recebimentos != 0 || m.Gorjetas is > 0 || m.Entradas != 0 || m.Saidas != 0 || m.Contado is > 0 || m.Diferenca is not (null or 0)).ToList();
+            // A coluna das gorjetas só aparece quando houve gorjetas (o papel fica igual nos restaurantes que não as usam).
+            if (s.TotalGorjetas is > 0)
+                Grelha(l, "Movimento por método", null, ["Método", "Fundo", "Recebido", "Gorjetas", "Entradas", "Saídas"],
+                    metodos.Select(m => Lin(m.Metodo, Valor(m.Fundo), Valor(m.Recebimentos ?? 0), Valor(m.Gorjetas ?? 0), Valor(m.Entradas ?? 0), "-" + Valor(m.Saidas ?? 0))));
+            else
+                Grelha(l, "Movimento por método", null, ["Método", "Fundo", "Recebido", "Entradas", "Saídas"],
+                    metodos.Select(m => Lin(m.Metodo, Valor(m.Fundo), Valor(m.Recebimentos ?? 0), Valor(m.Entradas ?? 0), "-" + Valor(m.Saidas ?? 0))));
             Grelha(l, "Contagem por método", null, ["Método", "Esperado", "Contado", "Diferença"],
                 metodos.Select(m => Lin(m.Diferenca is not (null or 0), m.Metodo, Valor(m.Esperado ?? 0), Valor(m.Contado ?? 0), (m.Diferenca > 0 ? "+" : "") + Valor(m.Diferenca ?? 0))),
                 subtotal: ["Total", Valor(s.TotalEsperado ?? 0), Valor(s.TotalContado ?? 0), (s.TotalDiferenca > 0 ? "+" : "") + Valor(s.TotalDiferenca ?? 0)]);
@@ -128,6 +135,7 @@ public partial class ServicoDocumentosRelatorio
         resumo.Add(Lin("Ticket médio", Valor(r.TicketMedio)));
         resumo.Add(Lin("Fundos iniciais", Valor(r.Caixas.Sum(c => c.Fundo))));
         resumo.Add(Lin("Total recebido", Valor(r.TotalRecebido)));
+        if (r.Gorjetas != 0) resumo.Add(Lin("Gorjetas", Valor(r.Gorjetas)));
         resumo.Add(Lin("Total entrado", Valor(r.TotalEntrado)));
         resumo.Add(Lin("Total saído", Valor(r.TotalSaido)));
         Grelha(l, "1. Resumo do dia", null, ["Descrição", "Valor"], resumo,
@@ -163,6 +171,11 @@ public partial class ServicoDocumentosRelatorio
             Grelha(l, "Vendas por zona", null, ["Zona", "Pedidos", "Total", "%"],
                 zonas.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Num(m.Valor), Pct(m.Valor, r.VendasLiquidas))),
                 subtotal: ["Total", Inteiro(zonas.Sum(m => m.Quantidade)), Num(zonas.Sum(m => m.Valor)), "100,0"]);
+
+        if (r.GorjetasPorEmpregado is { Count: > 0 } gorjetas)
+            Grelha(l, "Gorjetas por empregado", "a entregar", ["Empregado", "Pagamentos", "Gorjetas"],
+                gorjetas.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Num(m.Valor))),
+                subtotal: ["Total", Inteiro(gorjetas.Sum(m => m.Quantidade)), Num(gorjetas.Sum(m => m.Valor))]);
 
         Grelha(l, "4. Outros movimentos de caixa", null, ["Movimento", "Quantidade", "Valor"],
             r.Movimentos.Select(m => Lin(NomeMovimento(m.Tipo), Inteiro(m.Quantidade), (m.Valor > 0 ? "+" : "") + Valor(m.Valor))),

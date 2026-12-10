@@ -13,7 +13,7 @@ const ATRASO_MS = 250
  * O servidor compõe o que o cliente vê a partir do pedido gravado; sem visor configurado no posto, o aviso não faz nada.
  * Nos tablets e PDAs (app de venda) não se envia: o visor é o do posto do caixa.
  */
-export function useVisorCliente(pedido: Pedido | null, recebido: number | null, pesagem: { produtoId: number; peso: number } | null = null) {
+export function useVisorCliente(pedido: Pedido | null, recebido: number | null, pesagem: { produtoId: number; peso: number } | null = null, gorjeta = 0) {
   const pagoEm = useRef(0)
   const terminal = emPda() ? null : lerTerminalLocal()
   const pedidoId = pedido && pedido.estado !== 'Cancelado' ? pedido.id : null
@@ -21,14 +21,14 @@ export function useVisorCliente(pedido: Pedido | null, recebido: number | null, 
   // Muda quando o pedido muda (itens, descontos, pagamentos): a versão gravada muda a cada alteração.
   // Com um produto na balança, o visor mostra o peso e o valor (e volta ao pedido quando o diálogo fecha).
   const chave = pesagem ? `peso|${pesagem.produtoId}|${pesagem.peso}`
-    : pedidoId === null ? 'vazio' : `${pedidoId}|${pedido?.rowVersion}|${pedido?.estado}|${pago ? '' : (recebido ?? '')}`
+    : pedidoId === null ? 'vazio' : `${pedidoId}|${pedido?.rowVersion}|${pedido?.estado}|${pago ? '' : `${recebido ?? ''}|${gorjeta}`}`
 
   useEffect(() => {
     if (terminal === null) return
     const atraso = pedidoId === null && !pesagem ? Math.max(ATRASO_MS, pagoEm.current + MOSTRAR_PAGO_MS - Date.now()) : ATRASO_MS
     const id = window.setTimeout(() => {
       if (pago && !pesagem) pagoEm.current = Date.now()
-      void api.post('/api/visor', { terminalId: terminal, pedidoId, recebido: pago || pedidoId === null || pesagem ? null : recebido, pesagem }).catch(() => undefined)
+      void api.post('/api/visor', { terminalId: terminal, pedidoId, recebido: pago || pedidoId === null || pesagem ? null : recebido, pesagem, gorjeta: gorjeta > 0 ? gorjeta : null }).catch(() => undefined)
     }, atraso)
     return () => window.clearTimeout(id)
     // A chave resume o pedido e o recebido.

@@ -32,7 +32,8 @@ public sealed record VisorAgenteDto(long Versao, TipoVisor Tipo, string? Porta, 
     string? Endereco, string Linha1, string Linha2);
 
 /// <summary>O POS deste posto mostra o pedido (vazio = sem venda); <paramref name="Recebido"/> preenchido durante o pagamento.</summary>
-public sealed record ActualizarVisor(int TerminalId, int? PedidoId, decimal? Recebido, PesarVisor? Pesagem = null);
+/// <paramref name="Gorjeta"/>: parte do recebido que o cliente deixa como gorjeta (o troco mostrado já a desconta).
+public sealed record ActualizarVisor(int TerminalId, int? PedidoId, decimal? Recebido, PesarVisor? Pesagem = null, decimal? Gorjeta = null);
 
 /// <summary>O POS está a pesar este produto (peso na unidade do produto): o visor mostra o peso e o valor.</summary>
 public sealed record PesarVisor(int ProdutoId, decimal Peso);
@@ -131,7 +132,7 @@ public class ServicoVisor(IAppDbContext db, ConfiguracoesSistema config, EstadoV
             ?? throw new NaoEncontradoException("Posto não encontrado.");
         if (tipo == TipoVisor.Nenhum)
             return; // posto sem visor: nada a fazer
-        estados.Definir(dados.TerminalId, dados.Pesagem is { } pesagem ? await PesagemAsync(pesagem, ct) : await ConteudoAsync(dados.PedidoId, dados.Recebido, ct));
+        estados.Definir(dados.TerminalId, dados.Pesagem is { } pesagem ? await PesagemAsync(pesagem, ct) : await ConteudoAsync(dados.PedidoId, dados.Recebido, ct, dados.Gorjeta));
     }
 
     /// <summary>Produto na balança: nome, peso e valor (peso × preço de venda, calculado aqui).</summary>
@@ -148,7 +149,7 @@ public class ServicoVisor(IAppDbContext db, ConfiguracoesSistema config, EstadoV
             new PesagemVisor(p.Nome, peso, p.Unidade, p.PrecoVenda, valor));
     }
 
-    private async Task<ConteudoVisor> ConteudoAsync(int? pedidoId, decimal? recebido, CancellationToken ct)
+    private async Task<ConteudoVisor> ConteudoAsync(int? pedidoId, decimal? recebido, CancellationToken ct, decimal? gorjeta = null)
     {
         if (pedidoId is not int id)
             return ConteudoVisor.Repouso(await MensagemAsync(ChavesConfiguracao.VisorBoasVindas, "Bem-vindo!"));
@@ -169,7 +170,7 @@ public class ServicoVisor(IAppDbContext db, ConfiguracoesSistema config, EstadoV
         if (recebido is decimal r and >= 0)
         {
             r = Math.Round(r, 2);
-            return new ConteudoVisor(FaseVisor.Pagamento, "", linhas, emDivida, r, Math.Max(0, r - emDivida), p.Numero);
+            return new ConteudoVisor(FaseVisor.Pagamento, "", linhas, emDivida, r, Math.Max(0, r - emDivida - Math.Max(0, Math.Round(gorjeta ?? 0, 2))), p.Numero);
         }
         return new ConteudoVisor(FaseVisor.Venda, "", linhas, emDivida, null, null, p.Numero);
     }

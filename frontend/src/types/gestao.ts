@@ -113,6 +113,8 @@ export interface ConfiguracoesPublicas {
   enderecoExterno?: string | null
   /** Impressora (null = automática: a de caixa do terminal) e papel (null = o da impressora) escolhidos para cada documento. */
   destinos?: Record<string, DestinoConfigurado> | null
+  /** Gorjetas ligadas: o pagamento pergunta se o troco é gorjeta e aceita gorjeta nos outros métodos. */
+  gorjetas?: boolean
 }
 export interface DestinoConfigurado { impressoraId: number | null; papel: 58 | 80 | 210 | null }
 
@@ -131,7 +133,7 @@ export interface QrPagamento { nome: string; conteudo: string; legenda?: string 
 export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Despesas' | 'Financeiro' | 'Stock' | 'FechoCaixa'
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'
   | 'Acompanhamentos' | 'Existencias' | 'Transferencias' | 'Adiantamentos' | 'ExtratoAdiantamentos'
-  | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas'
+  | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas' | 'Gorjetas'
 export interface ImpressoraRelatorio { id: number; nome: string; funcao: FuncaoImpressora; larguraPapelMm: number; modo: ModoImpressora }
 
 // ---------- Limpeza de dados técnicos (Configurações → Sistema) ----------
