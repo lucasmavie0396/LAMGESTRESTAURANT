@@ -50,5 +50,7 @@ export const NOMES_MODULOS: Record<string, string> = {
   cartoes: 'Cartões Evento',
   relatorios: 'Relatórios',
   auditoria: 'Auditoria',
+  lojas: 'Lojas',
+  acesso: 'Acesso remoto',
   configuracoes: 'Configurações',
 }

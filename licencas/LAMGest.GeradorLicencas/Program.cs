@@ -45,7 +45,7 @@ internal static class Program
                     if (!armazem.TemChave)
                         armazem.CriarChave();
                     var hoje = DateOnly.FromDateTime(DateTime.Today);
-                    var teste = new BaseLicencas(new LigacaoBase(Environment.GetEnvironmentVariable("LAMGEST_TESTES_SQL") ?? @".\SYSON", "LAMGestLicencas_Captura_Testes"));
+                    var teste = new BaseLicencas(new LigacaoBase(Environment.GetEnvironmentVariable("LAMGEST_TESTES_SQL") ?? @".\SYSON", "LAMGestLicencas_Captura_Testes"), "LAMCOMPANY\\operador");
                     try
                     {
                         teste.Preparar();
@@ -68,6 +68,20 @@ internal static class Program
                             janela.DrawToBitmap(bmp, new Rectangle(Point.Empty, janela.Size));
                             bmp.Save(Path.ChangeExtension(imagem, null) + sufixo + ".png", System.Drawing.Imaging.ImageFormat.Png);
                         }
+                        // Acesso remoto: com a conta Cloudflare de exemplo (token fictício), antes e depois de criar o link.
+                        ContaCloudflare.Criar("lamgest.co.mz", "0123456789abcdef0123456789abcdef", "token-de-exemplo-nao-e-real", ContaCloudflare.PortaPadrao).Gravar(pasta);
+                        void FotoRemoto(string sufixo)
+                        {
+                            janela.SeleccionarCliente(sol);
+                            janela.MostrarSeparador(3);
+                            Application.DoEvents();
+                            using var bmp = new Bitmap(janela.Width, janela.Height);
+                            janela.DrawToBitmap(bmp, new Rectangle(Point.Empty, janela.Size));
+                            bmp.Save(Path.ChangeExtension(imagem, null) + sufixo + ".png", System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                        FotoRemoto("-acesso-remoto-pronto");
+                        teste.RegistarAcessoRemoto(sol, new TunelRestaurante("exemplo", "restaurante-sol-nascente.lamgest.co.mz", "-"));
+                        FotoRemoto("-acesso-remoto-link");
                     }
                     finally
                     {
@@ -95,6 +109,7 @@ internal static class Program
                     Fotografar("-pagamento", () => Dialogos.Pagamento(null!, exemplo));
                     Fotografar("-motivo", () => Dialogos.Texto(null!, "Suspender «Restaurante Sol Nascente»", "Motivo (ex.: falta de pagamento de Novembro). O gerador deixa de emitir licenças para este cliente."));
                     Fotografar("-sem-pagamento", () => Dialogos.SemPagamento(null!, exemplo));
+                    Fotografar("-conta-cloudflare", () => Dialogos.ContaCloudflare(null!, ContaCloudflare.Ler(pasta), _ => null));
                     return 0;
                 case []:
                     break;

@@ -478,6 +478,15 @@ public sealed class JanelaPrincipal : Form
 
     internal void MostrarSeparador(int i) => separadores.SelectedIndex = i;
 
+    /// <summary>Só para as capturas: escolhe o cliente na lista (e volta a ler os dados dele).</summary>
+    internal void SeleccionarCliente(int id)
+    {
+        clientes.SelectedItems.Clear();
+        foreach (ListViewItem item in clientes.Items)
+            if (item.Tag is ClienteResumo c && c.Id == id)
+                item.Selected = true;
+    }
+
     private void Seleccionar(int id)
     {
         ClienteResumo? c = null;
