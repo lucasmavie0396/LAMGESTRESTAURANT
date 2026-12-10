@@ -39,6 +39,10 @@ public class ServicoFuncionarios(IAppDbContext db, IUtilizadorActual actual, IAu
     public async Task<IReadOnlyList<Opcao>> PorFuncaoAsync(FuncaoFuncionario funcao, CancellationToken ct) =>
         await db.Funcionarios.AsNoTracking().Where(f => f.Activo && f.Funcao == funcao).OrderBy(f => f.Nome).Select(f => new Opcao(f.Id, f.Nome)).ToListAsync(ct);
 
+    /// <summary>Todos os funcionários activos (só o nome), para o consumo interno no POS.</summary>
+    public async Task<IReadOnlyList<Opcao>> NomesAsync(CancellationToken ct) =>
+        await db.Funcionarios.AsNoTracking().Where(f => f.Activo).OrderBy(f => f.Nome).Select(f => new Opcao(f.Id, f.Nome)).ToListAsync(ct);
+
     public Task<IReadOnlyList<Opcao>> UtilizadoresAsync(CancellationToken ct) => utilizadores.TodosAsync(ct);
 
     public async Task<FuncionarioDto> GuardarAsync(int? id, GuardarFuncionario dados)

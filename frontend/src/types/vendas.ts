@@ -3,7 +3,13 @@
 // ---------- Vendas ----------
 
 export type TipoPedido = 'Mesa' | 'TakeAway' | 'Delivery' | 'Balcao'
-export type EstadoPedido = 'Aberto' | 'Pago' | 'Cancelado' | 'Estornado'
+export type EstadoPedido = 'Aberto' | 'Pago' | 'Cancelado' | 'Estornado' | 'ConsumoInterno'
+export type TipoConsumoInterno = 'RefeicaoPessoal' | 'OfertaCliente' | 'Gerencia' | 'Degustacao' | 'Outro'
+/** Pedido fechado como consumo interno (mantém-se se o consumo for anulado). */
+export interface ConsumoInterno {
+  tipo: TipoConsumoInterno; funcionarioId: number | null; funcionario: string | null; beneficiario: string | null; motivo: string | null
+  custo: number; registadoPor: string | null
+}
 export type EstadoItemCozinha = 'NaoEnviado' | 'Pendente' | 'EmPreparacao' | 'Pronto' | 'Entregue'
 export type EstadoEntrega = 'Recebido' | 'EmPreparacao' | 'Pronto' | 'SaiuParaEntrega' | 'Entregue' | 'Cancelado'
 
@@ -61,6 +67,7 @@ export interface Pedido {
   /** Tabela de preço dos itens novos (zona da mesa ou retalho); vazio = preço normal. */
   tabelaPrecoId?: number | null
   tabelaPreco?: string | null
+  consumo?: ConsumoInterno | null
   numeroPessoas: number
   nomeEntrega?: string | null
   contactoEntrega: string | null

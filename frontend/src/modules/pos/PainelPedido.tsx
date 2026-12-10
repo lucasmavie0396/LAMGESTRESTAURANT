@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRightLeft, ChefHat, Ban, Ellipsis, MessageSquare, Minus, Percent, Plus, Printer, ReceiptText, Trash2, Undo2, UserCheck, UserRound, Wallet, X } from 'lucide-react'
+import { ArrowRightLeft, ChefHat, Ban, Coffee, Ellipsis, MessageSquare, Minus, Percent, Plus, Printer, ReceiptText, Trash2, Undo2, UserCheck, UserRound, Wallet, X } from 'lucide-react'
 import { Etiqueta } from '../../components/ui'
 import type { EstadoItemCozinha, Pedido, PedidoItem } from '../../types/api'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
+import { nomeConsumo } from './tiposPos'
 
 /** Quantidade com vírgula decimal (ex.: 0,485 kg). */
 const quantidade = (q: number) => q.toLocaleString('pt-PT', { maximumFractionDigits: 3 })
@@ -27,6 +28,8 @@ export interface AccoesPedido {
   passarMesa: () => void
   pagar: () => void
   cancelarPedido: () => void
+  consumoInterno: () => void
+  anularConsumo: () => void
   imprimirRecibo: () => void
   reimprimirTaloes: () => void
   pedirConta: () => void
@@ -40,7 +43,8 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
   cabecalho: string
   aGravar: boolean
   podeGravar: boolean
-  permissoes: { desconto: boolean; cancelarItem: boolean; cancelarPedido: boolean; transferir: boolean; passarMesa: boolean; pagar: boolean; estornar: boolean }
+  permissoes: { desconto: boolean; cancelarItem: boolean; cancelarPedido: boolean; transferir: boolean; passarMesa: boolean; pagar: boolean; estornar: boolean
+    consumoInterno?: boolean }
   accoes: AccoesPedido
 }) {
   // Itens retirados antes do envio não interessam ao operador; os cancelados depois do envio mostram-se riscados.
@@ -63,6 +67,8 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
     permissoes.passarMesa && mesa ? { texto: 'Passar mesa', icone: <UserCheck className="h-4 w-4" />, accao: accoes.passarMesa, desactivada: bloqueado,
       dica: 'Passar a mesa a outro responsável (ex.: mudança de turno)' } : null,
     null,
+    permissoes.consumoInterno ? { texto: 'Consumo interno', icone: <Coffee className="h-4 w-4" />, accao: accoes.consumoInterno,
+      desactivada: bloqueado || pedido.total <= 0 || pedido.totalPago > 0, dica: 'Refeição do pessoal, oferta, gerência: fecha sem pagamento (não é venda)' } : null,
     permissoes.cancelarPedido ? { texto: 'Cancelar pedido', icone: <Ban className="h-4 w-4" />, accao: accoes.cancelarPedido, desactivada: bloqueado, perigo: true } : null,
   ] : []
 
@@ -74,7 +80,8 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
           {pedido && (
             <p className="text-xs text-slate-500">
               {pedido.numero}
-              {pedido.estado !== 'Aberto' && <> · <strong className={pedido.estado === 'Pago' ? 'text-green-700' : 'text-red-700'}>{pedido.estado}</strong></>}
+              {pedido.estado !== 'Aberto' && <> · <strong className={pedido.estado === 'Pago' ? 'text-green-700' : pedido.estado === 'ConsumoInterno' ? 'text-amber-700' : 'text-red-700'}>
+                {pedido.estado === 'ConsumoInterno' ? 'Consumo interno' : pedido.estado}</strong></>}
               {pedido.estadoEntrega && pedido.estado === 'Aberto' && ` · ${pedido.estadoEntrega}`}
             </p>
           )}
@@ -211,6 +218,21 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
           {permissoes.estornar && (
             <button type="button" className="btn-secundario w-full text-red-700" disabled={bloqueado} onClick={accoes.estornar}>
               <Undo2 className="h-4 w-4" aria-hidden /> Estornar pedido
+            </button>
+          )}
+        </div>
+      )}
+      {pedido?.estado === 'ConsumoInterno' && pedido.consumo && (
+        <div className="grid gap-2 border-t border-slate-200 p-3 text-sm">
+          <p className="text-amber-800">
+            <Coffee className="mr-1 inline h-4 w-4" aria-hidden />
+            <strong>{nomeConsumo(pedido.consumo.tipo)}</strong>
+            {(pedido.consumo.funcionario ?? pedido.consumo.beneficiario) && <>: {pedido.consumo.funcionario ?? pedido.consumo.beneficiario}</>}
+            {pedido.consumo.motivo && <span className="block text-xs text-slate-600">{pedido.consumo.motivo}</span>}
+          </p>
+          {permissoes.consumoInterno && (
+            <button type="button" className="btn-secundario w-full text-red-700" disabled={bloqueado} onClick={accoes.anularConsumo}>
+              <Undo2 className="h-4 w-4" aria-hidden /> Anular consumo interno
             </button>
           )}
         </div>

@@ -92,9 +92,10 @@ public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual
         if (estado == EstadoPedido.Aberto)
             throw new RegraNegocioException("Pedidos abertos ainda não são vendas: use o POS ou o painel.");
 
-        // Pago: data do pagamento; estornado/cancelado: data do estorno/cancelamento.
+        // Pago e consumo interno: data do fecho; estornado/cancelado: data do estorno/cancelamento.
+        var porFecho = estado is EstadoPedido.Pago or EstadoPedido.ConsumoInterno;
         var baseConsulta = db.Pedidos.AsNoTracking().Where(p => p.Estado == estado);
-        baseConsulta = estado == EstadoPedido.Pago
+        baseConsulta = porFecho
             ? baseConsulta.Where(p => p.FechadoEmUtc >= inicio && p.FechadoEmUtc < fim)
             : baseConsulta.Where(p => p.CanceladoEmUtc >= inicio && p.CanceladoEmUtc < fim);
         if (f.Tipo is TipoPedido tipo) baseConsulta = baseConsulta.Where(p => p.Tipo == tipo);
@@ -116,11 +117,11 @@ public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual
         var linhas = await consulta
             .Select(p => new
             {
-                p.Id, p.Numero, Data = estado == EstadoPedido.Pago ? p.FechadoEmUtc!.Value : p.CanceladoEmUtc!.Value, p.Tipo,
+                p.Id, p.Numero, Data = porFecho ? p.FechadoEmUtc!.Value : p.CanceladoEmUtc!.Value, p.Tipo,
                 Mesa = p.Mesa != null ? p.Mesa.Nome : null, Cliente = p.Cliente != null ? p.Cliente.Nome : null, p.CriadoPorId,
                 Garcom = p.Garcom != null ? p.Garcom.Nome : null, p.Subtotal, p.Desconto, p.Impostos, p.TaxaEntrega, p.Total, p.Estado,
                 Recibo = db.Recibos.Where(r => r.PedidoId == p.Id).OrderBy(r => r.Anulado).Select(r => r.Numero).FirstOrDefault(),
-                p.MotivoCancelamento,
+                MotivoCancelamento = p.MotivoCancelamento ?? p.MotivoConsumo,
             })
             .ToListAsync(ct);
 

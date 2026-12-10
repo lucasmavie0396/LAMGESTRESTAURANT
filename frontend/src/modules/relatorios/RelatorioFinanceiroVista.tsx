@@ -21,13 +21,13 @@ export function RelatorioFinanceiroVista({ desde, ate }: { desde: string; ate: s
         ['Vendas', formatarMoeda(r.totalVendas), `${r.numeroPedidos} pedidos · sem impostos ${formatarMoeda(r.vendasSemImpostos)}`],
         ['Custo estimado das vendas', formatarMoeda(r.custoEstimadoVendas), 'Ingredientes consumidos / custo de referência'],
         ['Despesas', formatarMoeda(r.despesas), `${r.despesasPorCategoria.reduce((s, l) => s + l.quantidade, 0)} despesas confirmadas`],
-        ['Resultado estimado', formatarMoeda(r.resultadoEstimado), 'Vendas sem impostos − custo − despesas'],
+        ['Resultado estimado', formatarMoeda(r.resultadoEstimado), r.custoConsumoInterno ? 'Vendas sem impostos − custo − despesas − consumo interno' : 'Vendas sem impostos − custo − despesas'],
       ]} />
 
       <Seccao titulo="Demonstração resumida"
         exportar={() => tabela(`resultado_${sufixo}`, ['Rubrica', 'Valor (MT)'], [
           ['Vendas (com impostos)', r.totalVendas], ['Impostos incluídos', -r.impostos], ['Vendas sem impostos', r.vendasSemImpostos],
-          ['Custo estimado das vendas', -r.custoEstimadoVendas], ['Despesas', -r.despesas], ['Resultado estimado', r.resultadoEstimado],
+          ['Custo estimado das vendas', -r.custoEstimadoVendas], ['Despesas', -r.despesas], ['Consumo interno (custo)', -(r.custoConsumoInterno ?? 0)], ['Resultado estimado', r.resultadoEstimado],
           ['Estornos (não contam como venda)', r.estornos], ['Compras confirmadas (informativo)', r.comprasConfirmadas], ['Gorjetas dos empregados (informativo)', r.gorjetas ?? 0],
         ])}>
         <dl className="max-w-xl space-y-1.5 text-sm tabular-nums">
@@ -37,6 +37,7 @@ export function RelatorioFinanceiroVista({ desde, ate }: { desde: string; ate: s
             ['Vendas sem impostos', r.vendasSemImpostos, true],
             ['Custo estimado das vendas', -r.custoEstimadoVendas, false],
             ['Despesas', -r.despesas, false],
+            ...(r.custoConsumoInterno ? [['Consumo interno (custo)', -r.custoConsumoInterno, false] as const] : []),
             ['Resultado estimado', r.resultadoEstimado, true],
           ] as const).map(([rotulo, valor, destaque]) => (
             <div key={rotulo} className={`flex justify-between ${destaque ? 'border-t border-slate-200 pt-1.5 font-semibold' : ''}`}>

@@ -767,3 +767,45 @@ test('gorjetas: ligar nas configurações, troco em parte como gorjeta e relató
     expect(repor.ok()).toBeTruthy()
   }
 })
+
+test('consumo interno: refeição do pessoal no POS, fora das vendas e no relatório', async ({ page }) => {
+  test.setTimeout(240_000)
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const categoria = await criar<{ id: number }>(page.request, '/api/categorias', { nome: 'Consumo E2E', descricao: null, categoriaPaiId: null, estacaoPreparacaoId: null, cor: null, ordem: 0 })
+  await criar(page.request, '/api/produtos', {
+    codigo: 'E2E-CI', codigoBarras: '7891234500028', nome: 'Prato do pessoal', descricao: null, categoriaId: categoria.id, tipo: 'Bar', precoVenda: 150, custo: 60,
+    taxaImpostoId: null, imagemUrl: null, enviaCozinha: false, disponivel: true, rowVersion: null,
+  })
+  const funcionario = await criar<{ id: number; nome: string }>(page.request, '/api/funcionarios',
+    { nome: 'Rosa Cozinha E2E', funcao: 'Cozinheiro', telefone: null, email: null, documentoIdentificacao: null, dataAdmissao: null, utilizadorId: null })
+  const terminais = await (await page.request.get('/api/terminais')).json() as { id: number; sessaoAbertaId: number | null }[]
+  let terminal = terminais.find((t) => t.sessaoAbertaId)?.id
+  if (!terminal) {
+    terminal = (await criar<{ id: number }>(page.request, '/api/terminais', { nome: 'Caixa Consumo', descricao: null })).id
+    await abrirSessaoCaixa(page.request, terminal)
+  }
+  await page.evaluate((id) => localStorage.setItem('lamgest.terminalId', String(id)), terminal)
+
+  // Venda ao balcão de 150,00 fechada como refeição do pessoal (menu «⋯» → Consumo interno).
+  await page.goto('/pos')
+  await expect(page.getByRole('button', { name: 'Balcão', exact: true })).toBeEnabled()
+  await expect(page.locator('body')).toHaveAttribute('data-leitor-codigos', 'activo')
+  await page.evaluate(() => {
+    for (const key of [...'7891234500028', 'Enter']) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByRole('button', { name: /^Pagar 150,00/ })).toBeVisible({ timeout: 90_000 }) // a 1.ª venda cria o pedido (lento com pouca CPU)
+  await page.getByRole('button', { name: 'Mais opções do pedido' }).click()
+  await page.getByRole('menuitem', { name: 'Consumo interno' }).click()
+  const janela = page.getByRole('dialog')
+  await janela.getByRole('button', { name: /Refeição do pessoal/ }).click()
+  await janela.getByLabel('Funcionário').selectOption({ label: funcionario.nome })
+  await janela.getByRole('button', { name: /Fechar como consumo interno/ }).click()
+  await expect(page.getByText(/fechado como consumo interno \(Refeição do pessoal\)/)).toBeVisible({ timeout: 30_000 })
+
+  // Relatórios → Consumo interno: a refeição aparece por pessoa e pedido a pedido.
+  await page.goto('/relatorios?tipo=consumo')
+  await expect(page.getByRole('heading', { name: 'Por pessoa' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('cell', { name: funcionario.nome }).first()).toBeVisible()
+  await expect(page.getByRole('cell', { name: /1 x Prato do pessoal/ })).toBeVisible()
+})

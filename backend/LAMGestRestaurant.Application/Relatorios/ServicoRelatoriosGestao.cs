@@ -30,7 +30,9 @@ public record RelatorioFinanceiro(
     int SessoesAbertas,
     string Metodologia,
     /// <summary>Gorjetas dos pedidos pagos no período: entram no caixa mas não são receita do restaurante (são entregues aos empregados).</summary>
-    decimal Gorjetas = 0);
+    decimal Gorjetas = 0,
+    /// <summary>Consumo interno do período (fora das vendas): número de pedidos, valor de venda e custo (descontado do resultado).</summary>
+    int ConsumosInternos = 0, decimal ValorConsumoInterno = 0, decimal CustoConsumoInterno = 0);
 
 /// <summary><see cref="Armazem"/>: armazém do movimento (consumo, ajustes e entradas são por artigo e armazém).</summary>
 public record ArtigoValor(int ArtigoId, string Codigo, string Artigo, string Unidade, decimal Quantidade, decimal Valor, string? Armazem = null);
@@ -73,7 +75,7 @@ public class ServicoRelatoriosGestao(
     ServicoRelatorios relatorios)
 {
     public const string MetodologiaFinanceira =
-        "Resultado estimado = vendas sem impostos (inclui taxas de entrega) − custo estimado das vendas − despesas confirmadas. " +
+        "Resultado estimado = vendas sem impostos (inclui taxas de entrega) − custo estimado das vendas − despesas confirmadas − custo do consumo interno. " +
         "O custo das vendas usa a mesma regra do relatório de vendas (baixa de stock pela ficha técnica ou custo de referência). " +
         "As compras são apresentadas à parte e não entram no resultado: o seu custo entra quando os artigos são consumidos. " +
         "Pedidos estornados não contam como venda. Fechos de caixa: sessões fechadas no período.";
@@ -128,10 +130,14 @@ public class ServicoRelatoriosGestao(
 
         var vendasSemImpostos = vendas.TotalVendas - vendas.Impostos;
         var totalDespesas = despesas.Sum(d => d.Valor);
+        var consumos = await db.Pedidos.AsNoTracking()
+            .Where(p => p.Estado == EstadoPedido.ConsumoInterno && p.FechadoEmUtc >= inicio && p.FechadoEmUtc < fim)
+            .Select(p => new { p.Total, Custo = p.CustoConsumo ?? 0m }).ToListAsync(ct);
+        var custoConsumo = consumos.Sum(c => c.Custo);
 
         return new RelatorioFinanceiro(
             desde, ate, vendas.TotalVendas, vendas.NumeroPedidos, vendas.Impostos, vendasSemImpostos, vendas.CustoEstimado,
-            totalDespesas, vendasSemImpostos - vendas.CustoEstimado - totalDespesas,
+            totalDespesas, vendasSemImpostos - vendas.CustoEstimado - totalDespesas - custoConsumo,
             vendas.Cancelamentos.ValorEstornado, vendas.Cancelamentos.PedidosEstornados,
             compras.Sum(), compras.Count,
             vendas.PorMetodo,
@@ -142,7 +148,8 @@ public class ServicoRelatoriosGestao(
             [.. porMetodo.OrderBy(m => m.Ordem).Select(m => new DiferencaMetodo(m.Nome, m.Esperado, m.Contado, m.Diferenca))],
             abertas,
             MetodologiaFinanceira,
-            vendas.Gorjetas);
+            vendas.Gorjetas,
+            consumos.Count, consumos.Sum(c => c.Total), custoConsumo);
     }
 
     public async Task<RelatorioStock> StockAsync(DateOnly desde, DateOnly ate, CancellationToken ct = default, int? armazemId = null)

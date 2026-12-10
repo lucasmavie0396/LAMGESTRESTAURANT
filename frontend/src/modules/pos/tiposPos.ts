@@ -1,4 +1,4 @@
-import type { Mesa, PedidoItem, Produto, TipoPedido } from '../../types/api'
+import type { Mesa, PedidoItem, Produto, TipoConsumoInterno, TipoPedido } from '../../types/api'
 
 /** Nome do tipo de pedido no ecrã. */
 export function nomeTipo(tipo: TipoPedido, mesa?: string | null) {
@@ -27,6 +27,8 @@ export type Dialogo =
   | { tipo: 'comentario-pedido' }
   | { tipo: 'cancelar-item'; item: PedidoItem }
   | { tipo: 'cancelar-pedido' }
+  | { tipo: 'consumo-interno' }
+  | { tipo: 'anular-consumo' }
   | { tipo: 'desconto' }
   | { tipo: 'pagamento' }
   | { tipo: 'pagamento-fatura' }
@@ -37,3 +39,14 @@ export type Dialogo =
   | { tipo: 'quantidade'; produto: Produto }
   | { tipo: 'acompanhamentos'; produto: Produto; quantidade: number }
   | null
+
+/** Tipos de consumo interno (pedido fechado sem pagamento). */
+export const TIPOS_CONSUMO: { tipo: TipoConsumoInterno; texto: string; ajuda: string }[] = [
+  { tipo: 'RefeicaoPessoal', texto: 'Refeição do pessoal', ajuda: 'Escolha o funcionário' },
+  { tipo: 'OfertaCliente', texto: 'Oferta a cliente', ajuda: 'Indique o motivo' },
+  { tipo: 'Gerencia', texto: 'Consumo da gerência', ajuda: 'Dono, gerente, sócios' },
+  { tipo: 'Degustacao', texto: 'Degustação / prova', ajuda: 'Provar pratos novos, formação' },
+  { tipo: 'Outro', texto: 'Outro', ajuda: 'Indique o motivo' },
+]
+
+export const nomeConsumo = (tipo: TipoConsumoInterno) => TIPOS_CONSUMO.find((t) => t.tipo === tipo)?.texto ?? tipo

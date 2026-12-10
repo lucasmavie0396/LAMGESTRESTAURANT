@@ -67,7 +67,12 @@ public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Esta
     /// <summary>Gorjetas dos caixas do dia (não são vendas; entram com os pagamentos e contam no esperado dos caixas).</summary>
     decimal Gorjetas = 0,
     /// <summary>Gorjetas por empregado (o empregado da mesa, senão o responsável da conta, senão quem recebeu).</summary>
-    IReadOnlyList<Relatorios.LinhaValor>? GorjetasPorEmpregado = null);
+    IReadOnlyList<Relatorios.LinhaValor>? GorjetasPorEmpregado = null,
+    /// <summary>Consumo interno do dia comercial (não é venda): pedidos, valor de venda, custo e por tipo.</summary>
+    ConsumoInternoDia? ConsumoInterno = null);
+
+/// <summary>Consumo interno de um dia: fora das vendas e do caixa.</summary>
+public record ConsumoInternoDia(int Pedidos, decimal Valor, decimal Custo, IReadOnlyList<Relatorios.LinhaConsumo> PorTipo);
 
 /// <summary>Conta ainda aberta no momento do resumo/fecho do dia.</summary>
 public record PedidoAbertoDoDia(int PedidoId, string Numero, string Local, string? Responsavel, decimal Total, decimal Pago);
@@ -305,6 +310,15 @@ public class ServicoDia(
         var estornos = pedidos.Where(p => p.Estado == EstadoPedido.Estornado).ToList();
         var anuladosPag = pagamentos.Where(p => p.Estado == EstadoPagamento.Anulado).ToList();
         var liquidas = pagos.Sum(p => p.Total);
+        // Consumo interno do dia comercial (não pertence a nenhum caixa).
+        var (inicioDia, fimDia) = await config.IntervaloUtcAsync(dia.Data, dia.Data);
+        var consumos = await db.Pedidos.AsNoTracking()
+            .Where(p => p.Estado == EstadoPedido.ConsumoInterno && p.FechadoEmUtc >= inicioDia && p.FechadoEmUtc < fimDia)
+            .Select(p => new { Tipo = p.TipoConsumo!.Value, p.Total, Custo = p.CustoConsumo ?? 0m })
+            .ToListAsync(ct);
+        var consumoInterno = consumos.Count == 0 ? null : new ConsumoInternoDia(consumos.Count, consumos.Sum(c => c.Total), consumos.Sum(c => c.Custo),
+            [.. consumos.GroupBy(c => c.Tipo).Select(g => new Relatorios.LinhaConsumo(Vendas.ServicoConsumoInterno.Descrever(g.Key), g.Count(), g.Sum(c => c.Total), g.Sum(c => c.Custo)))
+                .OrderByDescending(l => l.Valor)]);
 
         return new ResumoDia(
             dia.Id, dia.Numero, dia.Data, dia.Estado, nomes.GetValueOrDefault(dia.UtilizadorAberturaId, "?"), dia.AbertoEmUtc,
@@ -325,7 +339,8 @@ public class ServicoDia(
             Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (sessoes.FirstOrDefault(s => s.Id == p.SessaoCaixaId)?.Terminal ?? Relatorios.ServicoRelatorios.SemPosto, p.Total))),
             Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (p.Zona ?? Relatorios.ServicoRelatorios.SemZona, p.Total))),
             gorjetas,
-            Relatorios.ServicoRelatorios.PorGrupo(comGorjeta.Select(p => (p.Empregado ?? nomes.GetValueOrDefault(p.Responsavel, "?"), p.Gorjeta))));
+            Relatorios.ServicoRelatorios.PorGrupo(comGorjeta.Select(p => (p.Empregado ?? nomes.GetValueOrDefault(p.Responsavel, "?"), p.Gorjeta))),
+            consumoInterno);
     }
 
     private async Task<DateOnly> HojeAsync() =>

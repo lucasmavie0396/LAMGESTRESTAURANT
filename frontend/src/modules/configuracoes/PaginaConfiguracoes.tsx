@@ -57,6 +57,10 @@ const SECCOES: { titulo: string; campos: Campo[] }[] = [
         ajuda: 'Para quem fecha de madrugada: com 06:00, as vendas até às 06:00 contam no dia anterior nos relatórios e no início. Os documentos fiscais mantêm a data e hora reais.',
       },
       { chave: 'delivery.taxa-padrao', rotulo: 'Taxa de entrega por omissão (MT)', tipo: 'numero' },
+      {
+        chave: 'consumo-interno.limite-funcionario-dia', rotulo: 'Limite diário da refeição do pessoal por funcionário (MT)', tipo: 'numero',
+        ajuda: 'Consumo interno no POS: valor de venda máximo por funcionário e dia comercial. 0 = sem limite.',
+      },
     ],
   },
   {

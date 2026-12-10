@@ -25,7 +25,12 @@ public partial class ServicoPedidos
             .ToListAsync();
         var recibo = await db.Recibos.AsNoTracking().Where(r => r.PedidoId == id && !r.Anulado).Select(r => r.Numero).FirstOrDefaultAsync();
         var nomes = await utilizadores.NomesAsync(pagamentos.Select(x => x.UtilizadorId).Concat(p.CriadoPorId is int c ? [c] : Array.Empty<int>())
-            .Concat(p.UtilizadorResponsavelId is int r ? [r] : Array.Empty<int>()));
+            .Concat(p.UtilizadorResponsavelId is int r ? [r] : Array.Empty<int>()).Concat(p.ConsumoRegistadoPorId is int cr ? [cr] : Array.Empty<int>()));
+        var consumo = p.TipoConsumo is TipoConsumoInterno tipoConsumo
+            ? new ConsumoInternoDto(tipoConsumo, p.ConsumoFuncionarioId,
+                p.ConsumoFuncionarioId is int f ? await db.Funcionarios.AsNoTracking().Where(x => x.Id == f).Select(x => x.Nome).FirstOrDefaultAsync() : null,
+                p.ConsumoBeneficiario, p.MotivoConsumo, p.CustoConsumo ?? 0m, p.ConsumoRegistadoPorId is int rp ? nomes.GetValueOrDefault(rp) : null)
+            : null;
 
         return new PedidoDto(
             p.Id, p.Numero, p.Tipo, p.Estado, p.EstadoEntrega, p.MesaId, p.Mesa?.Nome, p.ClienteId, p.Cliente?.Nome, p.GarcomId, p.Garcom?.Nome,
@@ -38,7 +43,7 @@ public partial class ServicoPedidos
             [.. pagamentos.Select(x => new PagamentoDto(x.Id, x.Metodo, x.Valor, x.ValorRecebido, x.Troco, x.Referencia, x.Estado, x.DataUtc,
                 nomes.GetValueOrDefault(x.UtilizadorId), x.MotivoAnulacao, x.Gorjeta))],
             p.RowVersion, p.NomeEntrega, p.UtilizadorResponsavelId,
-            p.UtilizadorResponsavelId is int resp ? nomes.GetValueOrDefault(resp) : null, p.TabelaPrecoId, p.TabelaPreco?.Nome);
+            p.UtilizadorResponsavelId is int resp ? nomes.GetValueOrDefault(resp) : null, p.TabelaPrecoId, p.TabelaPreco?.Nome, consumo);
     }
 
     /// <summary>Pedido para o POS: nas mesas de outro responsável exige pos.mesas-outros.</summary>

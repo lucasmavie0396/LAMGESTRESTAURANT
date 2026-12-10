@@ -133,7 +133,7 @@ export interface QrPagamento { nome: string; conteudo: string; legenda?: string 
 export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Despesas' | 'Financeiro' | 'Stock' | 'FechoCaixa'
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'
   | 'Acompanhamentos' | 'Existencias' | 'Transferencias' | 'Adiantamentos' | 'ExtratoAdiantamentos'
-  | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas' | 'Gorjetas'
+  | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas' | 'Gorjetas' | 'ConsumoInterno'
 export interface ImpressoraRelatorio { id: number; nome: string; funcao: FuncaoImpressora; larguraPapelMm: number; modo: ModoImpressora }
 
 // ---------- Limpeza de dados técnicos (Configurações → Sistema) ----------

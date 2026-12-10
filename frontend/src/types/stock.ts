@@ -4,7 +4,7 @@
 
 export type TipoArtigo = 'Ingrediente' | 'Revenda' | 'Consumivel'
 export type Dimensao = 'Unidade' | 'Massa' | 'Volume'
-export type TipoMovimentoStock = 'EntradaCompra' | 'EstornoCompra' | 'SaidaVenda' | 'EstornoVenda' | 'Ajuste' | 'Perda' | 'TransferenciaSaida' | 'TransferenciaEntrada' | 'Inventario' | 'StockInicial' | 'MudancaUnidade'
+export type TipoMovimentoStock = 'EntradaCompra' | 'EstornoCompra' | 'SaidaVenda' | 'EstornoVenda' | 'Ajuste' | 'Perda' | 'TransferenciaSaida' | 'TransferenciaEntrada' | 'Inventario' | 'StockInicial' | 'MudancaUnidade' | 'ConsumoInterno' | 'EstornoConsumo'
 
 /** Impressora de talões (Bar/Cozinha) para escolher na categoria e no produto. */
 export interface ImpressoraTalao { id: number; nome: string; funcao: 'Bar' | 'Cozinha' | 'Producao'; activo: boolean }

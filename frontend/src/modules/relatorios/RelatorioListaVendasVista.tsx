@@ -24,6 +24,7 @@ const ESTADOS: { valor: EstadoPedido; rotulo: string }[] = [
   { valor: 'Pago', rotulo: 'Vendas (pagas)' },
   { valor: 'Estornado', rotulo: 'Estornadas' },
   { valor: 'Cancelado', rotulo: 'Canceladas' },
+  { valor: 'ConsumoInterno', rotulo: 'Consumo interno' },
 ]
 
 /** Vendas pedido a pedido. Os filtros só se aplicam ao carregar em «Aplicar»; os totais são de tudo o que foi filtrado. */
@@ -146,7 +147,7 @@ export function RelatorioListaVendasVista({ desde, ate }: { desde: string; ate: 
                         <td className="py-1.5 pr-3 text-right text-slate-600">{v.troco ? formatarMoeda(v.troco) : '—'}</td>
                         <td className="py-1.5 pr-3 text-slate-600">{v.metodos || '—'}</td>
                         <td className="py-1.5">
-                          {vendas ? (v.recibo ?? '—') : <span className="inline-flex items-center gap-1"><Etiqueta cor={v.estado === 'Estornado' ? 'vermelho' : 'cinza'}>{v.estado}</Etiqueta> {v.motivo}</span>}
+                          {vendas ? (v.recibo ?? '—') : <span className="inline-flex items-center gap-1"><Etiqueta cor={v.estado === 'Estornado' ? 'vermelho' : v.estado === 'ConsumoInterno' ? 'amarelo' : 'cinza'}>{v.estado === 'ConsumoInterno' ? 'Consumo interno' : v.estado}</Etiqueta> {v.motivo}</span>}
                         </td>
                       </tr>
                     ))}

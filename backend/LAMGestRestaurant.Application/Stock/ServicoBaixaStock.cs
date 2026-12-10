@@ -20,10 +20,18 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
 {
     public const string OrigemPedidoItem = "PedidoItem";
 
-    public async Task BaixarVendaAsync(Pedido pedido)
+    public Task BaixarVendaAsync(Pedido pedido) => BaixarAsync(pedido, TipoMovimentoStock.SaidaVenda, $"Venda {pedido.Numero}");
+
+    /// <summary>Consumo interno: a mesma baixa pela ficha técnica, com movimentos do tipo ConsumoInterno. Devolve o custo por item.</summary>
+    public Task<Dictionary<int, decimal>> BaixarConsumoInternoAsync(Pedido pedido) =>
+        BaixarAsync(pedido, TipoMovimentoStock.ConsumoInterno, $"Consumo interno {pedido.Numero}");
+
+    /// <summary>Baixa pela ficha técnica; devolve o custo dos artigos gastos por item (custo médio no momento).</summary>
+    private async Task<Dictionary<int, decimal>> BaixarAsync(Pedido pedido, TipoMovimentoStock tipo, string motivo)
     {
+        var custos = new Dictionary<int, decimal>();
         if (pedido.StockBaixado)
-            return;
+            return custos;
 
         var itens = pedido.Itens.Where(i => !i.Cancelado).ToList();
         var produtoIds = itens.Select(i => i.ProdutoId).Distinct().ToList();
@@ -87,16 +95,17 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
                             $"Stock insuficiente de {artigo.Nome} em {nomesArmazens[armazemId]}: disponível {saldo.Quantidade:0.###} {artigo.UnidadeMedida.Codigo}, " +
                             $"necessário {quantidade:0.###} {artigo.UnidadeMedida.Codigo}. Registe a entrada de stock ou peça autorização.");
                     saldo.Quantidade = restante;
+                    custos[item.Id] = custos.GetValueOrDefault(item.Id) + quantidade * artigo.CustoMedio;
                     db.MovimentosStock.Add(new MovimentoStock
                     {
                         ArtigoId = artigo.Id,
                         ArmazemId = armazemId,
-                        Tipo = TipoMovimentoStock.SaidaVenda,
+                        Tipo = tipo,
                         Quantidade = -quantidade,
                         CustoUnitario = artigo.CustoMedio,
                         OrigemTipo = OrigemPedidoItem,
                         OrigemId = item.Id,
-                        Motivo = $"Venda {pedido.Numero}",
+                        Motivo = motivo,
                         UtilizadorId = actual.Id,
                         DataUtc = agora,
                     });
@@ -104,6 +113,7 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
             }
         }
         pedido.StockBaixado = true;
+        return custos;
     }
 
     /// <summary>
@@ -116,7 +126,8 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
             return;
         var itens = pedido.Itens.Select(i => (int?)i.Id).ToList();
         var saidas = await db.MovimentosStock.AsNoTracking()
-            .Where(m => m.Tipo == TipoMovimentoStock.SaidaVenda && m.OrigemTipo == OrigemPedidoItem && itens.Contains(m.OrigemId))
+            .Where(m => (m.Tipo == TipoMovimentoStock.SaidaVenda || m.Tipo == TipoMovimentoStock.ConsumoInterno)
+                        && m.OrigemTipo == OrigemPedidoItem && itens.Contains(m.OrigemId))
             .ToListAsync();
         var agora = relogio.GetUtcNow().UtcDateTime;
         foreach (var saida in saidas)
@@ -127,12 +138,12 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
             {
                 ArtigoId = saida.ArtigoId,
                 ArmazemId = saida.ArmazemId,
-                Tipo = TipoMovimentoStock.EstornoVenda,
+                Tipo = saida.Tipo == TipoMovimentoStock.ConsumoInterno ? TipoMovimentoStock.EstornoConsumo : TipoMovimentoStock.EstornoVenda,
                 Quantidade = -saida.Quantidade,
                 CustoUnitario = saida.CustoUnitario,
                 OrigemTipo = OrigemPedidoItem,
                 OrigemId = saida.OrigemId,
-                Motivo = $"Estorno {pedido.Numero}: {motivo}",
+                Motivo = saida.Tipo == TipoMovimentoStock.ConsumoInterno ? $"Consumo interno anulado {pedido.Numero}: {motivo}" : $"Estorno {pedido.Numero}: {motivo}",
                 UtilizadorId = actual.Id,
                 DataUtc = agora,
             });

@@ -162,6 +162,22 @@ export interface RelatorioFinanceiro {
   metodologia: string
   /** Gorjetas recebidas (dos empregados; fora do resultado). */
   gorjetas?: number
+  /** Consumo interno (fora das vendas): pedidos, valor de venda e custo (descontado do resultado). */
+  consumosInternos?: number
+  valorConsumoInterno?: number
+  custoConsumoInterno?: number
+}
+
+export interface LinhaConsumo { rotulo: string; pedidos: number; valor: number; custo: number }
+export interface ConsumoPedido {
+  pedidoId: number; numero: string; dataUtc: string; tipo: string; quem: string | null; motivo: string | null; mesa: string | null
+  registadoPor: string | null; valor: number; custo: number; itens: string
+}
+/** Consumo interno do período (pela data do fecho): não é venda. */
+export interface RelatorioConsumoInterno {
+  desde: string; ate: string; pedidos: number; valor: number; custo: number
+  porTipo: LinhaConsumo[]; porPessoa: LinhaConsumo[]; porProduto: { produto: string; quantidade: number; valor: number; custo: number }[]
+  porDia: LinhaConsumo[]; lista: ConsumoPedido[]; anulados: number; valorAnulado: number; limiteFuncionarioDia: number
 }
 
 /** Gorjeta de um pagamento (relatório «Gorjetas»). Empregado = garçom, responsável da conta ou quem recebeu. */

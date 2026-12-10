@@ -35,6 +35,8 @@ public static class ChavesConfiguracao
     public const string ImprimirReciboAoPagar = "impressao.recibo-automatico";
     /// <summary>Aceitar gorjetas nos pagamentos («true»/«false»): o troco (todo ou parte) ou um valor a mais fica como gorjeta.</summary>
     public const string Gorjetas = "pagamentos.gorjetas";
+    /// <summary>Valor máximo (preço de venda) de refeições do pessoal por funcionário e dia comercial; 0 = sem limite.</summary>
+    public const string ConsumoLimiteFuncionarioDia = "consumo-interno.limite-funcionario-dia";
     /// <summary>Texto legal impresso nas linhas com IVA a 0 % (ex.: artigo do Código do IVA que justifica a isenção).</summary>
     public const string MotivoIsencao = "facturacao.motivo-isencao";
     /// <summary>Prazo de pagamento por omissão das facturas, em dias.</summary>

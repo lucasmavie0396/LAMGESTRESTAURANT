@@ -11,6 +11,7 @@ import { hojeComercialIso, hojeIso, somarDias } from '../../utils/datas'
 import { SeletorCliente } from '../facturacao/FormDocumento'
 import { RelatorioAnulacoesVista } from './RelatorioAnulacoesVista'
 import { RelatorioGorjetasVista } from './RelatorioGorjetasVista'
+import { RelatorioConsumoInternoVista } from './RelatorioConsumoInternoVista'
 import { RelatorioCartoesVista } from './RelatorioCartoesVista'
 import { ExtratoAdiantamentosVista, RelatorioAdiantamentosVista } from './RelatorioAdiantamentosVista'
 import { ContasPagarVista, CotacoesVista, CozinhaVista, DeliveryVista, HorasVista, MesasVista, PontosVista, ReservasVista } from './RelatoriosOperacaoVista'
@@ -24,7 +25,7 @@ import { RelatorioStockVista } from './RelatorioStockVista'
 import { RelatorioVendasVista } from './RelatorioVendasVista'
 import { intervalo, type Periodo } from './formato'
 
-type Tipo = 'vendas' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'anulacoes' | 'gorjetas' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
+type Tipo = 'vendas' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'anulacoes' | 'gorjetas' | 'consumo' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
 /** Separadores com o filtro de armazém. */
 const COM_ARMAZEM: Tipo[] = ['stock', 'existencias', 'transferencias']
 type ClienteEscolhido = Pick<Cliente, 'id' | 'nome' | 'nuit'>
@@ -56,6 +57,7 @@ const TIPOS: { tipo: Tipo; titulo: string; permissoes: string[]; nota: string }[
   { tipo: 'impostos', titulo: 'IVA e descontos', permissoes: VENDAS, nota: 'Imposto incluído nas vendas pagas, por taxa.' },
   { tipo: 'anulacoes', titulo: 'Anulações', permissoes: VENDAS, nota: 'Cancelamentos, estornos e pagamentos anulados (não são facturação).' },
   { tipo: 'gorjetas', titulo: 'Gorjetas', permissoes: VENDAS, nota: 'Gorjetas pela data do pagamento, por empregado (não são vendas).' },
+  { tipo: 'consumo', titulo: 'Consumo interno', permissoes: VENDAS, nota: 'Refeições do pessoal, ofertas e gerência pela data do fecho (não são vendas).' },
   { tipo: 'financeiro', titulo: 'Financeiro e caixa', permissoes: FINANCEIROS, nota: 'Despesas pela data da despesa; fechos pela data de fecho.' },
   { tipo: 'cartoes', titulo: 'Cartões Evento', permissoes: FINANCEIROS, nota: 'Movimentos pela data; os saldos são os de hoje.' },
   { tipo: 'contasPagar', titulo: 'Contas a pagar', permissoes: FORNECEDORES, nota: 'Dívida aos fornecedores de hoje; pagamentos pela data.' },
@@ -73,7 +75,7 @@ const DOCUMENTOS: [Tipo, TipoDocumentoRelatorio, string[]][] = [
   ['vendas', 'Vendas', VENDAS], ['vendas', 'Pagamentos', VENDAS], ['vendas', 'Produtos', VENDAS],
   ['lista', 'ListaVendas', VENDAS], ['clientes', 'Clientes', VENDAS],
   ['contas', 'FacturasCredito', CONTAS], ['contas', 'HistoricoCliente', CONTAS], ['contas', 'ExtratoCliente', CONTAS],
-  ['impostos', 'Impostos', VENDAS], ['anulacoes', 'Anulacoes', VENDAS], ['gorjetas', 'Gorjetas', VENDAS],
+  ['impostos', 'Impostos', VENDAS], ['anulacoes', 'Anulacoes', VENDAS], ['gorjetas', 'Gorjetas', VENDAS], ['consumo', 'ConsumoInterno', VENDAS],
   ['financeiro', 'Financeiro', FINANCEIROS], ['financeiro', 'Despesas', FINANCEIROS],
   ['cartoes', 'CartoesEvento', FINANCEIROS], ['cartoes', 'DescargasCartoes', FINANCEIROS],
   ['adiantamentos', 'Adiantamentos', FINANCEIROS], ['adiantamentos', 'ExtratoAdiantamentos', FINANCEIROS],
@@ -237,6 +239,7 @@ export function PaginaRelatorios() {
       {actual?.tipo === 'impostos' && <RelatorioImpostosVista desde={desde} ate={ate} />}
       {actual?.tipo === 'anulacoes' && <RelatorioAnulacoesVista desde={desde} ate={ate} />}
       {actual?.tipo === 'gorjetas' && <RelatorioGorjetasVista desde={desde} ate={ate} />}
+      {actual?.tipo === 'consumo' && <RelatorioConsumoInternoVista desde={desde} ate={ate} />}
       {actual?.tipo === 'financeiro' && <RelatorioFinanceiroVista desde={desde} ate={ate} />}
       {actual?.tipo === 'cartoes' && <RelatorioCartoesVista desde={desde} ate={ate} sessao={caixaCartoes} aoMudarSessao={(s) => mudarParametros({ caixa: s === null ? null : String(s) })} />}
       {actual?.tipo === 'adiantamentos' && (cliente ? <ExtratoAdiantamentosVista clienteId={cliente.id} desde={desde} ate={ate} /> : <RelatorioAdiantamentosVista desde={desde} ate={ate} />)}

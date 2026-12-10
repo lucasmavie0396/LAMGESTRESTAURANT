@@ -51,6 +51,8 @@ public partial class ServicoDocumentosRelatorio
         l.Add(LinhaImpressao.NovoCartao("Resultado estimado", Valor(r.ResultadoEstimado), alerta: r.ResultadoEstimado < 0));
         if (r.Gorjetas > 0)
             l.Add(LinhaImpressao.NovoCartao("Gorjetas (dos empregados)", Valor(r.Gorjetas)));
+        if (r.ConsumosInternos > 0)
+            l.Add(LinhaImpressao.NovoCartao($"Consumo interno ({r.ConsumosInternos})", Valor(r.CustoConsumoInterno)));
         Grelha(l, "Resultado", null, ["Descrição", "Valor"],
         [
             Lin("Vendas (com impostos)", Valor(r.TotalVendas)),
@@ -58,6 +60,7 @@ public partial class ServicoDocumentosRelatorio
             LinhaImpressao.Tabela(["Vendas sem impostos", Valor(r.VendasSemImpostos)], negrito: true),
             Lin("Custo estimado das vendas", "-" + Valor(r.CustoEstimadoVendas)),
             Lin("Despesas", "-" + Valor(r.Despesas)),
+            .. r.CustoConsumoInterno != 0 ? [Lin("Consumo interno (custo)", "-" + Valor(r.CustoConsumoInterno))] : Array.Empty<LinhaImpressao>(),
         ], subtotal: ["Resultado estimado", Valor(r.ResultadoEstimado)]);
         l.Add(new($"Fora do resultado: estornos {Valor(r.Estornos)} ({r.PedidosEstornados}); compras {Valor(r.ComprasConfirmadas)} ({r.NumeroCompras})"));
         Grelha(l, "Recebimentos por método", null, ["Método", "Quantidade", "Valor"],

@@ -19,11 +19,12 @@ import { DialogoCliente } from './DialogoCliente'
 import { BotaoCamara } from '../../components/BotaoCamara'
 import { DialogoEstorno } from './DialogoEstorno'
 import { ModalPagamento } from './ModalPagamento'
+import { ModalConsumoInterno } from './ModalConsumoInterno'
 import { FormRecibo } from '../facturacao/FormRecibo'
 import { PainelPedido } from './PainelPedido'
 import { InicioVenda } from './InicioVenda'
 import { ListaPedidos } from './ListaPedidos'
-import { nomeTipo, type Dialogo, type Rascunho } from './tiposPos'
+import { nomeConsumo, nomeTipo, type Dialogo, type Rascunho } from './tiposPos'
 import { useLeitorCodigos } from './useLeitorCodigos'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { useVisorCliente } from '../../hooks/useVisorCliente'
@@ -526,6 +527,7 @@ export function PaginaPos() {
             passarMesa: tem('pos.mesas-outros'),
             pagar: tem('pagamentos.registar'),
             estornar: tem('pagamentos.anular'),
+            consumoInterno: tem('pos.consumo-interno'),
           }}
           accoes={{
             alterarQuantidade: (item, quantidade) => void executar(() => comPedido((x) =>
@@ -540,6 +542,8 @@ export function PaginaPos() {
             passarMesa: () => setDialogo({ tipo: 'passar-mesa' }),
             pagar: () => setDialogo({ tipo: 'pagamento' }),
             cancelarPedido: () => setDialogo({ tipo: 'cancelar-pedido' }),
+            consumoInterno: () => setDialogo({ tipo: 'consumo-interno' }),
+            anularConsumo: () => setDialogo({ tipo: 'anular-consumo' }),
             imprimirRecibo: () => void imprimir(),
             reimprimirTaloes: () => void reimprimirTaloes(),
             pedirConta: () => void pedirConta(),
@@ -613,6 +617,24 @@ export function PaginaPos() {
           descricao="Todos os itens são cancelados e a mesa é libertada. Se houver pagamentos, terão de ser anulados primeiro."
           aoConfirmar={async (motivo) => {
             if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/cancelar`, { motivo, rowVersion: p.rowVersion }), 'Pedido cancelado.'))
+              setDialogo(null)
+          }} />
+      )}
+      {dialogo?.tipo === 'consumo-interno' && p && (
+        <ModalConsumoInterno pedido={p} aoFechar={() => setDialogo(null)}
+          aoRegistar={(actualizado) => {
+            setPedido(actualizado)
+            setDialogo(null)
+            void abertos.recarregar()
+            avisos.sucesso(`Pedido ${actualizado.numero} fechado como consumo interno (${actualizado.consumo ? nomeConsumo(actualizado.consumo.tipo) : ''}).`)
+            if (actualizado.tipo === 'Balcao') iniciarBalcao()
+          }} />
+      )}
+      {dialogo?.tipo === 'anular-consumo' && p && (
+        <DialogoMotivo titulo={`Anular o consumo interno ${p.numero}`} texto="Anular consumo interno" aoFechar={() => setDialogo(null)}
+          descricao="O stock gasto é reposto e o pedido fica cancelado (com o registo do consumo). Só se anula no próprio dia."
+          aoConfirmar={async (motivo) => {
+            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/consumo-interno/anular`, { motivo, rowVersion: p.rowVersion }), 'Consumo interno anulado.'))
               setDialogo(null)
           }} />
       )}

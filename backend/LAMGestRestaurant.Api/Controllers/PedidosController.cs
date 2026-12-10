@@ -16,7 +16,7 @@ public record MotivoSimples(
 
 [ApiController]
 [Route("api/pedidos")]
-public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamentos) : ControllerBase
+public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamentos, ServicoConsumoInterno consumo) : ControllerBase
 {
     private const string CabecalhoIdempotencia = "Idempotency-Key";
 
@@ -122,6 +122,19 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
         var (pedido, criado) = await pagamentos.RegistarVariosAsync(id, dados, chave);
         return criado ? StatusCode(StatusCodes.Status201Created, pedido) : Ok(pedido);
     }
+
+    /// <summary>Fecha o pedido como consumo interno (sem pagamento). Idempotency-Key obrigatório.</summary>
+    [HttpPost("{id:int}/consumo-interno")]
+    [ExigePermissao(Permissoes.PosConsumoInterno)]
+    public async Task<ActionResult<PedidoDto>> ConsumoInterno(int id, RegistarConsumoInterno dados, [FromHeader(Name = CabecalhoIdempotencia)] string? chave)
+    {
+        var (pedido, criado) = await consumo.RegistarAsync(id, dados, chave);
+        return criado ? StatusCode(StatusCodes.Status201Created, pedido) : Ok(pedido);
+    }
+
+    [HttpPost("{id:int}/consumo-interno/anular")]
+    [ExigePermissao(Permissoes.PosConsumoInterno)]
+    public Task<PedidoDto> AnularConsumoInterno(int id, ComMotivo dados) => consumo.AnularAsync(id, dados);
 
     [HttpPost("{id:int}/estornar")]
     [ExigePermissao(Permissoes.PagamentosAnular)]

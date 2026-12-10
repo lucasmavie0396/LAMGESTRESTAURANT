@@ -61,6 +61,20 @@ public class Pedido : EntidadeAuditavel, IConcorrente
     /// <summary>Verdadeiro depois de a baixa de stock da venda ter sido feita (garante uma única baixa).</summary>
     public bool StockBaixado { get; set; }
 
+    // Consumo interno (Estado = ConsumoInterno; mantém-se se for anulado depois, para o histórico).
+    public TipoConsumoInterno? TipoConsumo { get; set; }
+    /// <summary>Funcionário que consumiu (obrigatório na refeição do pessoal).</summary>
+    public int? ConsumoFuncionarioId { get; set; }
+    public Funcionario? ConsumoFuncionario { get; set; }
+    /// <summary>A quem se ofereceu ou quem consumiu, quando não é um funcionário (ex.: cliente, fornecedor, dono).</summary>
+    public string? ConsumoBeneficiario { get; set; }
+    public string? MotivoConsumo { get; set; }
+    /// <summary>Custo no momento do registo: ingredientes pela ficha técnica (custo médio) ou o custo de referência do produto.</summary>
+    public decimal? CustoConsumo { get; set; }
+    public int? ConsumoRegistadoPorId { get; set; }
+    /// <summary>Idempotency-Key da confirmação do consumo interno.</summary>
+    public string? ChaveConsumo { get; set; }
+
     /// <summary>Chave enviada pelo cliente no cabeçalho Idempotency-Key ao criar o pedido.</summary>
     public string? IdempotencyKey { get; set; }
 

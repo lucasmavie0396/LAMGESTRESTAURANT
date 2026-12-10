@@ -154,7 +154,7 @@ public partial class ServicoPedidos(
             UtilizadorId = actual.Id, DataUtc = Agora,
         });
 
-    private async Task<Pedido> CarregarAbertoAsync(int id, byte[]? versao)
+    internal async Task<Pedido> CarregarAbertoAsync(int id, byte[]? versao)
     {
         var pedido = await db.Pedidos.Include(p => p.Itens).FirstOrDefaultAsync(p => p.Id == id)
                      ?? throw new NaoEncontradoException("Pedido não encontrado.");
@@ -181,6 +181,7 @@ public partial class ServicoPedidos(
         EstadoPedido.Pago => "pago",
         EstadoPedido.Estornado => "estornado",
         EstadoPedido.Cancelado => "cancelado",
+        EstadoPedido.ConsumoInterno => "fechado como consumo interno",
         _ => "aberto",
     };
 }

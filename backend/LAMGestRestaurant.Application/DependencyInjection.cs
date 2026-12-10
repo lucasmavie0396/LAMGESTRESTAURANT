@@ -31,12 +31,14 @@ public static class DependencyInjection
         services.AddSingleton<EstadoBalancas>();
         services.AddScoped<ServicoPedidos>();
         services.AddScoped<ServicoPagamentos>();
+        services.AddScoped<ServicoConsumoInterno>();
         services.AddScoped<ServicoBaixaStock>();
         services.AddScoped<ArmazensAbate>();
         services.AddScoped<ServicoCozinha>();
         services.AddScoped<Relatorios.ServicoRelatorios>();
         services.AddScoped<Relatorios.ServicoRelatoriosGestao>();
         services.AddScoped<Relatorios.ServicoRelatoriosDetalhe>();
+        services.AddScoped<Relatorios.ServicoRelatoriosConsumo>();
         services.AddScoped<Relatorios.ServicoDocumentosRelatorio>();
         services.AddScoped<MotorStock>();
         services.AddScoped<ServicoMudancaUnidade>();

@@ -3812,7 +3812,21 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<int?>("CanceladoPorId")
                         .HasColumnType("int");
 
+                    b.Property<string>("ChaveConsumo")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<int?>("ClienteId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ConsumoBeneficiario")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int?>("ConsumoFuncionarioId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ConsumoRegistadoPorId")
                         .HasColumnType("int");
 
                     b.Property<string>("ContactoEntrega")
@@ -3824,6 +3838,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.Property<int?>("CriadoPorId")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("CustoConsumo")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("Desconto")
                         .HasPrecision(18, 2)
@@ -3865,6 +3883,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<string>("MotivoCancelamento")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("MotivoConsumo")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<string>("NomeEntrega")
                         .HasMaxLength(150)
@@ -3910,6 +3932,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("TipoConsumo")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<decimal>("Total")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -3930,7 +3956,15 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.HasIndex("CanceladoPorId");
 
+                    b.HasIndex("ChaveConsumo")
+                        .IsUnique()
+                        .HasFilter("[ChaveConsumo] IS NOT NULL");
+
                     b.HasIndex("ClienteId");
+
+                    b.HasIndex("ConsumoFuncionarioId");
+
+                    b.HasIndex("ConsumoRegistadoPorId");
 
                     b.HasIndex("CriadoEmUtc");
 
@@ -5708,6 +5742,16 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .WithMany()
                         .HasForeignKey("ClienteId");
 
+                    b.HasOne("LAMGestRestaurant.Domain.Pessoal.Funcionario", "ConsumoFuncionario")
+                        .WithMany()
+                        .HasForeignKey("ConsumoFuncionarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("ConsumoRegistadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
                         .WithMany()
                         .HasForeignKey("CriadoPorId")
@@ -5745,6 +5789,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Cliente");
+
+                    b.Navigation("ConsumoFuncionario");
 
                     b.Navigation("Estafeta");
 

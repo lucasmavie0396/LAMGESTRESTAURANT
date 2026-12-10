@@ -20,6 +20,8 @@ export const NOME_MOVIMENTO: Record<TipoMovimentoStock, string> = {
   Inventario: 'Inventário',
   StockInicial: 'Stock inicial',
   MudancaUnidade: 'Mudança de unidade',
+  ConsumoInterno: 'Saída (consumo interno)',
+  EstornoConsumo: 'Consumo interno anulado',
 }
 
 /** Valor de um campo numérico de formulário (vazio → NaN para forçar validação). */

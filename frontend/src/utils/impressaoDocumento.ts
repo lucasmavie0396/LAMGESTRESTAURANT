@@ -43,6 +43,7 @@ export const NOMES_DOCUMENTO: Record<TipoDocumentoRelatorio, string> = {
   Pontos: 'Pontos de fidelização',
   Reservas: 'Reservas',
   Gorjetas: 'Gorjetas',
+  ConsumoInterno: 'Consumo interno',
 }
 
 /** Relatórios que pedem um cliente (histórico e extrato da conta corrente). */

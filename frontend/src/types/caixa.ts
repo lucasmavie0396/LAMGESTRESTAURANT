@@ -180,5 +180,7 @@ export interface ResumoDia {
   /** Gorjetas do dia (não são vendas) e por empregado (a entregar). */
   gorjetas?: number
   gorjetasPorEmpregado?: { rotulo: string; valor: number; quantidade: number }[] | null
+  /** Consumo interno do dia (não é venda). */
+  consumoInterno?: { pedidos: number; valor: number; custo: number; porTipo: { rotulo: string; pedidos: number; valor: number; custo: number }[] } | null
   porZona?: { rotulo: string; valor: number; quantidade: number }[] | null
 }

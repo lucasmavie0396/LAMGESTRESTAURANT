@@ -132,6 +132,11 @@ public class FuncionariosController(ServicoFuncionarios funcionarios) : Controll
     [ExigeAlgumaPermissao(Permissoes.PosUsar, Permissoes.DeliveryGerir, Permissoes.FuncionariosVer)]
     public Task<IReadOnlyList<Opcao>> PorFuncao(FuncaoFuncionario funcao, CancellationToken ct) => funcionarios.PorFuncaoAsync(funcao, ct);
 
+    /// <summary>Nomes dos funcionários activos (sem dados pessoais), para a refeição do pessoal no POS.</summary>
+    [HttpGet("nomes")]
+    [ExigeAlgumaPermissao(Permissoes.PosConsumoInterno, Permissoes.FuncionariosVer)]
+    public Task<IReadOnlyList<Opcao>> Nomes(CancellationToken ct) => funcionarios.NomesAsync(ct);
+
     [HttpGet("utilizadores")]
     [ExigePermissao(Permissoes.FuncionariosGerir)]
     public Task<IReadOnlyList<Opcao>> Utilizadores(CancellationToken ct) => funcionarios.UtilizadoresAsync(ct);

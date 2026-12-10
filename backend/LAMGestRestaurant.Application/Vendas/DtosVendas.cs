@@ -75,7 +75,9 @@ public record PedidoDto(
     string? Responsavel = null,
     /// <summary>Tabela de preço dos itens novos (zona da mesa ou retalho); vazio = preço normal.</summary>
     int? TabelaPrecoId = null,
-    string? TabelaPreco = null);
+    string? TabelaPreco = null,
+    /// <summary>Preenchido nos pedidos fechados como consumo interno (e mantido se o consumo for anulado).</summary>
+    ConsumoInternoDto? Consumo = null);
 
 public record PedidoResumo(
     int Id,

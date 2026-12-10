@@ -400,9 +400,15 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
         )}
       </section>
 
-      {!!r.gorjetasPorEmpregado?.length && (
+      {(!!r.gorjetasPorEmpregado?.length || !!r.consumoInterno) && (
         <div className="grid gap-5 md:grid-cols-2">
-          <VendasAgrupadas titulo="Gorjetas por empregado (a entregar)" coluna="Empregado" linhas={r.gorjetasPorEmpregado} total={r.gorjetas ?? 0} contagem="Pagamentos" />
+          {!!r.gorjetasPorEmpregado?.length && (
+            <VendasAgrupadas titulo="Gorjetas por empregado (a entregar)" coluna="Empregado" linhas={r.gorjetasPorEmpregado} total={r.gorjetas ?? 0} contagem="Pagamentos" />
+          )}
+          {r.consumoInterno && (
+            <VendasAgrupadas titulo={`Consumo interno (não é venda) · custo ${formatarMoeda(r.consumoInterno.custo)}`} coluna="Tipo"
+              linhas={r.consumoInterno.porTipo.map((t) => ({ rotulo: t.rotulo, valor: t.valor, quantidade: t.pedidos }))} total={r.consumoInterno.valor} />
+          )}
         </div>
       )}
 

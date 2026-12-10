@@ -807,3 +807,13 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Revisão dos relatórios: gorjetas à parte em Vendas, Lista de vendas (coluna e total), Pagamentos (líquido inclui gorjetas), Anulações, Financeiro, fecho de caixa e fecho do dia («Gorjetas por empregado»)
 - [x] Migration `GorjetasPagamentos` só aditiva (Pagamentos.Gorjeta, 0 nos existentes)
 - [x] Testes `GorjetasTests`, `ModalPagamento.test.tsx` e E2E em `02-vendas.spec.ts`
+
+## Consumo interno (10/12/2026)
+- [x] POS, menu «⋯» do pedido → **Consumo interno**: Refeição do pessoal (funcionário obrigatório), Oferta a cliente (motivo obrigatório), Consumo da gerência, Degustação / prova e Outro (motivo); para quem e motivo opcionais nos restantes
+- [x] O pedido fecha sem pagamento (estado «Consumo interno»): liberta a mesa, sai na cozinha como uma venda (ao balcão os talões saem ao fechar) e o stock sai pela ficha técnica (movimento «Saída (consumo interno)»); não entra nas vendas, no caixa, no IVA nem na facturação. Guarda o valor de venda e o custo do momento (ficha técnica pelo custo médio, ou custo de referência do produto)
+- [x] Permissão nova «Fechar pedidos como consumo interno» (`pos.consumo-interno`): Administrador e Gerente; bloqueada no acesso remoto. Não se aplica a pedidos com pagamentos. Idempotency-Key obrigatório
+- [x] Configurações → Geral: «Limite diário da refeição do pessoal por funcionário (MT)» (`consumo-interno.limite-funcionario-dia`, 0 = sem limite)
+- [x] «Anular consumo interno» no próprio dia comercial: repõe o stock («Consumo interno anulado») e o pedido fica cancelado com o registo do consumo; auditoria `pedido.consumo-interno` e `pedido.anular-consumo-interno`
+- [x] Relatório novo **Consumo interno** (ecrã, exportação e documento imprimível): valor de venda, custo, por tipo, por pessoa (com assinatura no documento), por produto, por dia, pedido a pedido e anulados
+- [x] Fecho do dia com «Consumo interno (não é venda)» por tipo; Financeiro com o custo do consumo interno descontado do resultado estimado; Lista de vendas com o filtro «Consumo interno»
+- [x] Migration `ConsumoInterno` só aditiva (colunas novas em Pedidos); testes `ConsumoInternoTests`, `ModalConsumoInterno.test.tsx` e E2E em `02-vendas.spec.ts`

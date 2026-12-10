@@ -300,4 +300,38 @@ public partial class ServicoDocumentosRelatorio
         Rodape(l);
         return new DocumentoImpressao("Gorjetas " + Periodo(desde, ate), l, cabecalho);
     }
+
+    private async Task<DocumentoImpressao> ConsumoInternoAsync(DateOnly desde, DateOnly ate, CancellationToken ct)
+    {
+        var r = await consumo.ConsumoInternoAsync(desde, ate, ct);
+        var variosDias = desde != ate;
+        var l = await CabecalhoAsync("Consumo interno", Periodo(desde, ate));
+        l.Add(LinhaImpressao.NovoCartao($"Valor de venda ({r.Pedidos})", Valor(r.Valor)));
+        l.Add(LinhaImpressao.NovoCartao("Custo", Valor(r.Custo)));
+        if (r.Anulados > 0)
+            l.Add(LinhaImpressao.NovoCartao($"Anulados ({r.Anulados})", Valor(r.ValorAnulado)));
+        string[] colunas = ["", "Pedidos", "Valor", "Custo"];
+        Grelha(l, "Por tipo", null, ["Tipo", .. colunas[1..]],
+            r.PorTipo.Select(t => Lin(t.Rotulo, Inteiro(t.Pedidos), Valor(t.Valor), Valor(t.Custo))),
+            subtotal: ["Total", Inteiro(r.Pedidos), Valor(r.Valor), Valor(r.Custo)], vazio: "Sem consumo interno no período.");
+        Grelha(l, "Por pessoa", r.LimiteFuncionarioDia > 0 ? $"limite diário da refeição: {Valor(r.LimiteFuncionarioDia)}" : null,
+            ["Funcionário / beneficiário", "Pedidos", "Valor", "Custo", "Assinatura"],
+            r.PorPessoa.Select(t => Lin(t.Rotulo, Inteiro(t.Pedidos), Valor(t.Valor), Valor(t.Custo), "____________")),
+            subtotal: ["Total", Inteiro(r.Pedidos), Valor(r.Valor), Valor(r.Custo), ""], vazio: "Sem consumo interno no período.");
+        Grelha(l, "Por produto", null, ["Produto", "Qtd.", "Valor", "Custo"],
+            r.PorProduto.Select(p => Lin(p.Produto, ComposicaoImpressao.Quantidade(p.Quantidade), Valor(p.Valor), Valor(p.Custo))),
+            subtotal: ["Total", "", Valor(r.PorProduto.Sum(p => p.Valor)), Valor(r.PorProduto.Sum(p => p.Custo))], vazio: "Sem consumo interno no período.");
+        if (variosDias && r.PorDia.Count > 1)
+            Grelha(l, "Por dia", null, ["Dia", "Pedidos", "Valor", "Custo"],
+                r.PorDia.Select(d => Lin(d.Rotulo, Inteiro(d.Pedidos), Valor(d.Valor), Valor(d.Custo))),
+                subtotal: ["Total", Inteiro(r.Pedidos), Valor(r.Valor), Valor(r.Custo)]);
+        Grelha(l, "Pedido a pedido", Resumo(r.Pedidos, "pedido", r.Valor),
+            [variosDias ? "Data" : "Hora", "Pedido", "Tipo", "Quem", "Valor", "Custo"],
+            r.Lista.Select(c => Lin(Hora(c.DataUtc, variosDias), c.Mesa is null ? c.Numero : $"{c.Numero} ({c.Mesa})", c.Tipo,
+                c.Quem ?? (c.Motivo ?? "—"), Valor(c.Valor), Valor(c.Custo))),
+            subtotal: ["Total", "", "", "", Valor(r.Valor), Valor(r.Custo)], texto: 4, vazio: "Sem consumo interno no período.");
+        l.Add(new("O consumo interno não é venda: fica fora das vendas, do caixa, do IVA e das facturas; o stock sai pela ficha técnica."));
+        Rodape(l);
+        return new DocumentoImpressao("Consumo interno " + Periodo(desde, ate), l, cabecalho);
+    }
 }

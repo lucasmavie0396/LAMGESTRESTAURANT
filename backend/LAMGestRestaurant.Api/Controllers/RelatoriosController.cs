@@ -128,6 +128,12 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
         detalhe.AnulacoesAsync(desde, ate, ct);
 
     /// <summary>Gorjetas do período: por empregado, por método, por dia e pagamento a pagamento.</summary>
+    /// <summary>Consumo interno do período (refeições do pessoal, ofertas…): por tipo, pessoa, produto, dia e pedido a pedido.</summary>
+    [HttpGet("relatorios/consumo-interno")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<RelatorioConsumoInterno> ConsumoInterno(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosConsumo consumo, CancellationToken ct) =>
+        consumo.ConsumoInternoAsync(desde, ate, ct);
+
     [HttpGet("relatorios/gorjetas")]
     [ExigePermissao(Permissoes.RelatoriosVendas)]
     public Task<RelatorioGorjetas> Gorjetas(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosDetalhe detalhe, CancellationToken ct) =>

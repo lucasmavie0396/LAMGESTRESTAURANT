@@ -168,6 +168,11 @@ public class PedidoConfig : IEntityTypeConfiguration<Pedido>
         e.HasIndex(x => x.ClienteId);
         e.HasOne(x => x.Garcom).WithMany().HasForeignKey(x => x.GarcomId);
         e.HasOne(x => x.Estafeta).WithMany().HasForeignKey(x => x.EstafetaId);
+        e.HasOne(x => x.ConsumoFuncionario).WithMany().HasForeignKey(x => x.ConsumoFuncionarioId).OnDelete(DeleteBehavior.Restrict);
+        e.Property(x => x.ConsumoBeneficiario).HasMaxLength(150);
+        e.Property(x => x.MotivoConsumo).HasMaxLength(300);
+        e.Property(x => x.ChaveConsumo).HasMaxLength(64);
+        e.HasIndex(x => x.ChaveConsumo).IsUnique().HasFilter("[ChaveConsumo] IS NOT NULL");
         e.HasMany(x => x.Itens).WithOne(x => x.Pedido).HasForeignKey(x => x.PedidoId);
         e.HasMany(x => x.Historico).WithOne(x => x.Pedido).HasForeignKey(x => x.PedidoId);
         e.ToTable(t =>

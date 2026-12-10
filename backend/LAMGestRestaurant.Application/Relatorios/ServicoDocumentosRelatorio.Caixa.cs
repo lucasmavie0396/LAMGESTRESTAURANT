@@ -177,6 +177,11 @@ public partial class ServicoDocumentosRelatorio
                 gorjetas.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Num(m.Valor))),
                 subtotal: ["Total", Inteiro(gorjetas.Sum(m => m.Quantidade)), Num(gorjetas.Sum(m => m.Valor))]);
 
+        if (r.ConsumoInterno is { } consumoDia)
+            Grelha(l, "Consumo interno", "não é venda", ["Tipo", "Pedidos", "Valor", "Custo"],
+                consumoDia.PorTipo.Select(m => Lin(m.Rotulo, Inteiro(m.Pedidos), Num(m.Valor), Num(m.Custo))),
+                subtotal: ["Total", Inteiro(consumoDia.Pedidos), Num(consumoDia.Valor), Num(consumoDia.Custo)]);
+
         Grelha(l, "4. Outros movimentos de caixa", null, ["Movimento", "Quantidade", "Valor"],
             r.Movimentos.Select(m => Lin(NomeMovimento(m.Tipo), Inteiro(m.Quantidade), (m.Valor > 0 ? "+" : "") + Valor(m.Valor))),
             subtotal: ["Saldo dos movimentos", "", Valor(r.Movimentos.Sum(m => m.Valor))], vazio: "Sem movimentos.");

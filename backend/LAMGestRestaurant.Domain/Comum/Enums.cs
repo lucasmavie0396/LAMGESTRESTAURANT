@@ -12,7 +12,11 @@ public enum TipoPedido { Mesa, TakeAway, Delivery, Balcao }
 /// Estado financeiro/de ciclo de vida do pedido. Estornado = estava pago e foi reembolsado
 /// (os campos Cancelado* do pedido registam quem, quando e porquê).
 /// </summary>
-public enum EstadoPedido { Aberto, Pago, Cancelado, Estornado }
+/// <summary>ConsumoInterno: fechado sem pagamento (refeição do pessoal, oferta, gerência…); baixa o stock mas não é venda.</summary>
+public enum EstadoPedido { Aberto, Pago, Cancelado, Estornado, ConsumoInterno }
+
+/// <summary>Tipo de consumo interno (pedido fechado sem pagamento).</summary>
+public enum TipoConsumoInterno { RefeicaoPessoal, OfertaCliente, Gerencia, Degustacao, Outro }
 
 /// <summary>Estado de cada item na cozinha (KDS).</summary>
 public enum EstadoItemCozinha { NaoEnviado, Pendente, EmPreparacao, Pronto, Entregue }
@@ -48,7 +52,11 @@ public enum TipoMovimentoStock
     /// <summary>Primeira entrada de stock lançada na criação do produto.</summary>
     StockInicial,
     /// <summary>Mudança da unidade do artigo: sai do artigo antigo e entra, convertido, no artigo novo.</summary>
-    MudancaUnidade
+    MudancaUnidade,
+    /// <summary>Saída pela ficha técnica de um pedido fechado como consumo interno (não é venda).</summary>
+    ConsumoInterno,
+    /// <summary>Reposição de um consumo interno anulado.</summary>
+    EstornoConsumo
 }
 
 public enum EstadoInventario { Aberto, Confirmado, Cancelado }
