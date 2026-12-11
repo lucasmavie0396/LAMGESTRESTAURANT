@@ -325,7 +325,8 @@ public sealed class JanelaPrincipal : Form
             await accao(ApiCloudflare.Para(conta));
             return true;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException or TaskCanceledException or SqlException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or HttpRequestException or TaskCanceledException or SqlException
+                                   or System.Security.Cryptography.CryptographicException)
         {
             MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
@@ -797,8 +798,12 @@ public sealed class JanelaPrincipal : Form
         CarregarLista();
     }
 
-    private void VerChavePublica() =>
-        MessageBox.Show(this, "Chave pública (a que vai embutida no sistema LAMGest):\n\n" + armazem.ChavePublica(), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+    private void VerChavePublica()
+    {
+        string? publica = null;
+        if (Tentar(() => publica = armazem.ChavePublica()))
+            MessageBox.Show(this, "Chave pública (a que vai embutida no sistema LAMGest):\n\n" + publica, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
 
     private void ExportarCopia()
     {

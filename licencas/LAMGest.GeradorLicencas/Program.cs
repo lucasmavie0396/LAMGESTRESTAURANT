@@ -133,6 +133,8 @@ internal static class Program
 
         if (!armazem.TemChave && !PrimeiraUtilizacao(armazem))
             return 0;
+        if (armazem.TemChave && !armazem.ChaveLegivel)
+            ChaveIlegivel(armazem);
         if (AbrirBase(armazem) is not { } baseLicencas)
             return 0;
         Application.Run(new JanelaPrincipal(armazem, baseLicencas));
@@ -169,6 +171,33 @@ internal static class Program
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// A chave existe mas já não abre com esta conta do Windows: explica e oferece repor a cópia (.pem). Sem a cópia, o gerador abre na
+    /// mesma (para consultar clientes e pagamentos), mas não emite licenças até a chave ser reposta (menu Chave).
+    /// </summary>
+    private static void ChaveIlegivel(ArmazemLicencas armazem)
+    {
+        if (MessageBox.Show(ArmazemLicencas.MensagemChaveIlegivel + "\n\nRepor agora a partir da cópia de segurança (.pem)?",
+                "LAMGest — Gerador de licenças", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+        while (true)
+        {
+            using var dialogo = new OpenFileDialog { Filter = "Cópia da chave (*.pem)|*.pem" };
+            if (dialogo.ShowDialog() != DialogResult.OK || Palavra.Pedir(null!, "Palavra-passe da cópia:", false) is not { } senha)
+                return;
+            try
+            {
+                armazem.ImportarCopia(dialogo.FileName, senha);
+                MessageBox.Show("Chave reposta. Já pode emitir licenças.", "LAMGest — Gerador de licenças", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            catch (InvalidOperationException ex)
+            {
+                MessageBox.Show(ex.Message, "LAMGest — Gerador de licenças", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
     }
 
     /// <summary>Sem chave neste computador: repor uma cópia (normal) ou criar uma chave nova (só na primeira instalação do fabricante).</summary>

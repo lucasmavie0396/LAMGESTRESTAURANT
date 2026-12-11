@@ -87,6 +87,40 @@ public sealed class GeradorTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => new ArmazemLicencas(outra, publica).EstadoCliente("400123456", true));
     }
 
+    [Fact]
+    public void Chave_que_ja_nao_abre_com_esta_conta_explica_o_motivo_e_a_copia_repoe_a_guardando_a_antiga()
+    {
+        var original = new ArmazemLicencas(pasta);
+        var publica = original.CriarChave();
+        var copia = Path.Combine(pasta, "copia.pem");
+        original.ExportarCopia(copia, "palavra-passe-longa");
+
+        // Ficheiro da chave que o Windows já não decifra (ex.: palavra-passe do Windows reposta por um administrador).
+        var ficheiro = Path.Combine(pasta, "chave-privada.dat");
+        var bytes = File.ReadAllBytes(ficheiro);
+        bytes[^1] ^= 0xFF;
+        File.WriteAllBytes(ficheiro, bytes);
+
+        var armazem = new ArmazemLicencas(pasta, publica);
+        Assert.False(armazem.ChaveLegivel);
+        Assert.Contains("já não abre com esta conta do Windows", Assert.Throws<InvalidOperationException>(() => armazem.ChavePublica()).Message);
+        Assert.Throws<InvalidOperationException>(() => armazem.Emitir("Sol", "400123456", Hoje.AddYears(1), Hoje));
+
+        // Uma cópia de outra chave não serve (não é a do sistema).
+        var outra = Path.Combine(pasta, "outra");
+        var outraCopia = Path.Combine(pasta, "outra.pem");
+        var outroArmazem = new ArmazemLicencas(outra);
+        outroArmazem.CriarChave();
+        outroArmazem.ExportarCopia(outraCopia, "palavra-passe-longa");
+        Assert.Contains("não é a chave embutida", Assert.Throws<InvalidOperationException>(() => armazem.ImportarCopia(outraCopia, "palavra-passe-longa")).Message);
+
+        // A cópia verdadeira repõe a chave; a ilegível fica guardada à parte.
+        Assert.Equal(publica, armazem.ImportarCopia(copia, "palavra-passe-longa"));
+        Assert.True(armazem.ChaveLegivel);
+        Assert.Single(Directory.GetFiles(pasta, "chave-privada.ilegivel-*.dat"));
+        Assert.NotNull(armazem.Emitir("Sol", "400123456", Hoje.AddYears(1), Hoje));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

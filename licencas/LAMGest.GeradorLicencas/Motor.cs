@@ -29,9 +29,42 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
 
     public bool TemChave => File.Exists(FicheiroChave);
 
+    public const string MensagemChaveIlegivel =
+        "A chave de assinatura deste computador já não abre com esta conta do Windows. Acontece quando a palavra-passe do Windows é " +
+        "reposta por um administrador (em vez de alterada pelo próprio), quando o perfil do utilizador é recriado, ou quando a pasta " +
+        "de dados veio de outro computador ou de outra conta. Reponha a cópia de segurança da chave (.pem): menu Chave → " +
+        "«Importar cópia de segurança…».";
+
+    /// <summary>A chave existe e abre com esta conta do Windows.</summary>
+    public bool ChaveLegivel
+    {
+        get
+        {
+            if (!TemChave)
+                return false;
+            try
+            {
+                using var _ = CarregarChave();
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+    }
+
     public ECDsa CarregarChave()
     {
-        var pkcs8 = ProtectedData.Unprotect(File.ReadAllBytes(FicheiroChave), Entropia, DataProtectionScope.CurrentUser);
+        byte[] pkcs8;
+        try
+        {
+            pkcs8 = ProtectedData.Unprotect(File.ReadAllBytes(FicheiroChave), Entropia, DataProtectionScope.CurrentUser);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new InvalidOperationException(MensagemChaveIlegivel, ex);
+        }
         try
         {
             var chave = ECDsa.Create();
@@ -84,7 +117,11 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
         File.WriteAllText(ficheiro, pem);
     }
 
-    /// <summary>Repõe a chave a partir de uma cópia. Recusa substituir uma chave diferente da que já existe.</summary>
+    /// <summary>
+    /// Repõe a chave a partir de uma cópia. Recusa substituir uma chave diferente da que já existe e (com a chave do sistema) uma cópia
+    /// que não seja a chave embutida no sistema. Se a chave actual já não abre com esta conta do Windows, fica guardada à parte
+    /// (chave-privada.ilegivel-AAAAMMDDHHmmss.dat; nunca se apaga) e a cópia passa a ser a chave.
+    /// </summary>
     public string ImportarCopia(string ficheiro, string palavraPasse)
     {
         using var chave = ECDsa.Create();
@@ -97,8 +134,16 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
             throw new InvalidOperationException("Palavra-passe errada ou ficheiro de cópia inválido.", ex);
         }
         var publica = ChavesLicenca.ExportarPublica(chave);
-        if (TemChave && ChavePublica() != publica)
-            throw new InvalidOperationException("Este computador já tem outra chave. Não é possível substituí-la por esta cópia.");
+        if (publicaDoSistema is not null && publica != publicaDoSistema)
+            throw new InvalidOperationException("Esta cópia não é a chave embutida no sistema LAMGest: as licenças assinadas com ela seriam recusadas. " +
+                "Escolha a cópia da chave verdadeira.");
+        if (ChaveLegivel)
+        {
+            if (ChavePublica() != publica)
+                throw new InvalidOperationException("Este computador já tem outra chave. Não é possível substituí-la por esta cópia.");
+        }
+        else if (TemChave)
+            File.Move(FicheiroChave, Path.Combine(Pasta, $"chave-privada.ilegivel-{DateTime.Now:yyyyMMddHHmmss}.dat"));
         GuardarChave(chave);
         return publica;
     }

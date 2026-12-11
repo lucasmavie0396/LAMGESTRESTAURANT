@@ -31,7 +31,7 @@ $ficheiro = [IO.Path]::GetTempFileName()
 try {
     $p = Start-Process -FilePath $saida -ArgumentList @('--chave-publica', "`"$ficheiro`"") -Wait -PassThru
     if ($p.ExitCode -ne 0) {
-        Write-Warning 'Este computador ainda não tem a chave das licenças: abra o gerador e reponha a cópia de segurança.'
+        Write-Warning 'Este computador não tem a chave das licenças, ou a chave já não abre com esta conta do Windows: abra o gerador e reponha a cópia de segurança (.pem).'
     } elseif ((Get-Content $ficheiro -Raw).Trim() -ne $embutida) {
         Write-Warning 'A chave deste computador NÃO é a embutida no sistema: as licenças emitidas aqui não seriam aceites.'
     } else {
