@@ -88,6 +88,11 @@ public sealed class JanelaPrincipal : Form
         chave.DropDownItems.Add("Importar cópia de segurança…", null, (_, _) => ImportarCopia());
         var cloudflare = new ToolStripMenuItem("Acesso remoto");
         cloudflare.DropDownItems.Add("Conta Cloudflare…", null, (_, _) => ConfigurarCloudflare());
+        cloudflare.DropDownItems.Add("Publicar de novo o estado do cliente (suspenso/activo)", null, async (_, _) =>
+        {
+            if (actual is not null)
+                await PublicarEstadoAsync(actual, actual.Estado == EstadoCliente.Suspenso);
+        });
         menu.Items.AddRange([menuBase, chave, cloudflare, new ToolStripMenuItem("Abrir pasta de dados", null, (_, _) => System.Diagnostics.Process.Start("explorer.exe", armazem.Pasta))]);
         MainMenuStrip = menu;
 
@@ -183,15 +188,17 @@ public sealed class JanelaPrincipal : Form
         tabela.Controls.Add(new Label
         {
             AutoSize = true, MaximumSize = new Size(580, 0), ForeColor = Color.FromArgb(71, 85, 105), Margin = new Padding(0, 14, 0, 0),
-            Text = "Suspender: o gerador deixa de emitir licenças para este cliente. A licença que ele já tem vale até à data dela; " +
-                   $"depois, ao fim de {RegrasCobranca.DiasToleranciaSistema} dias de tolerância, o sistema bloqueia as vendas e gravações " +
-                   "(a consulta e os relatórios continuam). Não é possível retirar uma licença já emitida antes da data.",
+            Text = "Suspender: o gerador deixa de emitir licenças para este cliente e publica a suspensão na internet (conta Cloudflare). " +
+                   "O sistema do cliente, com internet, bloqueia as vendas e gravações na hora seguinte (ou logo, com «Verificar agora» em " +
+                   "Configurações → Licença); a consulta e os relatórios continuam. «Reactivar» publica a reactivação e o sistema desbloqueia da " +
+                   "mesma forma. Sem internet no cliente, ou com uma licença emitida antes desta versão, a licença vale até à data dela " +
+                   $"(mais {RegrasCobranca.DiasToleranciaSistema} dias de tolerância).",
         });
         pagina.Controls.Add(tabela);
 
         guardarCliente.Click += (_, _) => GuardarCliente();
         novoCliente.Click += (_, _) => Limpar();
-        suspender.Click += (_, _) => Suspender();
+        suspender.Click += async (_, _) => await SuspenderAsync();
         cancelar.Click += (_, _) => Cancelar();
         return pagina;
     }
@@ -593,20 +600,58 @@ public sealed class JanelaPrincipal : Form
         estado.Text = "Cliente guardado. Registe o pagamento para emitir a licença.";
     }
 
-    private void Suspender()
+    private async Task SuspenderAsync()
     {
         if (actual is null)
             return;
         var novo = actual.Estado == EstadoCliente.Activo ? EstadoCliente.Suspenso : EstadoCliente.Activo;
         var motivo = Dialogos.Texto(this, novo == EstadoCliente.Suspenso ? $"Suspender «{actual.Nome}»" : $"Reactivar «{actual.Nome}»",
             novo == EstadoCliente.Suspenso
-                ? "Motivo (ex.: falta de pagamento de Novembro). O gerador deixa de emitir licenças para este cliente."
+                ? "Motivo (ex.: falta de pagamento de Novembro). O gerador deixa de emitir licenças e o sistema do cliente bloqueia as vendas (com internet)."
                 : "Motivo da reactivação (ex.: pagamento em atraso regularizado).");
         if (motivo is null || !Tentar(() => base_.MudarEstado(actual.Id, novo, motivo)))
             return;
+        var cliente = actual;
         CarregarLista();
-        Seleccionar(actual.Id);
+        Seleccionar(cliente.Id);
         estado.Text = novo == EstadoCliente.Suspenso ? "Cliente suspenso." : "Cliente reactivado: já pode registar o pagamento.";
+        await PublicarEstadoAsync(cliente, novo == EstadoCliente.Suspenso);
+    }
+
+    /// <summary>
+    /// Publica na Cloudflare (registo TXT) o estado do cliente para o sistema dele: suspenso bloqueia as vendas, activo desbloqueia.
+    /// Sem conta Cloudflare, avisa que só as licenças novas ficam impedidas.
+    /// </summary>
+    private async Task PublicarEstadoAsync(ClienteResumo cliente, bool suspenso)
+    {
+        if (ContaCloudflare.Ler(armazem.Pasta) is null)
+        {
+            MessageBox.Show(this, "Sem conta Cloudflare (menu Acesso remoto → Conta Cloudflare), o estado não é publicado: o sistema do cliente só fica " +
+                "bloqueado quando a licença dele expirar.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        string? erro = null;
+        var publicado = await NaCloudflare(async api =>
+        {
+            try
+            {
+                await api.PublicarEstadoAsync(cliente.Nuit, armazem.EstadoCliente(cliente.Nuit, suspenso));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException or ArgumentException)
+            {
+                erro = ex.Message;
+                throw;
+            }
+        });
+        if (!publicado && erro is null)
+            erro = "não foi possível publicar";
+        Tentar(() => base_.RegistarPublicacaoEstado(cliente.Id, suspenso, erro));
+        estado.Text = publicado
+            ? (suspenso ? $"«{cliente.Nome}» suspenso: o sistema dele bloqueia as vendas na próxima verificação (até 1 hora, ou já com «Verificar agora»)."
+                        : $"«{cliente.Nome}» reactivado: o sistema dele desbloqueia na próxima verificação (até 1 hora, ou já com «Verificar agora»).")
+            : $"A publicação falhou. Tente de novo: menu Acesso remoto → «Publicar de novo o estado do cliente».";
+        if (actual?.Id == cliente.Id)
+            Seleccionar(cliente.Id);
     }
 
     private void Cancelar()

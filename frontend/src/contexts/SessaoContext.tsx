@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, ErroApi, EVENTO_SESSAO_EXPIRADA } from '../api/cliente'
 import type { SessaoUtilizador } from '../types/api'
+import { antesDeSairDoPedido } from '../utils/saidaPedido'
 
 interface ValorSessao {
   utilizador: SessaoUtilizador | null
@@ -60,6 +61,8 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const sair = useCallback(async () => {
+    // Pedido aberto no POS com produtos por enviar: segue para a cozinha/bar antes de sair (se falhar, fica-se).
+    if (!(await antesDeSairDoPedido())) return
     try {
       await api.post('/api/auth/logout')
     } finally {

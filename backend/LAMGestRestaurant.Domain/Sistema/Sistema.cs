@@ -27,6 +27,13 @@ public static class ChavesConfiguracao
     public const string FusoHorario = "geral.fuso-horario";
     /// <summary>Hora (0 a 8) a que termina o dia comercial: com 6, as vendas até às 06:00 contam no dia anterior. 0 = meia-noite.</summary>
     public const string FimDiaComercial = "geral.fim-dia-comercial";
+    /// <summary>
+    /// Último estado do cliente publicado pela LAM Company (texto assinado «LAMGESTS1.…», ver FormatoLicenca.DadosEstadoCliente): com
+    /// «suspenso», as vendas e gravações ficam bloqueadas. Não é semeada nem editável nas Configurações: só a verificação da licença a grava.
+    /// </summary>
+    public const string LicencaEstadoRemoto = "licenca.estado-remoto";
+    /// <summary>Data e hora (UTC, ISO 8601) da última consulta bem-sucedida do estado do cliente pela internet.</summary>
+    public const string LicencaVerificadaEm = "licenca.verificada-em";
     public const string TaxaEntregaPadrao = "delivery.taxa-padrao";
     public const string PermitirStockNegativo = "stock.permitir-negativo";
     public const string FidelizacaoActiva = "fidelizacao.activa";
@@ -137,6 +144,8 @@ public static class ChavesConfiguracao
     public const string PosCodigoBarras = "pos.codigo-barras";
     /// <summary>Os botões dos produtos no POS mostram o stock disponível.</summary>
     public const string PosMostrarStock = "pos.mostrar-stock";
+    /// <summary>Ao sair do pedido (outra mesa, outro menu, terminar sessão) os produtos por enviar seguem para a cozinha/bar.</summary>
+    public const string PosEnviarAoSair = "pos.enviar-ao-sair";
     /// <summary>Id da tabela de preço do botão «Retalho» do balcão (vazio = sem botão).</summary>
     public const string PosTabelaRetalho = "pos.tabela-retalho";
     /// <summary>Sugestões rápidas dos comentários dos produtos no POS, uma por linha.</summary>

@@ -97,6 +97,11 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     [ExigePermissao(Permissoes.PosTransferirMesa)]
     public Task<PedidoDto> Transferir(int id, TransferirMesa dados) => pedidos.TransferirMesaAsync(id, dados);
 
+    /// <summary>«Fechar sem pedido»: conta sem nada enviado nem pago; sem motivo nem anulação (fica «Descartado»).</summary>
+    [HttpPost("{id:int}/descartar")]
+    [ExigePermissao(Permissoes.PosUsar)]
+    public Task<PedidoDto> Descartar(int id, ComVersao dados) => pedidos.DescartarAsync(id, dados.RowVersion);
+
     [HttpPost("{id:int}/cancelar")]
     [ExigePermissao(Permissoes.PosCancelarPedido)]
     public Task<PedidoDto> Cancelar(int id, ComMotivo dados) => pedidos.CancelarAsync(id, dados);

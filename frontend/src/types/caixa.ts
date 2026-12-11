@@ -154,8 +154,14 @@ export interface DiaOperacao {
   anuladoEmUtc?: string | null
   motivoAnulacao?: string | null
 }
-/** `exigir`: os caixas só abrem com o dia aberto. `hoje` e `agoraUtc`: data e hora do servidor (para avisar se o relógio estiver errado). */
-export interface EstadoDiaOperacao { exigir: boolean; aberto: DiaOperacao | null; ultimoFechado: DiaOperacao | null; hoje: string; agoraUtc: string }
+/**
+ * `exigir`: os caixas só abrem com o dia aberto. `hoje`: dia comercial em curso no servidor; `agoraUtc`: hora do servidor (para avisar
+ * se o relógio estiver errado); `fimDiaComercial`: hora (0 a 8) a que termina o dia comercial.
+ */
+export interface EstadoDiaOperacao { exigir: boolean; aberto: DiaOperacao | null; ultimoFechado: DiaOperacao | null; hoje: string; agoraUtc: string; fimDiaComercial?: number }
+
+/** Se o posto pode vender agora (dia comercial em curso): `bloqueio` é a razão quando não pode. */
+export interface EstadoVendaDia { bloqueio: string | null; hoje: string }
 export interface CaixaDoDia {
   sessaoId: number; terminal: string; operador: string; abertaEmUtc: string; fechadaEmUtc: string | null; aberta: boolean
   pedidos: number; recebido: number; fundo: number; esperado: number | null; contado: number | null; diferenca: number | null

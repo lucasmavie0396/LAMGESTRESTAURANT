@@ -42,8 +42,8 @@ export interface UtilizadorResumo {
   ecraTactil: boolean
 }
 
-/** Valida; AExpirar (≤ 15 dias); Tolerancia (expirou há ≤ 7 dias); Expirada, Inexistente e Invalida bloqueiam as gravações. */
-export type EstadoLicenca = 'Valida' | 'AExpirar' | 'Tolerancia' | 'Expirada' | 'Inexistente' | 'Invalida'
+/** Valida; AExpirar (≤ 15 dias); Tolerancia (expirou há ≤ 7 dias); Expirada, Inexistente, Invalida e Suspensa (pela LAM Company) bloqueiam as gravações. */
+export type EstadoLicenca = 'Valida' | 'AExpirar' | 'Tolerancia' | 'Expirada' | 'Inexistente' | 'Invalida' | 'Suspensa'
 export interface EstadoLicencaDto {
   estado: EstadoLicenca
   bloqueada: boolean
@@ -54,7 +54,13 @@ export interface EstadoLicencaDto {
   diasRestantes: number | null
   /** Só com o bloqueio «relógio atrasado»: o pedido a dar à LAM Company para o código de desbloqueio. */
   pedidoDesbloqueio?: string | null
+  /** A licença tem a verificação pela internet (suspensão/reactivação pela LAM Company). */
+  verificacaoRemota?: boolean
+  /** Última consulta bem-sucedida pela internet (UTC). */
+  verificadaEmUtc?: string | null
 }
+/** Resultado de «Verificar agora»: consultado = houve resposta pela internet. */
+export interface VerificacaoRemotaDto { consultado: boolean; mensagem: string; estado: EstadoLicencaDto }
 export interface LicencaDto { licencaId: string; nomeComercial: string; nuit: string; emitidaEm: string; validaAte: string; activadaEmUtc: string; activadaPor: string | null }
 
 /** Botão do ecrã de entrada táctil. */

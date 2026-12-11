@@ -41,12 +41,13 @@ export function avisoRelogio(servidorUtc: string, agora = Date.now()) {
  * Avisos antes de abrir o dia: a data a abrir não é a deste computador, a hora do servidor difere da deste computador, ou passaram
  * vários dias desde o último dia (sinal de um relógio adiantado). Com avisos, o ecrã pede para confirmar a data.
  */
-export function avisosAbrirDia(o: { data: string; agoraServidorUtc: string; ultimoDia: string | null; agora?: Date }) {
+export function avisosAbrirDia(o: { data: string; agoraServidorUtc: string; ultimoDia: string | null; agora?: Date; fimDiaComercial?: number }) {
   const agora = o.agora ?? new Date()
   const avisos: string[] = []
   const relogio = avisoRelogio(o.agoraServidorUtc, agora.getTime())
   if (relogio) avisos.push(relogio)
-  const local = dataDoComputador(agora)
+  // Dia comercial deste computador: com o dia a terminar às 06:00, às 03:00 ainda é o dia anterior.
+  const local = dataDoComputador(new Date(agora.getTime() - (o.fimDiaComercial ?? 0) * 3_600_000))
   if (o.data !== local) avisos.push(`A data a abrir (${dataCurta(o.data)}) não é a data deste computador (${dataCurta(local)}).`)
   if (o.ultimoDia) {
     const dias = diasEntre(o.ultimoDia, o.data)

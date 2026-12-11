@@ -826,3 +826,20 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] App de venda: nome do aparelho no emparelhamento, reaproveita o registo ao emparelhar de novo (aparelho bloqueado não se desbloqueia assim); tablets emparelhados com a app antiga pedem para emparelhar uma vez; a app antiga deixa de poder emparelhar (pede a actualização)
 - [x] Testes `AparelhosTests`, `TabletsAparelhos.test.tsx` e E2E em `03-gestao.spec.ts`
 - [ ] Testar a APK nova num tablet real: emparelhar, bloquear e desbloquear em Configurações → Postos, zonas do tablet
+- [x] Máximo de tablets em cada posto: «Tablets emparelhados» tem uma linha por posto que aceita tablets (máximo, activos e «Bloquear todos»)
+
+## Dia comercial nas vendas e contas sem pedido (10/12/2026)
+- [x] Dia comercial com a hora de fim do dia (`geral.fim-dia-comercial`): «hoje» ao abrir o dia passa a ser o dia comercial (às 03:00 com o fim às 06:00 ainda é o dia anterior); o aviso de data do «Abrir Dia» conta o mesmo
+- [x] Vendas só no dia em curso (`DiaVenda`): com o dia de operação aberto de outra data (ou, sem «Abrir Dia», o caixa do posto aberto noutro dia) o servidor recusa abrir contas, juntar produtos e aumentar quantidades; enviar o que já está na conta, retirar produtos e receber as contas abertas continuam (no caixa antigo, antes de o fechar). `GET api/caixa/dias/venda` e faixa vermelha no POS com a razão
+- [x] «Fechar sem pedido» (menu ⋯ do pedido): conta sem nada enviado nem pago fica `Descartado` (não se apaga), sem motivo, permissão nem talão de anulação, fora das anulações e do relatório de delivery; a mesa fica livre. Com produtos enviados continua «Cancelar pedido»
+- [x] Retirar o último produto por enviar descarta a conta e liberta a mesa; cancelar o último produto enviado (com motivo) cancela a conta (com anulação) e liberta a mesa
+- [x] Enviar ao sair do pedido (Configurações → Documentos e POS → «Enviar automaticamente ao sair do pedido», ligado por omissão; desligado pergunta): trocar de mesa ou de venda, fechar o pedido no ecrã, mudar de menu e terminar sessão enviam o que está por enviar; se o envio falhar, fica no pedido (terminar sessão também)
+- [x] Testes `ContaDiaVendaTests` e E2E em `02-vendas.spec.ts`
+
+## Suspensão da licença pela internet e código do gerador (11/12/2026)
+- [x] Estado do cliente assinado (`LAMGESTS1.`, `DadosEstadoCliente`: NUIT, suspenso, sequência sempre crescente) publicado pelo gerador num TXT `<hash do NUIT>._lamgest.<domínio>` da conta Cloudflare ao «Suspender»/«Reactivar» (e «Publicar de novo o estado do cliente»), com histórico
+- [x] Licenças emitidas com a conta Cloudflare levam o domínio (`Verificacao`, omitido quando vazio: as outras licenças ficam iguais)
+- [x] Sistema do cliente: `VerificacaoLicencaRemota` de hora a hora por DNS sobre HTTPS (Cloudflare/Google); estado «Suspensa» bloqueia como a expirada; guardado em `licenca.estado-remoto`; só aceita publicações assinadas, do NUIT e mais recentes; sem internet ou com o registo apagado mantém-se; auditoria `licenca.suspensa`/`licenca.reactivada`
+- [x] Configurações → Licença: última verificação e «Verificar agora» (`POST api/licenca/verificar`)
+- [x] Gerador abre só com o código de acesso (o do instalador, só PBKDF2 no programa; 5 tentativas); `--emitir` e `--criar-chaves` também o pedem
+- [x] Testes `LicencaSuspensaoTests`, `FormatoEstadoClienteTests` e do gerador (`GeradorTests`)

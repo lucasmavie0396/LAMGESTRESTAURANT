@@ -28,7 +28,7 @@ test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', asy
   await expect(painel.getByRole('button', { name: 'Desconto' })).toHaveCount(0)
   await painel.getByRole('button', { name: 'Mais opções do pedido' }).click()
   const opcoesPedido = painel.getByRole('menu', { name: 'Opções do pedido' })
-  await expect(opcoesPedido.getByRole('menuitem')).toHaveText(['Associar cliente (fidelização)', 'Comentário do pedido', 'Desconto', 'Transferir', 'Passar mesa', 'Cancelar pedido'])
+  await expect(opcoesPedido.getByRole('menuitem')).toHaveText(['Associar cliente (fidelização)', 'Comentário do pedido', 'Desconto', 'Transferir', 'Passar mesa', 'Consumo interno', 'Fechar sem pedido'])
   await page.keyboard.press('Escape')
   await expect(opcoesPedido).toBeHidden()
   await painel.getByRole('button', { name: /^Enviar/ }).click()
@@ -107,6 +107,8 @@ test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Deliver
   await expect(entrega.getByRole('button', { name: 'Continuar' })).toBeDisabled()
   await entrega.getByLabel('Nome do cliente (obrigatório)').fill('Joana Delivery B')
   await entrega.getByRole('button', { name: 'Continuar' }).click()
+  // Sair do Take Away envia o que estava por enviar antes de começar o Delivery.
+  await expect(page.getByText('Take Away: pedido enviado (1 produto).')).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: /Frango B/ }).click()
   await expect(painel.getByText('Delivery', { exact: true })).toBeVisible()
   await expect.poll(async () => (await (await page.request.get('/api/pedidos?pesquisa=Joana%20Delivery%20B')).json() as { itens: { nomeEntrega: string }[] })
@@ -808,4 +810,64 @@ test('consumo interno: refeição do pessoal no POS, fora das vendas e no relat�
   await expect(page.getByRole('heading', { name: 'Por pessoa' })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('cell', { name: funcionario.nome }).first()).toBeVisible()
   await expect(page.getByRole('cell', { name: /1 x Prato do pessoal/ })).toBeVisible()
+})
+
+test('conta sem nada enviado: fechar sem pedido liberta a mesa; ao sair do pedido envia o que está por enviar', async ({ page }) => {
+  test.setTimeout(240_000)
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const { mesa, terminal } = await prepararRestaurante(page.request, 'F', false)
+  const zona = await criar<{ id: number }>(page.request, '/api/zonas', { nome: 'Esplanada F', ordem: 0 })
+  const outra = await criar<{ id: number; nome: string }>(page.request, '/api/mesas', { nome: 'XF2', zonaId: zona.id, capacidade: 4, rowVersion: null })
+  await page.evaluate((id) => localStorage.setItem('lamgest.terminalId', String(id)), terminal.id)
+  const estadoMesa = async (id: number) => ((await (await page.request.get(`/api/mesas/${id}`)).json()) as { estado: string }).estado
+  const abertoDaMesa = async (id: number) =>
+    ((await (await page.request.get(`/api/pedidos?estado=Aberto&mesaId=${id}&tamanho=1`)).json()) as { itens: { id: number; itensPorEnviar: number }[] }).itens[0]
+  const escolherMesa = async (nome: string) => {
+    await page.getByRole('button', { name: 'Mesa', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${nome}`) }).click()
+  }
+  const painel = page.getByLabel('Pedido actual')
+
+  // Conta aberta por engano: «Fechar sem pedido» (sem motivo nem anulação) e a mesa fica livre.
+  await page.goto('/pos')
+  await escolherMesa(mesa.nome)
+  await page.getByRole('button', { name: /Frango F/ }).click()
+  await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 90_000 })
+  expect(await estadoMesa(mesa.id)).toBe('Ocupada')
+  await painel.getByRole('button', { name: 'Mais opções do pedido' }).click()
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('menuitem', { name: 'Fechar sem pedido' }).click()
+  await expect(page.getByText(`Conta fechada sem pedido: mesa ${mesa.nome} livre.`)).toBeVisible({ timeout: 30_000 })
+  expect(await estadoMesa(mesa.id)).toBe('Livre')
+
+  // Retirar o último produto também liberta a mesa.
+  await escolherMesa(mesa.nome)
+  await page.getByRole('button', { name: /Frango F/ }).click()
+  await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 30_000 })
+  await painel.getByRole('button', { name: 'Diminuir Frango F' }).click()
+  await expect(page.getByText(`Conta fechada sem pedido: mesa ${mesa.nome} livre.`)).toBeVisible({ timeout: 30_000 })
+  expect(await estadoMesa(mesa.id)).toBe('Livre')
+
+  // Trocar de mesa envia o que está por enviar na mesa anterior.
+  await escolherMesa(mesa.nome)
+  await page.getByRole('button', { name: /Frango F/ }).click()
+  await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 30_000 })
+  await escolherMesa(outra.nome)
+  await expect(page.getByText(`Mesa ${mesa.nome}: pedido enviado (1 produto).`)).toBeVisible({ timeout: 30_000 })
+  expect((await abertoDaMesa(mesa.id)).itensPorEnviar).toBe(0)
+
+  // Mudar de menu também envia.
+  await page.getByRole('button', { name: /Frango F/ }).click()
+  await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('link', { name: 'Início' }).first().click()
+  await expect(page.getByText(`Mesa ${outra.nome}: pedido enviado (1 produto).`)).toBeVisible({ timeout: 30_000 })
+  await expect.poll(async () => (await abertoDaMesa(outra.id)).itensPorEnviar).toBe(0)
+
+  // Arrumar: as duas contas enviadas ficam canceladas (a cozinha e as mesas ficam livres para os testes seguintes).
+  for (const id of [mesa.id, outra.id]) {
+    const pedido = await (await page.request.get(`/api/pedidos/${(await abertoDaMesa(id)).id}`)).json() as { id: number; rowVersion: string }
+    const r = await page.request.post(`/api/pedidos/${pedido.id}/cancelar`, { data: { motivo: 'Teste E2E', rowVersion: pedido.rowVersion } })
+    expect(r.ok(), await r.text()).toBeTruthy()
+  }
 })

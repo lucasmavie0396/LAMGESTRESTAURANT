@@ -28,4 +28,9 @@ public class LicencaController(ServicoLicenca licenca) : ControllerBase
     [HttpPost("desbloquear-relogio")]
     [ExigePermissao(Permissoes.ConfiguracoesGerir)]
     public Task<EstadoLicencaDto> DesbloquearRelogio(DesbloquearRelogio dados) => licenca.DesbloquearRelogioAsync(dados.Codigo);
+
+    /// <summary>Consulta já pela internet se a LAM Company suspendeu ou reactivou a licença (normalmente de hora a hora).</summary>
+    [HttpPost("verificar")]
+    [ExigePermissao(Permissoes.ConfiguracoesGerir)]
+    public Task<VerificacaoRemotaDto> Verificar(CancellationToken ct) => licenca.VerificarRemotoAsync(ct);
 }

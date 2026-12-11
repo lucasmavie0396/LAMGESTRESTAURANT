@@ -24,6 +24,14 @@ internal static class Program
         // A captura usa uma chave de exemplo; tudo o resto só emite licenças que a chave embutida no sistema aceita.
         var armazem = args is ["--captura", ..] ? new ArmazemLicencas(pasta)
             : new ArmazemLicencas(pasta, ChavesLicenca.ExportarPublica(ChavesLicenca.PublicaEmbutida()));
+        // O gerador e a emissão pela linha de comandos só abrem com o código de acesso (a chave pública e a captura de ecrã não o pedem).
+        if (args is [] or ["--emitir", ..] or ["--criar-chaves", ..])
+        {
+            ApplicationConfiguration.Initialize();
+            using var janelaCodigo = new JanelaCodigo();
+            if (janelaCodigo.ShowDialog() != DialogResult.OK)
+                return 3;
+        }
         try
         {
             switch (args)
@@ -123,7 +131,6 @@ internal static class Program
             return 1;
         }
 
-        ApplicationConfiguration.Initialize();
         if (!armazem.TemChave && !PrimeiraUtilizacao(armazem))
             return 0;
         if (AbrirBase(armazem) is not { } baseLicencas)

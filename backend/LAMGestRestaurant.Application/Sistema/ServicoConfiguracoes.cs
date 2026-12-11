@@ -30,8 +30,12 @@ public record ConfiguracoesPublicas(string NomeEstabelecimento, string Moeda, st
 public record DestinoConfigurado(int? ImpressoraId, int? Papel);
 
 /// <summary>Botões activos no ecrã POS e leitura de código de barras.</summary>
-/// <summary><see cref="MostrarStock"/>: stock nos botões dos produtos. <see cref="Sugestoes"/>: comentários rápidos dos produtos.</summary>
-public record OpcoesPos(bool Mesa, bool TakeAway, bool Delivery, bool Balcao, bool CodigoBarras, bool MostrarStock = false, IReadOnlyList<string>? Sugestoes = null);
+/// <summary>
+/// <see cref="MostrarStock"/>: stock nos botões dos produtos. <see cref="Sugestoes"/>: comentários rápidos dos produtos.
+/// <see cref="EnviarAoSair"/>: enviar para a cozinha/bar o que está por enviar ao sair do pedido.
+/// </summary>
+public record OpcoesPos(bool Mesa, bool TakeAway, bool Delivery, bool Balcao, bool CodigoBarras, bool MostrarStock = false, IReadOnlyList<string>? Sugestoes = null,
+    bool EnviarAoSair = true);
 
 public record GuardarMetodoPagamento(
     [Required(ErrorMessage = "Indique o nome.")][StringLength(100, ErrorMessage = "O nome não pode exceder 100 caracteres.")] string Nome,
@@ -57,7 +61,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
     private static Dictionary<string, Func<string, string?>> CriarValidadores()
     {
         var validadores = ValidadoresBase();
-        foreach (var chave in new[] { ChavesConfiguracao.FechoImprimeProdutos, ChavesConfiguracao.FechoContagemCega, ChavesConfiguracao.FechoAutomatico, ChavesConfiguracao.ExigirDiaAberto, ChavesConfiguracao.FecharDiaComContasAbertas, ChavesConfiguracao.SessaoPorPosto, ChavesConfiguracao.FechoPorPosto, ChavesConfiguracao.FechoPorZona, ChavesConfiguracao.Logotipo80mm, ChavesConfiguracao.ContaDadosFactura, ChavesConfiguracao.PublicidadeProvedor, ChavesConfiguracao.PosCodigoBarras, ChavesConfiguracao.PosMostrarStock, ChavesConfiguracao.BalancaEtiquetas, ChavesConfiguracao.QrConta, ChavesConfiguracao.QrVendaDinheiro, ChavesConfiguracao.QrFactura }.Concat(ChavesConfiguracao.ModosPos))
+        foreach (var chave in new[] { ChavesConfiguracao.FechoImprimeProdutos, ChavesConfiguracao.FechoContagemCega, ChavesConfiguracao.FechoAutomatico, ChavesConfiguracao.ExigirDiaAberto, ChavesConfiguracao.FecharDiaComContasAbertas, ChavesConfiguracao.SessaoPorPosto, ChavesConfiguracao.FechoPorPosto, ChavesConfiguracao.FechoPorZona, ChavesConfiguracao.Logotipo80mm, ChavesConfiguracao.ContaDadosFactura, ChavesConfiguracao.PublicidadeProvedor, ChavesConfiguracao.PosCodigoBarras, ChavesConfiguracao.PosMostrarStock, ChavesConfiguracao.PosEnviarAoSair, ChavesConfiguracao.BalancaEtiquetas, ChavesConfiguracao.QrConta, ChavesConfiguracao.QrVendaDinheiro, ChavesConfiguracao.QrFactura }.Concat(ChavesConfiguracao.ModosPos))
             validadores[chave] = v => v is "true" or "false" ? null : "Use true ou false.";
         validadores[ChavesConfiguracao.EtiquetaLargura] = v => Decimal(v, Impressao.ServicoEtiquetas.LarguraMinima) && Impressao.ServicoEtiquetas.Mm(v) <= Impressao.ServicoEtiquetas.LarguraMaxima
             ? null : "A largura da etiqueta é de 20 a 150 mm.";
@@ -138,7 +142,8 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
             Ler(ChavesConfiguracao.SimboloMoeda, "MT"), Ler(ChavesConfiguracao.FusoHorario, "Africa/Maputo"),
             EnderecoImagem.TentarId(Ler(ChavesConfiguracao.LogotipoUrl, ""), out _) ? Ler(ChavesConfiguracao.LogotipoUrl, "") : null,
             new OpcoesPos(Sim(ChavesConfiguracao.PosMesa), Sim(ChavesConfiguracao.PosTakeAway), Sim(ChavesConfiguracao.PosDelivery), Sim(ChavesConfiguracao.PosBalcao), Sim(ChavesConfiguracao.PosCodigoBarras),
-                Ler(ChavesConfiguracao.PosMostrarStock, "false") == "true", Sugestoes(mapa.GetValueOrDefault(ChavesConfiguracao.PosSugestoesComentario) ?? "")),
+                Ler(ChavesConfiguracao.PosMostrarStock, "false") == "true", Sugestoes(mapa.GetValueOrDefault(ChavesConfiguracao.PosSugestoesComentario) ?? ""),
+                Sim(ChavesConfiguracao.PosEnviarAoSair)),
             Sim(ChavesConfiguracao.Logotipo80mm),
             ChavesConfiguracao.Copias.ToDictionary(k => k[ChavesConfiguracao.PrefixoCopias.Length..],
                 k => int.TryParse(Ler(k, "1"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, 1, 10) : 1),

@@ -76,25 +76,27 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Chave de teste: faz o papel do gerador do fabricante (a chave real nunca entra nos testes).</summary>
     public static readonly System.Security.Cryptography.ECDsa ChaveLicencasTeste = Licenciamento.ChavesLicenca.Nova();
 
-    public static string LicencaTeste(DateOnly validaAte, string nuit = NuitTeste, string nome = "Restaurante de Teste", DateOnly? emitidaEm = null) =>
+    public static string LicencaTeste(DateOnly validaAte, string nuit = NuitTeste, string nome = "Restaurante de Teste", DateOnly? emitidaEm = null,
+        string? verificacao = null) =>
         Licenciamento.FormatoLicenca.Codificar(new Licenciamento.DadosLicenca(Guid.NewGuid(), nome, nuit,
-            emitidaEm ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1), validaAte), ChaveLicencasTeste);
+            emitidaEm ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1), validaAte, Verificacao: verificacao), ChaveLicencasTeste);
 
     /// <summary>
     /// Instala uma licença directamente na base (também já expirada, o que a API recusaria) e apaga a cache do estado.
     /// Devolve o texto instalado.
     /// </summary>
-    public async Task<string> InstalarLicencaAsync(DateOnly validaAte, DateOnly? emitidaEm = null)
+    public async Task<string> InstalarLicencaAsync(DateOnly validaAte, DateOnly? emitidaEm = null, string? verificacao = null)
     {
         await using var db = CriarContexto();
-        var texto = await InstalarLicencaAsync(db, validaAte, emitidaEm);
+        var texto = await InstalarLicencaAsync(db, validaAte, emitidaEm, verificacao);
         Services.GetRequiredService<Application.Licencas.CacheEstadoLicenca>().Invalidar();
         return texto;
     }
 
-    private static async Task<string> InstalarLicencaAsync(AppDbContext db, DateOnly validaAte, DateOnly? emitidaEm = null)
+    private static async Task<string> InstalarLicencaAsync(AppDbContext db, DateOnly validaAte, DateOnly? emitidaEm = null, string? verificacao = null)
     {
-        var texto = LicencaTeste(validaAte, emitidaEm: emitidaEm ?? (validaAte < DateOnly.FromDateTime(DateTime.UtcNow) ? validaAte.AddYears(-1) : null));
+        var texto = LicencaTeste(validaAte, emitidaEm: emitidaEm ?? (validaAte < DateOnly.FromDateTime(DateTime.UtcNow) ? validaAte.AddYears(-1) : null),
+            verificacao: verificacao);
         var dados = Licenciamento.FormatoLicenca.Ler(texto, ChaveLicencasTeste, out _)!;
         db.Licencas.Add(new Domain.Sistema.LicencaSistema
         {
@@ -116,6 +118,9 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Outras lojas (servidores) simuladas para o seletor de lojas.</summary>
     public LojasTeste Lojas { get; } = new();
 
+    /// <summary>DNS simulado (estado do cliente publicado pela LAM Company).</summary>
+    public DnsTeste Dns { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -131,6 +136,8 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
             s.AddSingleton<IDispositivoImpressao>(Impressoras);
             s.RemoveAll<Application.Sistema.IConsultaLojas>();
             s.AddSingleton<Application.Sistema.IConsultaLojas>(Lojas);
+            s.RemoveAll<Application.Licencas.IConsultaDns>();
+            s.AddSingleton<Application.Licencas.IConsultaDns>(Dns);
             // Notificador real, mais o registo dos PDF entregues (o teste não tem cliente SignalR).
             s.RemoveAll<INotificador>();
             s.AddSingleton<Api.TempoReal.NotificadorSignalR>();

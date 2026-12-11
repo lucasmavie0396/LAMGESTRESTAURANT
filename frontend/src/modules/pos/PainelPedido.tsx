@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRightLeft, ChefHat, Ban, Coffee, Ellipsis, MessageSquare, Minus, Percent, Plus, Printer, ReceiptText, Trash2, Undo2, UserCheck, UserRound, Wallet, X } from 'lucide-react'
+import { ArrowRightLeft, ChefHat, Ban, Coffee, Ellipsis, MessageSquare, Minus, Percent, Plus, Printer, ReceiptText, Trash2, Undo2, UserCheck, UserRound, Wallet, X, XCircle } from 'lucide-react'
 import { Etiqueta } from '../../components/ui'
 import type { EstadoItemCozinha, Pedido, PedidoItem } from '../../types/api'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
@@ -28,6 +28,8 @@ export interface AccoesPedido {
   passarMesa: () => void
   pagar: () => void
   cancelarPedido: () => void
+  /** «Fechar sem pedido»: conta sem nada enviado nem pago (sem motivo nem anulação). */
+  descartar: () => void
   consumoInterno: () => void
   anularConsumo: () => void
   imprimirRecibo: () => void
@@ -54,6 +56,8 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
   const aberto = pedido?.estado === 'Aberto'
   const bloqueado = aGravar || !podeGravar
   const mesa = pedido?.tipo === 'Mesa'
+  // Nada enviado nem pago: a conta fecha-se sem pedido (sem anulação); depois de enviar, só «Cancelar pedido».
+  const semEnvios = !!pedido && pedido.totalPago === 0 && pedido.itens.every((i) => i.estadoCozinha === 'NaoEnviado')
 
   // Opções menos usadas: no menu «⋯» do topo, para a lista do pedido ter mais espaço (ecrãs de 1024x768).
   const opcoesMenu: (OpcaoMenu | null)[] = pedido && aberto ? [
@@ -69,7 +73,9 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
     null,
     permissoes.consumoInterno ? { texto: 'Consumo interno', icone: <Coffee className="h-4 w-4" />, accao: accoes.consumoInterno,
       desactivada: bloqueado || pedido.total <= 0 || pedido.totalPago > 0, dica: 'Refeição do pessoal, oferta, gerência: fecha sem pagamento (não é venda)' } : null,
-    permissoes.cancelarPedido ? { texto: 'Cancelar pedido', icone: <Ban className="h-4 w-4" />, accao: accoes.cancelarPedido, desactivada: bloqueado, perigo: true } : null,
+    semEnvios ? { texto: 'Fechar sem pedido', icone: <XCircle className="h-4 w-4" />, accao: accoes.descartar, desactivada: bloqueado, perigo: true,
+      dica: 'Nada foi enviado para a cozinha/bar: fecha a conta sem anulação e liberta a mesa' } : null,
+    permissoes.cancelarPedido && !semEnvios ? { texto: 'Cancelar pedido', icone: <Ban className="h-4 w-4" />, accao: accoes.cancelarPedido, desactivada: bloqueado, perigo: true } : null,
   ] : []
 
   return (
@@ -81,7 +87,7 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
             <p className="text-xs text-slate-500">
               {pedido.numero}
               {pedido.estado !== 'Aberto' && <> · <strong className={pedido.estado === 'Pago' ? 'text-green-700' : pedido.estado === 'ConsumoInterno' ? 'text-amber-700' : 'text-red-700'}>
-                {pedido.estado === 'ConsumoInterno' ? 'Consumo interno' : pedido.estado}</strong></>}
+                {pedido.estado === 'ConsumoInterno' ? 'Consumo interno' : pedido.estado === 'Descartado' ? 'Fechada sem pedido' : pedido.estado}</strong></>}
               {pedido.estadoEntrega && pedido.estado === 'Aberto' && ` · ${pedido.estadoEntrega}`}
             </p>
           )}

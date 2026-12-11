@@ -542,6 +542,14 @@ public sealed class BaseLicencas
     }
 
     /// <summary>Fica no histórico sempre que o código (que leva o token do túnel) é copiado para enviar ao cliente.</summary>
+    /// <summary>Publicação do estado (suspenso/activo) no DNS para o sistema do cliente: fica no histórico, com o erro se falhou.</summary>
+    public void RegistarPublicacaoEstado(int clienteId, bool suspenso, string? erro)
+    {
+        using var c = Abrir();
+        Registar(c, null, clienteId, "cliente.publicar-estado", (suspenso ? "Suspensão publicada para o sistema do cliente" : "Reactivação publicada para o sistema do cliente")
+            + (erro is null ? "" : $" — FALHOU: {erro}"));
+    }
+
     public void RegistarCodigoAcessoRemoto(int clienteId, string endereco)
     {
         using var c = Abrir();

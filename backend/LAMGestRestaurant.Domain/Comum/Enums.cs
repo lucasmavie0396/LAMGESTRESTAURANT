@@ -13,7 +13,8 @@ public enum TipoPedido { Mesa, TakeAway, Delivery, Balcao }
 /// (os campos Cancelado* do pedido registam quem, quando e porquê).
 /// </summary>
 /// <summary>ConsumoInterno: fechado sem pagamento (refeição do pessoal, oferta, gerência…); baixa o stock mas não é venda.</summary>
-public enum EstadoPedido { Aberto, Pago, Cancelado, Estornado, ConsumoInterno }
+/// <summary>Descartado: conta fechada sem pedido (nada enviado nem pago): não é venda nem anulação.</summary>
+public enum EstadoPedido { Aberto, Pago, Cancelado, Estornado, ConsumoInterno, Descartado }
 
 /// <summary>Tipo de consumo interno (pedido fechado sem pagamento).</summary>
 public enum TipoConsumoInterno { RefeicaoPessoal, OfertaCliente, Gerencia, Degustacao, Outro }

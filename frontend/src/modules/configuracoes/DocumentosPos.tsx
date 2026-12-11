@@ -36,6 +36,7 @@ const MODOS_POS: Opcao[] = [
 const LEITOR: Opcao[] = [
   { chave: 'pos.codigo-barras', rotulo: 'Usar leitor de código de barras', ajuda: 'Basta passar o produto no leitor no ecrã POS. Sem venda iniciada, começa uma venda ao Balcão.' },
   { chave: 'pos.mostrar-stock', rotulo: 'Mostrar o stock nos botões dos produtos', ajuda: 'Só nos produtos que controlam stock; laranja no mínimo ou abaixo, vermelho a zero. Actualiza-se a cada venda.' },
+  { chave: 'pos.enviar-ao-sair', rotulo: 'Enviar automaticamente ao sair do pedido', ajuda: 'Ao trocar de mesa, mudar de menu ou terminar a sessão, os produtos por enviar seguem para a cozinha/bar. Desligado: o sistema pergunta.' },
 ]
 const SUGESTOES = 'pos.sugestoes-comentario'
 /** Tabela de preço do botão «Retalho» do balcão (vazio = sem botão). */

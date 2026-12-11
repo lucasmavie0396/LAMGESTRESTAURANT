@@ -1,12 +1,31 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace LAMGestRestaurant.Licenciamento;
 
 /// <summary>Conteúdo de uma licença. Id único por emissão (uma renovação é uma licença nova do mesmo estabelecimento).</summary>
-public sealed record DadosLicenca(Guid Id, string Nome, string Nuit, DateOnly EmitidaEm, DateOnly ValidaAte, int Versao = 1);
+/// <remarks>
+/// <see cref="Verificacao"/>: domínio onde a LAM Company publica o estado do cliente (suspenso ou activo; ver <see cref="DadosEstadoCliente"/>).
+/// Sem ele (licenças antigas ou emitidas sem a conta Cloudflare), o sistema não consulta a internet. Não é escrito quando é null, por isso
+/// as licenças sem domínio têm exactamente os mesmos bytes que antes.
+/// </remarks>
+public sealed record DadosLicenca(Guid Id, string Nome, string Nuit, DateOnly EmitidaEm, DateOnly ValidaAte, int Versao = 1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Verificacao = null);
+
+/// <summary>
+/// Estado de um cliente publicado pela LAM Company (registo TXT no DNS do domínio da licença): <see cref="Suspenso"/> bloqueia as vendas e
+/// gravações no sistema do cliente até uma publicação mais recente com <c>false</c>. <see cref="Sequencia"/> cresce a cada publicação
+/// (milissegundos UTC): o sistema nunca aceita uma publicação mais antiga do que a última que recebeu.
+/// </summary>
+public sealed record DadosEstadoCliente(
+    [property: JsonPropertyName("n")] string Nuit,
+    [property: JsonPropertyName("s")] bool Suspenso,
+    [property: JsonPropertyName("q")] long Sequencia,
+    [property: JsonPropertyName("t")] DateTime PublicadoEmUtc,
+    [property: JsonPropertyName("v")] int Versao = 1);
 
 /// <summary>
 /// Código de desbloqueio do relógio, emitido pela LAM Company para um <see cref="Pedido"/> (o que o sistema bloqueado mostra):
@@ -129,6 +148,64 @@ public static partial class FormatoLicenca
         catch (Exception ex) when (ex is FormatException or JsonException or CryptographicException or ArgumentException)
         {
             erro = "Código de desbloqueio inválido (incompleto ou com caracteres a mais).";
+            return null;
+        }
+    }
+
+    // ---------- Estado do cliente (suspensão pela internet) ----------
+
+    public const string PrefixoEstado = "LAMGESTS1";
+
+    /// <summary>
+    /// Nome do registo TXT com o estado do cliente: «&lt;32 hex&gt;._lamgest.&lt;domínio&gt;». O nome vem do NUIT (SHA-256), por isso
+    /// não mostra o NUIT; só quem já sabe o NUIT encontra o registo.
+    /// </summary>
+    public static string NomeRegistoEstado(string nuit, string dominio)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("LAMGest-estado:" + nuit.Trim()));
+        return $"{Convert.ToHexStringLower(hash)[..32]}._lamgest.{dominio.Trim().TrimEnd('.').ToLowerInvariant()}";
+    }
+
+    public static string CodificarEstado(DadosEstadoCliente dados, ECDsa chavePrivada)
+    {
+        if (!NuitValido(dados.Nuit))
+            throw new ArgumentException("O NUIT tem 9 algarismos.", nameof(dados));
+        if (dados.Sequencia <= 0)
+            throw new ArgumentException("Sequência inválida.", nameof(dados));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(dados with { PublicadoEmUtc = DateTime.SpecifyKind(dados.PublicadoEmUtc, DateTimeKind.Utc) }, Json);
+        var assinatura = chavePrivada.SignData(bytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        return $"{PrefixoEstado}.{Base64Url(bytes)}.{Base64Url(assinatura)}";
+    }
+
+    /// <summary>Lê e verifica o estado publicado. Devolve os dados, ou null com o motivo em <paramref name="erro"/>.</summary>
+    public static DadosEstadoCliente? LerEstado(string? texto, ECDsa chavePublica, out string? erro)
+    {
+        erro = null;
+        var partes = Espacos().Replace(texto ?? "", "").Split('.');
+        if (partes.Length != 3 || partes[0] != PrefixoEstado)
+        {
+            erro = "Estado do cliente inválido (deve começar por «LAMGESTS1.»).";
+            return null;
+        }
+        try
+        {
+            var bytes = DeBase64Url(partes[1]);
+            if (!chavePublica.VerifyData(bytes, DeBase64Url(partes[2]), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
+            {
+                erro = "O estado do cliente não está assinado pela LAM Company.";
+                return null;
+            }
+            var dados = JsonSerializer.Deserialize<DadosEstadoCliente>(bytes, Json);
+            if (dados is null || !NuitValido(dados.Nuit) || dados.Sequencia <= 0)
+            {
+                erro = "O estado do cliente está incompleto.";
+                return null;
+            }
+            return dados;
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException or CryptographicException or ArgumentException)
+        {
+            erro = "Estado do cliente inválido.";
             return null;
         }
     }

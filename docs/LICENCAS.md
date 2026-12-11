@@ -11,8 +11,11 @@ Só para o fabricante. O `LAMGest-Licencas.exe` não vai no Setup dos clientes.
 - **Sem pagamento, não há renovação.** A licença expira na data; o sistema do cliente avisa nos últimos 5 dias (15 nas licenças
   de mais de 45 dias), dá 7 dias de tolerância e depois **bloqueia as vendas e gravações**. A consulta e os relatórios
   continuam (os dados são do cliente).
-- **Suspender** um cliente impede o gerador de lhe emitir licenças. Uma licença já emitida **não se retira**: vale até à data
-  dela. Por isso as licenças devem ser curtas (mensais).
+- **Suspender** um cliente impede o gerador de lhe emitir licenças e, com a conta Cloudflare configurada, **suspende já o sistema
+  dele pela internet** (ver «Suspensão pela internet»). Sem internet no cliente, a licença já emitida vale até à data dela: por isso
+  as licenças devem continuar curtas (mensais).
+- **Código de acesso:** o gerador só abre com o código de acesso do LAMGest (o mesmo do instalador). Ao fim de 5 tentativas
+  erradas fecha. A emissão pela linha de comandos (`--emitir`, `--criar-chaves`) também o pede.
 
 ## Onde ficam os dados (no computador do fabricante)
 
@@ -56,6 +59,25 @@ Nada disto vai para o repositório. Nunca use a base de um sistema de cliente ne
   ele continua a valer no cliente até à data dela.
 - **Teste, oferta ou contrato pago por fora:** Licenças → «Emitir sem pagamento…» (com o motivo).
 - **Histórico:** cada acção fica registada com a data e o utilizador do Windows; não se altera nem se apaga.
+
+## Suspensão pela internet
+
+O gerador não liga ao servidor do cliente (está atrás do router do restaurante): **publica** o estado do cliente e o servidor do
+cliente vai consultá-lo.
+
+- **Publicar:** «Suspender» e «Reactivar» publicam o estado (suspenso/activo) num registo TXT do domínio da conta Cloudflare
+  (`<código>._lamgest.<domínio>`; o código vem do NUIT e não o mostra). O texto vai assinado com a chave das licenças e leva
+  uma sequência que sobe sempre. Usa só a permissão «Zone · DNS · Edit» que o token já tem. Se a publicação falhar (sem
+  internet), repita com menu Acesso remoto → «Publicar de novo o estado do cliente». Cada publicação fica no histórico.
+- **No cliente:** o servidor consulta o registo de hora a hora (a primeira um minuto depois de arrancar), por DNS sobre HTTPS
+  (Cloudflare e Google). Com «suspenso», bloqueia as vendas e gravações como uma licença expirada; a consulta e os relatórios
+  continuam. A suspensão fica guardada no servidor: desligar a internet, apagar o registo ou repor uma resposta antiga não a
+  retira. Só uma publicação mais recente com «activo» desbloqueia.
+- **Logo:** em Configurações → Licença → «Verificar agora» o cliente não espera pela hora seguinte (útil depois da
+  reactivação). A suspensão e a reactivação ficam na auditoria do sistema do cliente.
+- **Que licenças:** só as emitidas com a conta Cloudflare configurada trazem o domínio a consultar. As licenças emitidas antes
+  desta versão não consultam a internet: a verificação começa na renovação seguinte (as mensais, no mês seguinte).
+- **Limite:** um cliente que nunca liga o servidor à internet não recebe a suspensão; para esse, o travão é a licença mensal.
 
 ## Cliente que se enganou na data do servidor (desbloqueio do relógio)
 

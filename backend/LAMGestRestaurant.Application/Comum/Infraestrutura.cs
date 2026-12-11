@@ -49,6 +49,14 @@ public class ConfiguracoesSistema(IAppDbContext db)
     public async Task<int> HoraFimDiaAsync() =>
         int.TryParse(await TextoAsync(ChavesConfiguracao.FimDiaComercial), NumberStyles.None, CultureInfo.InvariantCulture, out var h) ? Math.Clamp(h, 0, 8) : 0;
 
+    /// <summary>Dia comercial em curso: com o dia a terminar às 06:00, às 03:00 de dia 11 ainda é dia 10.</summary>
+    public async Task<DateOnly> DiaComercialAsync(TimeProvider relogio) =>
+        DiaComercialDe(relogio.GetUtcNow().UtcDateTime, await FusoAsync(), await HoraFimDiaAsync());
+
+    /// <summary>Dia comercial de um instante UTC, no fuso e com a hora de fim do dia indicados.</summary>
+    public static DateOnly DiaComercialDe(DateTime utc, TimeZoneInfo fuso, int horaFim) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), fuso).AddHours(-horaFim));
+
     /// <summary>
     /// Intervalo UTC [início, fim) que cobre os dias comerciais de «desde» a «ate» (inclusive): da hora do fim do dia comercial
     /// (meia-noite por omissão) de «desde» até à mesma hora do dia seguinte a «ate». Com o dia a terminar às 06:00, uma venda

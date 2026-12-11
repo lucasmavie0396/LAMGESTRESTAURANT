@@ -203,7 +203,8 @@ public class ServicoRelatoriosOperacao(IAppDbContext db, ConfiguracoesSistema co
         ServicoRelatorios.ValidarPeriodo(desde, ate);
         var (inicio, fim) = await config.IntervaloUtcAsync(desde, ate);
         var pedidos = await db.Pedidos.AsNoTracking()
-            .Where(p => (p.Tipo == TipoPedido.Delivery || p.Tipo == TipoPedido.TakeAway) && p.CriadoEmUtc >= inicio && p.CriadoEmUtc < fim)
+            .Where(p => (p.Tipo == TipoPedido.Delivery || p.Tipo == TipoPedido.TakeAway) && p.Estado != EstadoPedido.Descartado
+                        && p.CriadoEmUtc >= inicio && p.CriadoEmUtc < fim)
             .Select(p => new
             {
                 p.Tipo, p.Estado, p.Total, p.TaxaEntrega, p.CriadoEmUtc, Estafeta = p.Estafeta != null ? p.Estafeta.Nome : null,

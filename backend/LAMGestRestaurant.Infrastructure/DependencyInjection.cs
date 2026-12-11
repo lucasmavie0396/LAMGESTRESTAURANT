@@ -79,6 +79,8 @@ public static class DependencyInjection
         services.AddHostedService<Assiduidade.LeituraLeitoresRede>();
         services.AddSingleton<Application.Sistema.IProgramaTunel, AcessoRemoto.ProgramaCloudflared>();
         services.AddHostedService<AcessoRemoto.TunelCloudflare>();
+        services.AddHttpClient<Application.Licencas.IConsultaDns, Licencas.ConsultaDnsHttps>();
+        services.AddHostedService<Licencas.VerificacaoLicencaRemota>();
         return services;
     }
 }

@@ -96,6 +96,73 @@ public partial class ServicoPedidos
         return await ObterAsync(id);
     }
 
+    public const string MotivoDescartado = "Conta fechada sem pedido (nada enviado)";
+
+    /// <summary>
+    /// «Fechar sem pedido»: conta aberta por engano ou abandonada, sem nada enviado para a cozinha/bar nem pagamentos. Não pede
+    /// permissão nem motivo, não imprime talão de anulação e não entra nas anulações: fica «Descartado» (não se apaga) e a mesa
+    /// fica livre. Com produtos enviados usa-se «Cancelar pedido».
+    /// </summary>
+    public async Task<PedidoDto> DescartarAsync(int id, byte[]? versao)
+    {
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        var pedido = await CarregarAbertoAsync(id, versao);
+        if (pedido.Itens.Any(i => i.EstadoCozinha != EstadoItemCozinha.NaoEnviado))
+            throw new RegraNegocioException("A conta já tem produtos enviados para a cozinha/bar: use «Cancelar pedido», com o motivo.");
+        if (await db.Pagamentos.AnyAsync(p => p.PedidoId == id))
+            throw new RegraNegocioException("A conta tem pagamentos registados: não pode ser fechada sem pedido.");
+        DescartarInterno(pedido);
+        await LibertarMesaAsync(pedido);
+        await db.SaveChangesAsync();
+        await transacao.CommitAsync();
+        await notificador.PedidoAlteradoAsync(id, false);
+        await notificador.MesasAlteradasAsync();
+        return await ObterAsync(id);
+    }
+
+    /// <summary>
+    /// Depois de retirar ou cancelar o último produto (sem pagamentos): a conta fecha-se e a mesa fica livre. Sem nada enviado fica
+    /// «Descartado» (sem anulação); com produtos enviados (e já cancelados com motivo) fica «Cancelado», como o «Cancelar pedido».
+    /// </summary>
+    private async Task FecharSeVaziaAsync(Pedido pedido, string? motivo)
+    {
+        if (pedido.Itens.Any(i => !i.Cancelado) || await db.Pagamentos.AnyAsync(p => p.PedidoId == pedido.Id))
+            return;
+        if (pedido.Itens.All(i => i.EstadoCozinha == EstadoItemCozinha.NaoEnviado))
+            DescartarInterno(pedido);
+        else
+        {
+            var texto = string.IsNullOrWhiteSpace(motivo) ? "Todos os produtos cancelados" : motivo;
+            pedido.Estado = EstadoPedido.Cancelado;
+            pedido.CanceladoEmUtc = Agora;
+            pedido.CanceladoPorId = actual.Id;
+            pedido.MotivoCancelamento = texto;
+            if (pedido.EstadoEntrega is not null) pedido.EstadoEntrega = EstadoEntrega.Cancelado;
+            Historico(pedido, "cancelar", EstadoPedido.Aberto.ToString(), EstadoPedido.Cancelado.ToString(), texto);
+            auditoria.Registar("pedido.cancelar", "Pedido", pedido.Id, new { pedido.Numero, Motivo = texto, pedido.Subtotal });
+        }
+        await LibertarMesaAsync(pedido);
+    }
+
+    /// <summary>Marca a conta (e os produtos que restam) como descartada; não liberta a mesa nem grava.</summary>
+    private void DescartarInterno(Pedido pedido)
+    {
+        foreach (var item in pedido.Itens.Where(i => !i.Cancelado))
+        {
+            item.Cancelado = true;
+            item.CanceladoEmUtc = Agora;
+            item.CanceladoPorId = actual.Id;
+            item.MotivoCancelamento = MotivoRemovidoAntesEnvio;
+        }
+        CalculoPedido.Recalcular(pedido);
+        pedido.Estado = EstadoPedido.Descartado;
+        pedido.CanceladoEmUtc = Agora;
+        pedido.CanceladoPorId = actual.Id;
+        pedido.MotivoCancelamento = MotivoDescartado;
+        if (pedido.EstadoEntrega is not null) pedido.EstadoEntrega = EstadoEntrega.Cancelado;
+        Historico(pedido, "descartar", EstadoPedido.Aberto.ToString(), EstadoPedido.Descartado.ToString(), MotivoDescartado);
+    }
+
     public async Task<PedidoDto> CancelarAsync(int id, ComMotivo dados)
     {
         if (!actual.TemPermissao(Permissoes.PosCancelarPedido))

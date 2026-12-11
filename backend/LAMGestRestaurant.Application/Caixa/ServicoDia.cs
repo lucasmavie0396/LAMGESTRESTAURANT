@@ -25,7 +25,7 @@ public record DiaOperacaoDto(int Id, DateOnly Data, EstadoDia Estado, string? Nu
 /// <see cref="Hoje"/> e <see cref="AgoraUtc"/> são a data e a hora do servidor: o ecrã compara-as com as do posto e com o último dia,
 /// para avisar antes de abrir um dia com a data do servidor errada.
 /// </summary>
-public record EstadoDiaDto(bool Exigir, DiaOperacaoDto? Aberto, DiaOperacaoDto? UltimoFechado, DateOnly Hoje, DateTime AgoraUtc = default);
+public record EstadoDiaDto(bool Exigir, DiaOperacaoDto? Aberto, DiaOperacaoDto? UltimoFechado, DateOnly Hoje, DateTime AgoraUtc = default, int FimDiaComercial = 0);
 
 /// <summary>
 /// Um caixa (sessão) do dia. <see cref="Recebido"/>: pagamentos válidos (todos os métodos). Esperado, contado e diferença
@@ -100,8 +100,12 @@ public class ServicoDia(
         var fechado = await db.DiasOperacao.AsNoTracking().Where(d => d.Estado == EstadoDia.Fechado).OrderByDescending(d => d.Data)
             .Select(d => d.Id).FirstOrDefaultAsync(ct);
         var dias = await DtosAsync([aberto, fechado], ct);
-        return new EstadoDiaDto(exigir, dias.GetValueOrDefault(aberto), dias.GetValueOrDefault(fechado), await HojeAsync(), relogio.GetUtcNow().UtcDateTime);
+        return new EstadoDiaDto(exigir, dias.GetValueOrDefault(aberto), dias.GetValueOrDefault(fechado), await HojeAsync(), relogio.GetUtcNow().UtcDateTime,
+            await config.HoraFimDiaAsync());
     }
+
+    /// <summary>Se o posto pode vender agora (dia de operação e caixa do dia comercial em curso). Ver <see cref="DiaVenda"/>.</summary>
+    public Task<EstadoVendaDia> VendaAsync(int? terminalId, CancellationToken ct) => DiaVenda.EstadoAsync(db, config, relogio, terminalId, ct);
 
     public async Task<Pagina<DiaOperacaoDto>> ListarAsync(int pagina, int tamanho, CancellationToken ct)
     {
@@ -343,8 +347,8 @@ public class ServicoDia(
             consumoInterno);
     }
 
-    private async Task<DateOnly> HojeAsync() =>
-        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(relogio.GetUtcNow().UtcDateTime, await config.FusoAsync()));
+    /// <summary>Dia comercial em curso (com a hora de fim do dia: às 03:00 com o fim às 06:00 ainda é o dia anterior).</summary>
+    private Task<DateOnly> HojeAsync() => config.DiaComercialAsync(relogio);
 
     private async Task<Dictionary<int, DiaOperacaoDto>> DtosAsync(IReadOnlyList<int> ids, CancellationToken ct)
     {

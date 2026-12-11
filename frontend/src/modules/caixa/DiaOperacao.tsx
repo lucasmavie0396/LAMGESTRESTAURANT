@@ -85,7 +85,7 @@ export function PainelDia({ estado, aoMudar }: { estado: EstadoDiaOperacao; aoMu
           <Ban className="h-4 w-4" aria-hidden /> Anular dia
         </button>
       )}
-      {dialogo === 'abrir' && <AbrirDiaModal hoje={estado.hoje} agoraUtc={estado.agoraUtc} ultimoDia={estado.ultimoFechado?.data ?? null}
+      {dialogo === 'abrir' && <AbrirDiaModal hoje={estado.hoje} agoraUtc={estado.agoraUtc} fimDiaComercial={estado.fimDiaComercial ?? 0} ultimoDia={estado.ultimoFechado?.data ?? null}
         aoFechar={() => setDialogo(null)} aoAbrir={() => { setDialogo(null); aoMudar() }} />}
       {dialogo === 'anular' && dia && <AnularDiaModal dia={dia} aoFechar={() => setDialogo(null)} aoAnular={() => { setDialogo(null); aoMudar() }} />}
       {dialogo === 'fechar' && dia && (
@@ -152,8 +152,8 @@ function AnularDiaModal({ dia, aoFechar, aoAnular }: { dia: DiaOperacao; aoFecha
   )
 }
 
-function AbrirDiaModal({ hoje, agoraUtc, ultimoDia, aoFechar, aoAbrir }: {
-  hoje: string; agoraUtc: string; ultimoDia: string | null; aoFechar: () => void; aoAbrir: () => void
+function AbrirDiaModal({ hoje, agoraUtc, fimDiaComercial, ultimoDia, aoFechar, aoAbrir }: {
+  hoje: string; agoraUtc: string; fimDiaComercial: number; ultimoDia: string | null; aoFechar: () => void; aoAbrir: () => void
 }) {
   const avisos = useAvisos()
   const { podeGravar } = useLigacao()
@@ -164,7 +164,7 @@ function AbrirDiaModal({ hoje, agoraUtc, ultimoDia, aoFechar, aoAbrir }: {
   const [confirmado, setConfirmado] = useState(false)
   // A hora do servidor avança enquanto a janela está aberta: compara-se com a hora a que o estado foi lido.
   const [lidoEm] = useState(() => Date.now())
-  const avisosData = data ? avisosAbrirDia({ data, agoraServidorUtc: agoraUtc, ultimoDia, agora: new Date(lidoEm) }) : []
+  const avisosData = data ? avisosAbrirDia({ data, agoraServidorUtc: agoraUtc, ultimoDia, agora: new Date(lidoEm), fimDiaComercial }) : []
   const precisaConfirmar = avisosData.length > 0
 
   const abrir = async () => {

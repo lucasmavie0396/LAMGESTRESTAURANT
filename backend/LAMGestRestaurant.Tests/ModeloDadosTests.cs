@@ -75,7 +75,7 @@ public class ModeloDadosTests(AplicacaoTeste app)
         {
             await s.GetRequiredService<SemeadorDados>().ExecutarAsync();
             var db = s.GetRequiredService<AppDbContext>();
-            return (await db.Roles.CountAsync(), await db.RoleClaims.CountAsync(), await db.MetodosPagamento.CountAsync(), await db.Configuracoes.CountAsync(c => !c.Chave.StartsWith("acesso-remoto."))); // as do acesso remoto não são semeadas: só aparecem ao guardar
+            return (await db.Roles.CountAsync(), await db.RoleClaims.CountAsync(), await db.MetodosPagamento.CountAsync(), await db.Configuracoes.CountAsync(c => !c.Chave.StartsWith("acesso-remoto.") && !c.Chave.StartsWith("licenca."))); // as do acesso remoto e as do estado da licença não são semeadas: só aparecem ao guardar
         });
 
         var primeira = await Executar();
@@ -85,6 +85,6 @@ public class ModeloDadosTests(AplicacaoTeste app)
         await using var dados = app.CriarContexto();
         Assert.Equal(6, await dados.Roles.CountAsync(r => r.Sistema));
         Assert.True(segunda.Item3 >= 7); // 7 semeados; outros testes podem criar modos de pagamento
-        Assert.Equal(88, segunda.Item4); // inclui o limite do consumo interno, as gorjetas, o caixa por posto e as vendas por posto/zona nos fechos, o tamanho dos QR nos talões, a foto de fundo da entrada, a tabela do retalho, o fim do dia comercial, as 2 do visor do cliente, as 3 da facturação, as 23 de Documentos e POS, as 23 dos QR de pagamento e da impressora/papel por documento, o endereço externo dos tablets, as 3 das etiquetas, as 2 do dia de operação, as 5 das etiquetas da balança e o registo das permissões distribuídas
+        Assert.Equal(89, segunda.Item4); // inclui o envio ao sair do pedido, o limite do consumo interno, as gorjetas, o caixa por posto e as vendas por posto/zona nos fechos, o tamanho dos QR nos talões, a foto de fundo da entrada, a tabela do retalho, o fim do dia comercial, as 2 do visor do cliente, as 3 da facturação, as 23 de Documentos e POS, as 23 dos QR de pagamento e da impressora/papel por documento, o endereço externo dos tablets, as 3 das etiquetas, as 2 do dia de operação, as 5 das etiquetas da balança e o registo das permissões distribuídas
     }
 }

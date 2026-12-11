@@ -147,6 +147,12 @@ public class DiasController(ServicoDia servico) : ControllerBase
     [ExigeAlgumaPermissao(Permissoes.CaixaOperar, Permissoes.CaixaVerTodas, Permissoes.CaixaDia)]
     public Task<EstadoDiaDto> Estado(CancellationToken ct) => servico.EstadoAsync(ct);
 
+    /// <summary>Se o posto pode vender agora (dia comercial em curso): o ecrã de venda e os tablets mostram a razão do bloqueio.</summary>
+    [HttpGet("venda")]
+    [Authorize]
+    public Task<EstadoVendaDia> Venda(int? terminalId, [FromServices] IAparelhoActual aparelho, CancellationToken ct) =>
+        servico.VendaAsync(terminalId ?? aparelho.Aparelho?.TerminalId, ct);
+
     [HttpGet]
     [ExigeAlgumaPermissao(Permissoes.CaixaDia, Permissoes.CaixaVerTodas)]
     public Task<Pagina<DiaOperacaoDto>> Listar(int pagina = 1, int tamanho = 20, CancellationToken ct = default) => servico.ListarAsync(pagina, tamanho, ct);

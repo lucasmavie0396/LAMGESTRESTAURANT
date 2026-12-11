@@ -212,6 +212,7 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.PosBalcao, "true", "Venda rápida ao Balcão no POS"),
             (ChavesConfiguracao.PosCodigoBarras, "true", "Leitor de código de barras no POS"),
             (ChavesConfiguracao.PosMostrarStock, "false", "Mostrar o stock nos botões dos produtos do POS"),
+            (ChavesConfiguracao.PosEnviarAoSair, "true", "Ao sair do pedido (outra mesa, outro menu, terminar sessão), enviar para a cozinha/bar o que está por enviar"),
             (ChavesConfiguracao.EnderecoExternoTablets, "", "Endereço do servidor para os tablets fora do restaurante (VPN)"),
             (ChavesConfiguracao.LojaIdentificador, Guid.NewGuid().ToString("N"), "Identificador único deste servidor (não alterar)"),
             (ChavesConfiguracao.LojaCor, "#2563eb", "Cor desta loja no topo do ecrã e no seletor de lojas"),

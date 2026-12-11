@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
-import { BadgeCheck, FileUp, Loader2, ShieldAlert } from 'lucide-react'
+import { BadgeCheck, FileUp, Loader2, RefreshCw, ShieldAlert } from 'lucide-react'
 import { api } from '../../api/cliente'
 import { Alerta, Carregando, Etiqueta } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { EstadoLicenca, LicencaDto } from '../../types/api'
+import type { EstadoLicenca, LicencaDto, VerificacaoRemotaDto } from '../../types/api'
 import { formatarDataHora } from '../../utils/formatar'
 
 const ROTULO: Record<EstadoLicenca, { texto: string; cor: 'verde' | 'amarelo' | 'vermelho' | 'cinza' }> = {
@@ -15,6 +15,7 @@ const ROTULO: Record<EstadoLicenca, { texto: string; cor: 'verde' | 'amarelo' | 
   Expirada: { texto: 'Expirada — bloqueada', cor: 'vermelho' },
   Inexistente: { texto: 'Sem licença', cor: 'vermelho' },
   Invalida: { texto: 'Inválida', cor: 'vermelho' },
+  Suspensa: { texto: 'Suspensa pela LAM Company', cor: 'vermelho' },
 }
 
 const data = (iso: string) => new Intl.DateTimeFormat('pt-MZ', { timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
@@ -71,6 +72,7 @@ export function Licenca() {
   const historico = useDados(() => api.get<LicencaDto[]>('/api/licenca/historico'), [])
   const [texto, setTexto] = useState('')
   const [aActivar, setAActivar] = useState(false)
+  const [aVerificar, setAVerificar] = useState(false)
   const ficheiro = useRef<HTMLInputElement>(null)
 
   const activar = async () => {
@@ -85,6 +87,21 @@ export function Licenca() {
       avisos.erro(mensagemErro(e, 'Não foi possível activar a licença.'))
     } finally {
       setAActivar(false)
+    }
+  }
+
+  /** Consulta já pela internet se a LAM Company suspendeu ou reactivou a licença (normalmente de hora a hora). */
+  const verificar = async () => {
+    setAVerificar(true)
+    try {
+      const r = await api.post<VerificacaoRemotaDto>('/api/licenca/verificar', {})
+      if (r.consultado && !r.estado.bloqueada) avisos.sucesso(r.mensagem)
+      else avisos.erro(r.mensagem)
+      actualizarLicenca()
+    } catch (e) {
+      avisos.erro(mensagemErro(e, 'Não foi possível verificar a licença.'))
+    } finally {
+      setAVerificar(false)
     }
   }
 
@@ -110,6 +127,20 @@ export function Licenca() {
               {licenca.nuit && <p className="text-sm text-slate-600">NUIT {licenca.nuit}{licenca.validaAte && ` · válida até ${data(licenca.validaAte)}`}
                 {licenca.diasRestantes !== null && licenca.diasRestantes >= 0 && ` (${licenca.diasRestantes} dias)`}</p>}
               <p className="text-sm">{licenca.mensagem}</p>
+              {licenca.nuit && (
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-sm text-slate-600">
+                  <span>
+                    {licenca.verificacaoRemota
+                      ? `Verificação pela internet: ${licenca.verificadaEmUtc ? `a última às ${formatarDataHora(licenca.verificadaEmUtc)}` : 'ainda sem resposta'} (de hora a hora).`
+                      : 'Esta licença não tem verificação pela internet.'}
+                  </span>
+                  {licenca.verificacaoRemota && (
+                    <button type="button" className="btn-secundario" disabled={aVerificar || ligacao !== 'ligado'} onClick={() => void verificar()}>
+                      {aVerificar ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />} Verificar agora
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}

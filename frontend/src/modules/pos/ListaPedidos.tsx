@@ -17,7 +17,7 @@ export function ListaPedidos({ abertos, aoAbrir, aoFechar }: { abertos: PedidoRe
     [separador, pesquisaAtrasada],
   )
   const lista = separador === 'abertos' ? abertos : (recentes.dados?.itens ?? [])
-  const cor = { Aberto: 'azul', Pago: 'verde', Cancelado: 'cinza', Estornado: 'vermelho', ConsumoInterno: 'amarelo' } as const
+  const cor = { Aberto: 'azul', Pago: 'verde', Cancelado: 'cinza', Estornado: 'vermelho', ConsumoInterno: 'amarelo', Descartado: 'cinza' } as const
 
   return (
     <Modal titulo="Pedidos" aoFechar={aoFechar} largura="max-w-2xl">
@@ -38,7 +38,7 @@ export function ListaPedidos({ abertos, aoAbrir, aoFechar }: { abertos: PedidoRe
                 <button type="button" className="flex min-h-14 w-full items-center gap-3 px-2 text-left hover:bg-slate-50" onClick={() => aoAbrir(a.id)}>
                   <span className="w-28 font-semibold">{nomeTipo(a.tipo, a.mesaNome)}</span>
                   <span className="flex-1 text-sm text-slate-600">{a.numero}{a.nomeEntrega && ` · ${a.nomeEntrega}`}{a.contactoEntrega && ` · ${a.contactoEntrega}`}</span>
-                  {a.estado !== 'Aberto' && <Etiqueta cor={cor[a.estado]}>{a.estado === 'ConsumoInterno' ? 'Consumo interno' : a.estado}</Etiqueta>}
+                  {a.estado !== 'Aberto' && <Etiqueta cor={cor[a.estado]}>{a.estado === 'ConsumoInterno' ? 'Consumo interno' : a.estado === 'Descartado' ? 'Sem pedido' : a.estado}</Etiqueta>}
                   {a.estado === 'Aberto' && a.itensPorEnviar > 0 && <Etiqueta cor="cinza">{a.itensPorEnviar} por enviar</Etiqueta>}
                   {a.estado === 'Aberto' && a.itensProntos > 0 && <Etiqueta cor="verde">{a.itensProntos} prontos</Etiqueta>}
                   <span className="w-28 text-right font-semibold tabular-nums">{formatarMoeda(a.total)}</span>

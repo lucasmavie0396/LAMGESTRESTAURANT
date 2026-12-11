@@ -8,6 +8,35 @@ import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { Aparelho, PostoEstado, Zona } from '../../types/api'
 import { formatarDataHora, haQuanto } from '../../utils/formatar'
 
+/** Uma linha por posto que aceita tablets: activos, máximo próprio e «Bloquear todos». */
+function LimitePosto({ posto, podeGravar, aoGuardar, aoBloquearTodos }: {
+  posto: PostoEstado; podeGravar: boolean; aoGuardar: (maximo: number) => Promise<unknown>; aoBloquearTodos: () => void
+}) {
+  const actual = posto.tabletsMaximo ?? 0
+  const [maximo, setMaximo] = useState(String(actual))
+  useEffect(() => setMaximo(String(actual)), [actual])
+  const valido = /^\d{1,3}$/.test(maximo)
+  const id = `tabletsMaximo-${posto.id}`
+  return (
+    <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-2" aria-label={`Tablets do posto ${posto.nome}`}>
+      <div>
+        <label htmlFor={id} className="rotulo">Máximo de tablets no posto {posto.nome}</label>
+        <input id={id} className="campo w-28" inputMode="numeric" maxLength={3} value={maximo} onChange={(e) => setMaximo(e.target.value)} />
+      </div>
+      <button type="button" className="btn-secundario" disabled={!podeGravar || !valido || Number(maximo) === actual} onClick={() => void aoGuardar(Number(maximo))}>
+        Guardar máximo
+      </button>
+      <button type="button" className="btn-secundario text-red-700" disabled={!podeGravar || !(posto.tabletsActivos ?? 0)} onClick={aoBloquearTodos}>
+        <ShieldAlert className="h-4 w-4" aria-hidden /> Bloquear todos
+      </button>
+      <span className="pb-2 text-sm text-slate-600">
+        {posto.tabletsActivos ?? 0} activos no posto {posto.nome}
+        {actual > 0 ? ` (máximo ${actual})` : ' (sem limite)'}
+      </span>
+    </div>
+  )
+}
+
 /**
  * Tablets e telemóveis com a app de venda: cada aparelho tem o seu registo (nome, último sinal, operador), pode ser bloqueado
  * ou retirado sem afectar os outros e pode ter zonas de mesas próprias. Limite de tablets por posto.
@@ -18,10 +47,7 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
   const aparelhos = useDados(() => api.get<Aparelho[]>('/api/configuracoes/postos/aparelhos'), [])
   const zonas = useDados(() => api.get<Zona[]>('/api/zonas?incluirInactivas=true'), [])
   const [editar, setEditar] = useState<Aparelho | null>(null)
-  const postoTablets = postos.find((p) => p.ligacaoTablets)
-  const [maximo, setMaximo] = useState('')
-  const maximoActual = postoTablets?.tabletsMaximo ?? 0
-  useEffect(() => setMaximo(String(maximoActual)), [maximoActual])
+  const postosTablets = postos.filter((p) => p.ligacaoTablets)
 
   const { recarregar } = aparelhos
   useEffect(() => {
@@ -55,36 +81,19 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
   const nomesZonas = (ids: number[]) =>
     ids.length === 0 ? 'As do posto' : ids.map((id) => zonas.dados?.find((z) => z.id === id)?.nome ?? `#${id}`).join(', ')
 
-  const maximoValido = /^\d{1,3}$/.test(maximo)
-
   return (
     <div className="cartao space-y-3 p-4" aria-label="Tablets emparelhados">
       <div className="flex flex-wrap items-center gap-2">
         <Tablet className="h-5 w-5 text-slate-600" aria-hidden />
         <h3 className="font-semibold">Tablets emparelhados</h3>
-        {postoTablets && (
-          <span className="text-sm text-slate-600">
-            {postoTablets.tabletsActivos ?? 0} activos no posto {postoTablets.nome}
-            {maximoActual > 0 ? ` (máximo ${maximoActual})` : ' (sem limite)'}
-          </span>
-        )}
       </div>
 
-      {postoTablets && (
-        <div className="flex flex-wrap items-end gap-2">
-          <div>
-            <label htmlFor="tabletsMaximo" className="rotulo">Máximo de tablets no posto {postoTablets.nome}</label>
-            <input id="tabletsMaximo" className="campo w-28" inputMode="numeric" maxLength={3} value={maximo} onChange={(e) => setMaximo(e.target.value)} />
-          </div>
-          <button type="button" className="btn-secundario" disabled={!podeGravar || !maximoValido || Number(maximo) === maximoActual}
-            onClick={() => void executar(() => api.put(`/api/configuracoes/postos/${postoTablets.id}/tablets/maximo`, { maximo: Number(maximo) }), 'Máximo de tablets guardado.')}>
-            Guardar máximo
-          </button>
-          <button type="button" className="btn-secundario text-red-700" disabled={!podeGravar || !(postoTablets.tabletsActivos ?? 0)} onClick={() => bloquearTodos(postoTablets)}>
-            <ShieldAlert className="h-4 w-4" aria-hidden /> Bloquear todos
-          </button>
-          <p className="w-full text-xs text-slate-500">0 = sem limite. O limite só impede emparelhar tablets novos: os que já estão activos continuam.</p>
-        </div>
+      {postosTablets.map((p) => (
+        <LimitePosto key={p.id} posto={p} podeGravar={podeGravar} aoBloquearTodos={() => bloquearTodos(p)}
+          aoGuardar={(maximo) => executar(() => api.put(`/api/configuracoes/postos/${p.id}/tablets/maximo`, { maximo }), `Máximo de tablets do posto ${p.nome} guardado.`)} />
+      ))}
+      {postosTablets.length > 0 && (
+        <p className="text-xs text-slate-500">0 = sem limite. O limite só impede emparelhar tablets novos: os que já estão activos continuam.</p>
       )}
 
       {aparelhos.erro && <Alerta tipo="erro">{aparelhos.erro}</Alerta>}

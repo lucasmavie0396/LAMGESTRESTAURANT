@@ -9,7 +9,7 @@ import { useSessao } from '../../contexts/SessaoContext'
 import { useEvento } from '../../contexts/TempoRealContext'
 import { useAtraso } from '../../hooks/useAtraso'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { Categoria, ConfiguracoesPublicas, DocumentoImpressao, Mesa, OpcoesPos, Pagina, Pedido, PedidoResumo, Produto, StockPos, TipoPedido, Zona } from '../../types/api'
+import type { Categoria, ConfiguracoesPublicas, DocumentoImpressao, Mesa, EstadoVendaDia, OpcoesPos, Pagina, Pedido, PedidoResumo, Produto, StockPos, TipoPedido, Zona } from '../../types/api'
 import { precoComPromocao, precoNaTabela, type PromocaoProdutoAgora } from '../../types/catalogo'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
 import { DialogoAcompanhamentos } from './DialogoAcompanhamentos'
@@ -30,6 +30,7 @@ import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { useVisorCliente } from '../../hooks/useVisorCliente'
 import { imprimirNoNavegador, papelConfigurado } from '../../utils/impressaoDocumento'
 import { emPda, imprimeNoPda, imprimirNoPda } from '../../utils/pda'
+import { registarSaidaPedido } from '../../utils/saidaPedido'
 
 export function PaginaPos() {
   const { tem, utilizador } = useSessao()
@@ -80,20 +81,60 @@ export function PaginaPos() {
   const mostrarStock = !!opcoes.mostrarStock
   const stock = useDados(() => (mostrarStock ? api.get<StockPos[]>('/api/pos/stock') : Promise.resolve<StockPos[]>([])), [mostrarStock])
   const stockPorProduto = new Map((stock.dados ?? []).map((s) => [s.produtoId, s]))
+  // Dia comercial: com o dia de operação (ou o caixa) de outro dia, o servidor recusa abrir contas e juntar produtos.
+  const diaVenda = useDados(() => api.get<EstadoVendaDia>('/api/caixa/dias/venda' + query({ terminalId: lerTerminalLocal() })), [Math.floor(minuto / 5)])
+  const bloqueioDia = diaVenda.dados?.bloqueio ?? null
+
+  // Sair do pedido (outra mesa, outra venda, fechar, outro menu, terminar sessão): o que está por enviar segue para a cozinha/bar.
+  const pedidoActual = useRef<Pedido | null>(null)
+  pedidoActual.current = pedido
+  const enviarAoSair = useRef(true)
+  enviarAoSair.current = opcoes.enviarAoSair !== false
+  /** false = não foi possível enviar (fica no pedido). `destinoId`: o pedido para onde se vai (o mesmo = não sai). */
+  const sairDoPedido = useCallback(async (destinoId?: number) => {
+    const actual = pedidoActual.current
+    if (!actual || actual.estado !== 'Aberto' || actual.id === destinoId) return true
+    const n = actual.itens.filter((i) => !i.cancelado && i.estadoCozinha === 'NaoEnviado').length
+    if (n === 0) return true
+    const nome = nomeTipo(actual.tipo, actual.mesaNome)
+    if (!enviarAoSair.current && !window.confirm(`${nome}: há ${n} ${n === 1 ? 'produto' : 'produtos'} por enviar. Enviar agora para a cozinha/bar?`)) return true
+    try {
+      const enviado = await api.post<Pedido>(`/api/pedidos/${actual.id}/enviar-cozinha`, { rowVersion: actual.rowVersion })
+      pedidoActual.current = enviado
+      setPedido((p) => (p?.id === enviado.id ? enviado : p))
+      avisos.sucesso(`${nome}: pedido enviado (${n} ${n === 1 ? 'produto' : 'produtos'}).`)
+      return true
+    } catch (e) {
+      avisos.erro(`${nome}: o pedido não foi enviado. ${mensagemErro(e)}`)
+      return false
+    }
+  }, [avisos])
+  const sairRef = useRef(sairDoPedido)
+  sairRef.current = sairDoPedido
+  // Terminar sessão espera pelo envio; mudar de menu (sair deste ecrã) envia sem esperar.
+  useEffect(() => {
+    registarSaidaPedido(() => sairRef.current())
+    return () => {
+      registarSaidaPedido(null)
+      void sairRef.current()
+    }
+  }, [])
 
   const abrirPedido = useCallback(async (id: number) => {
+    if (!(await sairDoPedido(id))) return
     try {
       setPedido(await api.get<Pedido>(`/api/pedidos/${id}`))
       setRascunho(null)
     } catch (e) {
       avisos.erro(mensagemErro(e))
     }
-  }, [avisos])
+  }, [avisos, sairDoPedido])
 
   /** Abre o pedido da mesa, ou prepara um pedido novo para ela. */
   const escolherMesa = useCallback(async (mesa: Mesa, confirmarReservada = false) => {
     setDialogo(null)
     if (mesaDeOutro(mesa, utilizador?.id, tem('pos.mesas-outros'))) return void avisos.erro(avisoMesaDeOutro(mesa))
+    if (pedidoActual.current?.mesaId !== mesa.id && !(await sairDoPedido())) return
     if (mesa.estado === 'Ocupada' || mesa.pedidosAbertos > 0) {
       const r = await api.get<Pagina<PedidoResumo>>(`/api/pedidos?estado=Aberto&mesaId=${mesa.id}&tamanho=1`).catch(() => null)
       if (r?.itens[0]) return void abrirPedido(r.itens[0].id)
@@ -101,7 +142,7 @@ export function PaginaPos() {
     if (mesa.estado === 'Reservada' && !confirmarReservada) return setDialogo({ tipo: 'reservada', mesa })
     setPedido(null)
     setRascunho({ tipo: 'Mesa', mesa, confirmarReservada, chave: novaChaveIdempotencia() })
-  }, [abrirPedido, avisos, tem, utilizador?.id])
+  }, [abrirPedido, avisos, sairDoPedido, tem, utilizador?.id])
 
   // Entrada por URL: /pos?mesa=ID (a partir do mapa de mesas), /pos?pedido=ID ou /pos?tipo=TakeAway|Delivery.
   useEffect(() => {
@@ -142,8 +183,15 @@ export function PaginaPos() {
     setAGravar(true)
     try {
       const actualizado = await accao()
-      setPedido(actualizado)
       setRascunho(null)
+      // Conta fechada sem pedido (botão, ou último produto retirado): a mesa fica livre e o ecrã volta ao início.
+      if (actualizado.estado === 'Descartado') {
+        setPedido(null)
+        avisos.sucesso(actualizado.mesaNome ? `Conta fechada sem pedido: mesa ${actualizado.mesaNome} livre.` : 'Conta fechada sem pedido.')
+        return true
+      }
+      pedidoActual.current = actualizado
+      setPedido(actualizado)
       if (sucesso) avisos.sucesso(sucesso)
       return true
     } catch (e) {
@@ -181,7 +229,8 @@ export function PaginaPos() {
     }
     setRetalho(novo)
   }
-  const iniciarBalcao = () => {
+  const iniciarBalcao = async () => {
+    if (!(await sairDoPedido())) return
     pedidoNoEcra.current = null
     setPedido(null)
     setRascunho(novaVendaBalcao())
@@ -190,6 +239,7 @@ export function PaginaPos() {
   /** Sem quantidade: produtos marcados «pede a quantidade» abrem o diálogo; os restantes lançam 1. */
   const adicionarProduto = (produto: Produto, indicada?: number, acompanhamentos?: number[]) => {
     if (aGravar) return
+    if (bloqueioDia) return avisos.erro(bloqueioDia)
     if (!produto.disponivel) return avisos.erro(`${produto.nome} está esgotado.`)
     const semVenda = !(pedido?.estado === 'Aberto') && !rascunho && !opcoes.balcao
     if (indicada === undefined && produto.pedeQuantidade) {
@@ -383,9 +433,10 @@ export function PaginaPos() {
       {/* Área de produtos */}
       {/* min-w-0: com muitas categorias, a barra de categorias desliza em vez de alargar a página. */}
       <section className={`min-h-0 min-w-0 flex-1 flex-col gap-3 lg:flex ${vistaMovel === 'produtos' ? 'flex' : 'hidden'}`} aria-label="Produtos">
+        {bloqueioDia && <Alerta tipo="erro">{bloqueioDia}</Alerta>}
         <div className="flex flex-wrap items-center gap-2">
           {opcoes.balcao && (
-            <button type="button" className={classeModo('Balcao')} aria-pressed={modo === 'Balcao'} onClick={iniciarBalcao} disabled={!podeGravar}>
+            <button type="button" className={classeModo('Balcao')} aria-pressed={modo === 'Balcao'} onClick={() => void iniciarBalcao()} disabled={!podeGravar}>
               <Store className="h-4 w-4" aria-hidden /> Balcão
             </button>
           )}
@@ -438,7 +489,7 @@ export function PaginaPos() {
 
         {!modo ? (
           <InicioVenda mesas={mesasPosto} erroMesas={mesas.erro} podeGravar={podeGravar} opcoes={opcoes}
-            aoBalcao={iniciarBalcao}
+            aoBalcao={() => void iniciarBalcao()}
             aoEscolherMesa={(m) => void escolherMesa(m)}
             aoEscolherEntrega={(t) => setDialogo({ tipo: 'entrega', pedido: t })} />
         ) : (<>
@@ -542,6 +593,10 @@ export function PaginaPos() {
             passarMesa: () => setDialogo({ tipo: 'passar-mesa' }),
             pagar: () => setDialogo({ tipo: 'pagamento' }),
             cancelarPedido: () => setDialogo({ tipo: 'cancelar-pedido' }),
+            descartar: () => {
+              if (window.confirm('Fechar esta conta sem pedido? Nada foi enviado para a cozinha/bar: não fica anulação e a mesa fica livre.'))
+                void executar(() => comPedido((x) => api.post<Pedido>(`/api/pedidos/${x.id}/descartar`, { rowVersion: x.rowVersion })))
+            },
             consumoInterno: () => setDialogo({ tipo: 'consumo-interno' }),
             anularConsumo: () => setDialogo({ tipo: 'anular-consumo' }),
             imprimirRecibo: () => void imprimir(),
@@ -549,7 +604,7 @@ export function PaginaPos() {
             pedirConta: () => void pedirConta(),
             estornar: () => setDialogo({ tipo: 'estorno' }),
             cliente: () => setDialogo({ tipo: 'cliente' }),
-            fechar: () => { setPedido(null); setRascunho(null) },
+            fechar: () => void sairDoPedido().then((ok) => { if (ok) { setPedido(null); setRascunho(null) } }),
           }}
         />
       </div>
@@ -574,7 +629,12 @@ export function PaginaPos() {
       )}
       {dialogo?.tipo === 'entrega' && (
         <DialogoEntrega tipo={dialogo.pedido} aoFechar={() => setDialogo(null)}
-          aoConfirmar={(d) => { setPedido(null); setRascunho({ tipo: dialogo.pedido, nome: d.nome, contacto: d.contacto, endereco: d.endereco, chave: novaChaveIdempotencia() }); setDialogo(null) }} />
+          aoConfirmar={(d) => void sairDoPedido().then((ok) => {
+            setDialogo(null)
+            if (!ok) return
+            setPedido(null)
+            setRascunho({ tipo: dialogo.pedido, nome: d.nome, contacto: d.contacto, endereco: d.endereco, chave: novaChaveIdempotencia() })
+          })} />
       )}
       {dialogo?.tipo === 'quantidade' && (
         <DialogoQuantidade produto={dialogo.produto.nome} unidade={dialogo.produto.unidade} aoFechar={() => setDialogo(null)}
@@ -623,11 +683,12 @@ export function PaginaPos() {
       {dialogo?.tipo === 'consumo-interno' && p && (
         <ModalConsumoInterno pedido={p} aoFechar={() => setDialogo(null)}
           aoRegistar={(actualizado) => {
+            pedidoActual.current = actualizado // já fechado: sair dele não envia nada
             setPedido(actualizado)
             setDialogo(null)
             void abertos.recarregar()
             avisos.sucesso(`Pedido ${actualizado.numero} fechado como consumo interno (${actualizado.consumo ? nomeConsumo(actualizado.consumo.tipo) : ''}).`)
-            if (actualizado.tipo === 'Balcao') iniciarBalcao()
+            if (actualizado.tipo === 'Balcao') void iniciarBalcao()
           }} />
       )}
       {dialogo?.tipo === 'anular-consumo' && p && (
@@ -652,6 +713,7 @@ export function PaginaPos() {
         <ModalPagamento pedido={p} aoFechar={() => setDialogo(null)} gorjetas={publicas.dados?.gorjetas ?? false}
           aoMudarRecebido={(recebido, gorjeta) => { setRecebidoVisor(recebido); setGorjetaVisor(gorjeta ?? 0) }}
           aoPagar={(actualizado) => {
+            pedidoActual.current = actualizado // já fechado: sair dele não envia nada
             setPedido(actualizado)
             setDialogo(null)
             void abertos.recarregar()
@@ -660,7 +722,7 @@ export function PaginaPos() {
               avisos.sucesso(`Pedido ${actualizado.numero} pago. ${documentoVenda(actualizado.reciboNumero)}.`)
               void imprimirReciboNoPosto(actualizado)
               // Balcão: o ecrã fica logo pronto para a venda seguinte.
-              if (actualizado.tipo === 'Balcao') iniciarBalcao()
+              if (actualizado.tipo === 'Balcao') void iniciarBalcao()
             }
             else avisos.sucesso(`Pagamento registado. Em dívida: ${formatarMoeda(actualizado.emDivida)}.`)
           }} />

@@ -56,6 +56,7 @@ public partial class ServicoPedidos(
         var chave = ValidarChave(chaveIdempotencia);
         if (await db.Pedidos.Where(p => p.IdempotencyKey == chave).Select(p => (int?)p.Id).FirstOrDefaultAsync() is int existente)
             return (await ObterAsync(existente), false);
+        await Caixa.DiaVenda.VerificarAsync(db, config, relogio, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId);
 
         var pedido = new Pedido
         {
@@ -186,6 +187,7 @@ public partial class ServicoPedidos(
         EstadoPedido.Estornado => "estornado",
         EstadoPedido.Cancelado => "cancelado",
         EstadoPedido.ConsumoInterno => "fechado como consumo interno",
+        EstadoPedido.Descartado => "fechado sem pedido",
         _ => "aberto",
     };
 }

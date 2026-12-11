@@ -121,7 +121,8 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
         if (validaAte <= hoje)
             throw new ArgumentException("A data de validade tem de ser depois de hoje.");
         using var chave = CarregarChave();
-        var dados = new DadosLicenca(Guid.NewGuid(), nome, nuit, hoje, validaAte);
+        // Com a conta Cloudflare configurada, a licença leva o domínio onde se publica a suspensão (o sistema do cliente consulta-o).
+        var dados = new DadosLicenca(Guid.NewGuid(), nome, nuit, hoje, validaAte, Verificacao: ContaCloudflare.Ler(Pasta)?.Dominio);
         var licenca = new LicencaEmitida(dados, FormatoLicenca.Codificar(dados, chave), DateTime.UtcNow, string.IsNullOrWhiteSpace(observacoes) ? null : observacoes.Trim());
         if (!AceiteNoSistema(licenca))
             throw new InvalidOperationException("A chave deste computador não é a embutida no sistema LAMGest: o sistema recusaria esta licença. " +
@@ -177,6 +178,34 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
             if (FormatoLicenca.LerDesbloqueio(texto, sistema, out _) is null)
                 throw new InvalidOperationException("A chave deste computador não é a embutida no sistema LAMGest: o sistema recusaria este código.");
         }
+        return texto;
+    }
+
+    private string FicheiroSequencia => Path.Combine(Pasta, "estado-sequencia.txt");
+
+    /// <summary>
+    /// Estado do cliente assinado (suspenso ou activo), para publicar no DNS. A sequência cresce sempre (milissegundos UTC, ou a última + 1
+    /// se o relógio deste computador recuar): o sistema do cliente recusa publicações mais antigas do que a última que recebeu.
+    /// </summary>
+    public string EstadoCliente(string nuit, bool suspenso)
+    {
+        nuit = nuit.Trim();
+        if (!FormatoLicenca.NuitValido(nuit))
+            throw new ArgumentException("O NUIT tem 9 algarismos.");
+        var agora = DateTime.UtcNow;
+        var anterior = File.Exists(FicheiroSequencia) && long.TryParse(File.ReadAllText(FicheiroSequencia).Trim(), out var a) ? a : 0;
+        var sequencia = Math.Max(new DateTimeOffset(agora).ToUnixTimeMilliseconds(), anterior + 1);
+        using var chave = CarregarChave();
+        var texto = FormatoLicenca.CodificarEstado(new DadosEstadoCliente(nuit, suspenso, sequencia,
+            new DateTime(agora.Ticks - agora.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc)), chave);
+        if (publicaDoSistema is not null)
+        {
+            using var sistema = ChavesLicenca.Publica(publicaDoSistema);
+            if (FormatoLicenca.LerEstado(texto, sistema, out _) is null)
+                throw new InvalidOperationException("A chave deste computador não é a embutida no sistema LAMGest: o sistema recusaria este estado.");
+        }
+        Directory.CreateDirectory(Pasta);
+        File.WriteAllText(FicheiroSequencia, sequencia.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return texto;
     }
 

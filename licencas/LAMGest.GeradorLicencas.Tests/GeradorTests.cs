@@ -61,6 +61,39 @@ public sealed class GeradorTests : IDisposable
     }
 
     [Fact]
+    public void Com_a_conta_Cloudflare_a_licenca_leva_o_dominio_da_suspensao_e_o_estado_sai_assinado_e_sempre_mais_recente()
+    {
+        var armazem = new ArmazemLicencas(pasta);
+        var publica = armazem.CriarChave();
+        Assert.Null(armazem.Emitir("Sol", "400123456", Hoje.AddYears(1), Hoje).Dados.Verificacao); // sem conta: como antes
+        ContaCloudflare.Criar("lamgest.co.mz", "0123456789abcdef0123456789abcdef", "token-de-exemplo-nao-e-real", ContaCloudflare.PortaPadrao).Gravar(pasta);
+        var licenca = armazem.Emitir("Sol", "400123456", Hoje.AddYears(1), Hoje);
+        using var chave = ChavesLicenca.Publica(publica);
+        Assert.Equal("lamgest.co.mz", FormatoLicenca.Ler(licenca.Texto, chave, out _)!.Verificacao);
+
+        var suspenso = FormatoLicenca.LerEstado(armazem.EstadoCliente("400123456", true), chave, out _)!;
+        var activo = FormatoLicenca.LerEstado(new ArmazemLicencas(pasta, publica).EstadoCliente("400123456", false), chave, out _)!;
+        Assert.Equal(("400123456", true, false), (suspenso.Nuit, suspenso.Suspenso, activo.Suspenso));
+        Assert.True(activo.Sequencia > suspenso.Sequencia); // mesmo no mesmo milissegundo
+
+        // Relógio deste computador atrasado: a sequência continua a subir.
+        File.WriteAllText(Path.Combine(pasta, "estado-sequencia.txt"), (activo.Sequencia + 1_000_000_000).ToString());
+        Assert.Equal(activo.Sequencia + 1_000_000_001, FormatoLicenca.LerEstado(armazem.EstadoCliente("400123456", true), chave, out _)!.Sequencia);
+        Assert.Throws<ArgumentException>(() => armazem.EstadoCliente("123", true));
+
+        // Outra chave neste computador: recusa.
+        var outra = Path.Combine(pasta, "outra");
+        new ArmazemLicencas(outra).CriarChave();
+        Assert.Throws<InvalidOperationException>(() => new ArmazemLicencas(outra, publica).EstadoCliente("400123456", true));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("codigo de teste")]
+    public void Codigo_de_acesso_errado_nao_abre_o_gerador(string? codigo) => Assert.False(CodigoAcesso.Valido(codigo));
+
+    [Fact]
     public void Renovar_uma_licenca_expirada_conta_um_ano_a_partir_de_hoje()
     {
         Assert.Equal(new DateOnly(2027, 11, 3), ArmazemLicencas.ValidadeRenovacao(new DateOnly(2026, 5, 1), Hoje));

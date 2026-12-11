@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using LAMGestRestaurant.Licenciamento;
 
 namespace LAMGest.GeradorLicencas;
 
@@ -151,6 +152,30 @@ public sealed class ApiCloudflare(HttpClient http, ContaCloudflare conta, string
                 await PedirAsync(HttpMethod.Delete, $"zones/{zona}/dns_records/{r["id"]!.GetValue<string>()}", null, ct);
         await PedirAsync(HttpMethod.Delete, $"{Conta}/cfd_tunnel/{tunelId}/connections", null, ct, ignorarNaoEncontrado: true);
         await PedirAsync(HttpMethod.Delete, $"{Conta}/cfd_tunnel/{tunelId}", null, ct, ignorarNaoEncontrado: true);
+    }
+
+    /// <summary>
+    /// Publica o estado do cliente (texto assinado «LAMGESTS1.…») no registo TXT do nome dele (ver FormatoLicenca.NomeRegistoEstado).
+    /// Substitui o anterior; o sistema do cliente lê-o de hora a hora ou com «Verificar agora». Precisa só de «Zone · DNS · Edit».
+    /// </summary>
+    public async Task PublicarEstadoAsync(string nuit, string texto, CancellationToken ct = default)
+    {
+        var nome = FormatoLicenca.NomeRegistoEstado(nuit, conta.Dominio);
+        var zona = await ZonaAsync(ct);
+        var registo = new JsonObject
+        {
+            ["type"] = "TXT", ["name"] = nome, ["content"] = texto, ["ttl"] = 60, ["comment"] = "LAMGest: estado do cliente (suspensão)",
+        };
+        var existentes = await PedirAsync(HttpMethod.Get, $"zones/{zona}/dns_records?type=TXT&name={Uri.EscapeDataString(nome)}", null, ct);
+        var ids = existentes.AsArray().Select(r => r?["id"]?.GetValue<string>()).OfType<string>().ToList();
+        if (ids.Count == 0)
+            await PedirAsync(HttpMethod.Post, $"zones/{zona}/dns_records", registo, ct);
+        else
+        {
+            await PedirAsync(HttpMethod.Put, $"zones/{zona}/dns_records/{ids[0]}", registo, ct);
+            foreach (var id in ids.Skip(1))
+                await PedirAsync(HttpMethod.Delete, $"zones/{zona}/dns_records/{id}", null, ct, ignorarNaoEncontrado: true);
+        }
     }
 
     private async Task<string> ZonaAsync(CancellationToken ct)

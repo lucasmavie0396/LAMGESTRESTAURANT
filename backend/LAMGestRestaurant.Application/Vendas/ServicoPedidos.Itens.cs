@@ -12,6 +12,7 @@ public partial class ServicoPedidos
 {
     public async Task<PedidoDto> AdicionarItensAsync(int id, AdicionarItens dados)
     {
+        await Caixa.DiaVenda.VerificarAsync(db, config, relogio, aparelhoActual.Aparelho?.TerminalId);
         await using var transacao = await db.Database.BeginTransactionAsync();
         var pedido = await CarregarAbertoAsync(id, dados.RowVersion);
         var novos = await AdicionarItensInterno(pedido, dados.Itens);
@@ -77,6 +78,8 @@ public partial class ServicoPedidos
         if (item.EstadoCozinha != EstadoItemCozinha.NaoEnviado)
             throw new RegraNegocioException("O item já foi enviado. Para o alterar, cancele-o (com motivo) e adicione um novo.");
         var anterior = item.Quantidade;
+        if (dados.Quantidade > anterior)
+            await Caixa.DiaVenda.VerificarAsync(db, config, relogio, aparelhoActual.Aparelho?.TerminalId);
         item.Quantidade = dados.Quantidade;
         item.Observacoes = Limpar(dados.Observacoes);
         CalculoPedido.Recalcular(pedido);
@@ -108,6 +111,7 @@ public partial class ServicoPedidos
         item.MotivoCancelamento = MotivoRemovidoAntesEnvio;
         Historico(pedido, "item.remover", null, null, $"{item.Quantidade:0.###} × {item.NomeProduto} (não enviado)", item.Id);
         CalculoPedido.Recalcular(pedido);
+        await FecharSeVaziaAsync(pedido, null);
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         await notificador.PedidoAlteradoAsync(id, false);
@@ -133,6 +137,7 @@ public partial class ServicoPedidos
             throw new RegraNegocioException("O valor já pago excede o novo total. Anule primeiro um pagamento.");
         Historico(pedido, "item.cancelar", item.EstadoCozinha.ToString(), "Cancelado", $"{item.NomeProduto}: {item.MotivoCancelamento}", item.Id);
         auditoria.Registar("pedido.cancelar-item", "Pedido", id, new { pedido.Numero, item.NomeProduto, item.Quantidade, Motivo = item.MotivoCancelamento });
+        await FecharSeVaziaAsync(pedido, item.MotivoCancelamento);
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         // O centro de produção já recebeu o talão: recebe agora a anulação.

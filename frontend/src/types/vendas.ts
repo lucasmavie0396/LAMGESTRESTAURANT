@@ -3,7 +3,8 @@
 // ---------- Vendas ----------
 
 export type TipoPedido = 'Mesa' | 'TakeAway' | 'Delivery' | 'Balcao'
-export type EstadoPedido = 'Aberto' | 'Pago' | 'Cancelado' | 'Estornado' | 'ConsumoInterno'
+/** Descartado: conta fechada sem pedido (nada enviado nem pago); não é venda nem anulação. */
+export type EstadoPedido = 'Aberto' | 'Pago' | 'Cancelado' | 'Estornado' | 'ConsumoInterno' | 'Descartado'
 export type TipoConsumoInterno = 'RefeicaoPessoal' | 'OfertaCliente' | 'Gerencia' | 'Degustacao' | 'Outro'
 /** Pedido fechado como consumo interno (mantém-se se o consumo for anulado). */
 export interface ConsumoInterno {
