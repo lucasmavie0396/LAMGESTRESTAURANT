@@ -8,8 +8,9 @@ namespace LAMGestRestaurant.Application.Sala;
 
 /// <summary><see cref="TabelaPrecoId"/>: tabela de preço das mesas da zona (vazio = preço normal).</summary>
 /// <summary><see cref="Postos"/>: postos (terminais) onde as mesas da zona aparecem; vazio = todos.</summary>
+/// <summary><see cref="PlantaColunas"/> × <see cref="PlantaLinhas"/>: quadrícula da planta da sala; <see cref="PlantaVersao"/>: a enviar ao gravar a planta.</summary>
 public record ZonaDto(int Id, string Nome, int Ordem, bool Activo, int NumeroMesas, int? TabelaPrecoId = null, string? TabelaPreco = null,
-    IReadOnlyList<int>? Postos = null);
+    IReadOnlyList<int>? Postos = null, int PlantaColunas = Zona.PlantaPadraoColunas, int PlantaLinhas = Zona.PlantaPadraoLinhas, int PlantaVersao = 0);
 
 public record GuardarZona(
     [Required(ErrorMessage = "Indique o nome da zona.")]
@@ -36,7 +37,53 @@ public record MesaDto(
     byte[] RowVersion,
     /// <summary>Utilizador responsável pelo pedido aberto (quem abriu a mesa, ou a quem foi passada).</summary>
     int? ResponsavelId = null,
-    string? Responsavel = null);
+    string? Responsavel = null,
+    /// <summary>Posição e tamanho na planta da zona (casas); sem posição, a mesa só aparece na lista.</summary>
+    int? PlantaX = null,
+    int? PlantaY = null,
+    int PlantaLargura = Mesa.PlantaPadraoTamanho,
+    int PlantaAltura = Mesa.PlantaPadraoTamanho,
+    bool PlantaRedonda = false,
+    /// <summary>Quadrícula da planta da zona (para desenhar a planta sem pedir as zonas).</summary>
+    int ZonaColunas = Zona.PlantaPadraoColunas,
+    int ZonaLinhas = Zona.PlantaPadraoLinhas);
+
+/// <summary>Posição de uma mesa na planta (<see cref="X"/> e <see cref="Y"/> null = retirar da planta).</summary>
+public record PosicaoMesa(
+    int MesaId,
+    int? X,
+    int? Y,
+    [Range(1, GuardarPlanta.TamanhoMaximo, ErrorMessage = "A largura da mesa deve estar entre 1 e 8 casas.")] int Largura,
+    [Range(1, GuardarPlanta.TamanhoMaximo, ErrorMessage = "A altura da mesa deve estar entre 1 e 8 casas.")] int Altura,
+    bool Redonda);
+
+/// <summary>Planta de uma zona: tamanho da quadrícula e posição das mesas. <see cref="Versao"/>: a lida (409 se outra pessoa gravou entretanto).</summary>
+public record GuardarPlanta(
+    int Versao,
+    [Range(8, 60, ErrorMessage = "A planta deve ter entre 8 e 60 colunas.")] int Colunas,
+    [Range(6, 40, ErrorMessage = "A planta deve ter entre 6 e 40 linhas.")] int Linhas,
+    [Required] IReadOnlyList<PosicaoMesa> Mesas,
+    /// <summary>Elementos de referência (substituem os que a zona tinha); null = ficam os que estão.</summary>
+    IReadOnlyList<GuardarElementoPlanta>? Elementos = null,
+    /// <summary>Imagem de fundo (endereço devolvido por POST /api/imagens/carregar?uso=planta); null = sem fundo.</summary>
+    [StringLength(500)] string? FundoUrl = null)
+{
+    public const int TamanhoMaximo = 8;
+    public const int ElementosMaximos = 300;
+}
+
+public record GuardarElementoPlanta(
+    TipoElementoPlanta Tipo,
+    int X,
+    int Y,
+    [Range(1, 60, ErrorMessage = "O tamanho do elemento deve estar entre 1 e 60 casas.")] int Largura,
+    [Range(1, 60, ErrorMessage = "O tamanho do elemento deve estar entre 1 e 60 casas.")] int Altura,
+    [StringLength(60, ErrorMessage = "O texto do elemento tem no máximo 60 caracteres.")] string? Texto);
+
+public record ElementoPlantaDto(int Id, TipoElementoPlanta Tipo, int X, int Y, int Largura, int Altura, string? Texto);
+
+/// <summary>Planta de uma zona para desenhar (POS, página Mesas, reservas e editor). As mesas vêm em /api/mesas.</summary>
+public record PlantaZonaDto(int ZonaId, int Colunas, int Linhas, int Versao, string? FundoUrl, IReadOnlyList<ElementoPlantaDto> Elementos);
 
 public record GuardarMesa(
     [Required(ErrorMessage = "Indique o nome/número da mesa.")]
@@ -66,7 +113,7 @@ public record SugestaoSerieMesas(string Prefixo, int ProximoNumero, string? Ulti
 /// Zonas e mesas. Os estados Ocupada/Reservada são geridos pelos pedidos e reservas;
 /// manualmente só se alterna entre Livre e Indisponível.
 /// </summary>
-public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActual actual, IConsultaUtilizadores utilizadores)
+public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActual actual, IConsultaUtilizadores utilizadores, INotificador notificador)
 {
     /// <summary>Zonas; com <paramref name="terminalId"/> (o posto que pede), só as que aparecem nesse posto.</summary>
     /// <param name="zonasAparelho">Zonas próprias do tablet que pede (vazio/null = as do posto).</param>
@@ -78,7 +125,8 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
                 : terminalId == null || !z.Postos.Any() || z.Postos.Any(p => p.TerminalId == terminalId))
             .OrderBy(z => z.Ordem).ThenBy(z => z.Nome)
             .Select(z => new ZonaDto(z.Id, z.Nome, z.Ordem, z.Activo, db.Mesas.Count(m => m.ZonaId == z.Id && m.Activo), z.TabelaPrecoId,
-                z.TabelaPreco != null ? z.TabelaPreco.Nome : null, z.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList()))
+                z.TabelaPreco != null ? z.TabelaPreco.Nome : null, z.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList(),
+                z.PlantaColunas, z.PlantaLinhas, z.PlantaVersao))
             .ToListAsync(ct);
 
     /// <summary>A zona aparece neste posto? (sem posto conhecido, ou zona sem postos escolhidos: sim)</summary>
@@ -270,6 +318,11 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         var nome = dados.Nome.Trim();
         await ValidarMesa(id, nome, dados.ZonaId);
         mesa.Nome = nome;
+        if (mesa.ZonaId != dados.ZonaId)
+        {
+            // Noutra zona, a posição da planta antiga não serve: a mesa fica por desenhar na zona nova.
+            mesa.PlantaX = mesa.PlantaY = null;
+        }
         mesa.ZonaId = dados.ZonaId;
         mesa.Capacidade = dados.Capacidade;
         auditoria.Registar("mesa.editar", "Mesa", id, new { mesa.Nome, mesa.ZonaId, mesa.Capacidade });
@@ -321,6 +374,115 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
             throw new RegraNegocioException("Zona inexistente ou inactiva.");
     }
 
+    /// <summary>
+    /// Grava a planta de uma zona: tamanho da quadrícula e posição, tamanho e forma das mesas indicadas (as outras ficam como estão).
+    /// Recusa mesas de outra zona, fora da quadrícula ou sobrepostas, e uma planta gravada entretanto noutro posto.
+    /// </summary>
+    public async Task<ZonaDto> GuardarPlantaAsync(int zonaId, GuardarPlanta dados)
+    {
+        var zona = await db.Zonas.FirstOrDefaultAsync(z => z.Id == zonaId) ?? throw new NaoEncontradoException("Zona não encontrada.");
+        if (zona.PlantaVersao != dados.Versao)
+            throw new ConflitoException("A planta desta zona foi alterada noutro posto. Feche o desenho e abra-o de novo para ver a versão actual.");
+        var ids = dados.Mesas.Select(m => m.MesaId).ToList();
+        if (ids.Distinct().Count() != ids.Count)
+            throw new RegraNegocioException("A mesma mesa aparece duas vezes.");
+        var mesas = await db.Mesas.Where(m => m.ZonaId == zonaId).ToListAsync();
+        if (ids.Any(id => mesas.All(m => m.Id != id)))
+            throw new RegraNegocioException("Só pode desenhar mesas desta zona.");
+
+        var novas = dados.Mesas.ToDictionary(p => p.MesaId);
+        var colocadas = new List<(Mesa Mesa, int X, int Y, int L, int A)>();
+        foreach (var mesa in mesas.Where(m => m.Activo || novas.ContainsKey(m.Id)))
+        {
+            var (x, y, l, a) = novas.TryGetValue(mesa.Id, out var p) ? (p.X, p.Y, p.Largura, p.Altura) : (mesa.PlantaX, mesa.PlantaY, mesa.PlantaLargura, mesa.PlantaAltura);
+            if (x is null != y is null)
+                throw new RegraNegocioException($"A mesa {mesa.Nome} tem só uma das coordenadas.");
+            if (x is not int cx || y is not int cy)
+                continue;
+            if (cx < 0 || cy < 0 || cx + l > dados.Colunas || cy + a > dados.Linhas)
+                throw new RegraNegocioException($"A mesa {mesa.Nome} fica fora da planta ({dados.Colunas} × {dados.Linhas} casas). Mova-a ou aumente a planta.");
+            if (colocadas.FirstOrDefault(o => cx < o.X + o.L && o.X < cx + l && cy < o.Y + o.A && o.Y < cy + a).Mesa is { } outra)
+                throw new RegraNegocioException($"As mesas {outra.Nome} e {mesa.Nome} estão sobrepostas na planta.");
+            colocadas.Add((mesa, cx, cy, l, a));
+        }
+
+        var elementos = dados.Elementos?.Select(e => e with { Texto = string.IsNullOrWhiteSpace(e.Texto) ? null : e.Texto.Trim() }).ToList();
+        if (elementos is not null)
+        {
+            if (elementos.Count > GuardarPlanta.ElementosMaximos)
+                throw new RegraNegocioException($"A planta pode ter no máximo {GuardarPlanta.ElementosMaximos} elementos.");
+            foreach (var e in elementos)
+            {
+                if (!Enum.IsDefined(e.Tipo))
+                    throw new RegraNegocioException("Tipo de elemento desconhecido.");
+                if (e.Tipo == TipoElementoPlanta.Texto && e.Texto is null)
+                    throw new RegraNegocioException("Escreva o texto do elemento «Texto».");
+                if (e.X < 0 || e.Y < 0 || e.X + e.Largura > dados.Colunas || e.Y + e.Altura > dados.Linhas)
+                    throw new RegraNegocioException($"Há um elemento ({NomeElemento(e.Tipo)}) fora da planta. Mova-o ou aumente a planta.");
+                // Os elementos podem encostar às mesas, mas não as tapar (a mesa tem de continuar a poder ser escolhida).
+                if (colocadas.FirstOrDefault(o => e.X < o.X + o.L && o.X < e.X + e.Largura && e.Y < o.Y + o.A && o.Y < e.Y + e.Altura).Mesa is { } tapada)
+                    throw new RegraNegocioException($"O elemento {NomeElemento(e.Tipo)} está por cima da mesa {tapada.Nome}.");
+            }
+        }
+        var fundo = string.IsNullOrWhiteSpace(dados.FundoUrl) ? null : dados.FundoUrl.Trim();
+        if (fundo is not null && !fundo.StartsWith("/api/imagens/", StringComparison.Ordinal))
+            throw new RegraNegocioException("A imagem de fundo tem de ser carregada no sistema.");
+
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        if (elementos is not null)
+        {
+            // Dados de apresentação (não são registos de negócio): a planta gravada substitui os elementos anteriores.
+            db.ElementosPlanta.RemoveRange(await db.ElementosPlanta.Where(e => e.ZonaId == zonaId).ToListAsync());
+            db.ElementosPlanta.AddRange(elementos.Select(e => new ElementoPlanta
+            {
+                ZonaId = zonaId, Tipo = e.Tipo, X = e.X, Y = e.Y, Largura = e.Largura, Altura = e.Altura, Texto = e.Texto,
+            }));
+        }
+        zona.PlantaFundoUrl = fundo;
+        foreach (var mesa in mesas)
+            if (novas.TryGetValue(mesa.Id, out var p)
+                && (mesa.PlantaX, mesa.PlantaY, mesa.PlantaLargura, mesa.PlantaAltura, mesa.PlantaRedonda) != (p.X, p.Y, p.Largura, p.Altura, p.Redonda))
+            {
+                mesa.PlantaX = p.X;
+                mesa.PlantaY = p.Y;
+                mesa.PlantaLargura = p.Largura;
+                mesa.PlantaAltura = p.Altura;
+                mesa.PlantaRedonda = p.Redonda;
+            }
+        zona.PlantaColunas = dados.Colunas;
+        zona.PlantaLinhas = dados.Linhas;
+        zona.PlantaVersao++;
+        auditoria.Registar("zona.planta", "Zona", zonaId, new
+        {
+            zona.Nome, dados.Colunas, dados.Linhas, Desenhadas = colocadas.Count, Elementos = elementos?.Count, Fundo = fundo is not null, zona.PlantaVersao,
+        });
+        await db.SaveChangesAsync();
+        await transacao.CommitAsync();
+        await notificador.MesasAlteradasAsync();
+        return (await ListarZonasAsync(true, default)).Single(z => z.Id == zonaId);
+    }
+
+    /// <summary>Plantas das zonas activas (quadrícula, fundo e elementos), para desenhar com as mesas de /api/mesas.</summary>
+    public async Task<IReadOnlyList<PlantaZonaDto>> ListarPlantasAsync(CancellationToken ct) =>
+        await db.Zonas.AsNoTracking()
+            .Where(z => z.Activo)
+            .OrderBy(z => z.Ordem).ThenBy(z => z.Nome)
+            .Select(z => new PlantaZonaDto(z.Id, z.PlantaColunas, z.PlantaLinhas, z.PlantaVersao, z.PlantaFundoUrl,
+                z.ElementosPlanta.OrderBy(e => e.Id).Select(e => new ElementoPlantaDto(e.Id, e.Tipo, e.X, e.Y, e.Largura, e.Altura, e.Texto)).ToList()))
+            .ToListAsync(ct);
+
+    private static string NomeElemento(TipoElementoPlanta tipo) => tipo switch
+    {
+        TipoElementoPlanta.Parede => "parede",
+        TipoElementoPlanta.Balcao => "balcão",
+        TipoElementoPlanta.Porta => "porta",
+        TipoElementoPlanta.Janela => "janela",
+        TipoElementoPlanta.CasaBanho => "casa de banho",
+        TipoElementoPlanta.Cozinha => "cozinha",
+        TipoElementoPlanta.Planta => "planta (vaso)",
+        _ => "texto",
+    };
+
     private async Task<List<MesaDto>> Projectar(IQueryable<Mesa> consulta, CancellationToken ct = default)
     {
         var mesas = await consulta
@@ -331,7 +493,8 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
                     m.Id, m.Nome, m.ZonaId, m.Zona.Nome, m.Capacidade, m.Estado, m.OcupadaDesdeUtc, m.Activo,
                     db.Pedidos.Count(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto),
                     db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).Sum(p => (decimal?)p.Total) ?? 0m,
-                    m.RowVersion, null, null),
+                    m.RowVersion, null, null, m.PlantaX, m.PlantaY, m.PlantaLargura, m.PlantaAltura, m.PlantaRedonda,
+                    m.Zona.PlantaColunas, m.Zona.PlantaLinhas),
                 Responsavel = db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).Select(p => p.UtilizadorResponsavelId).FirstOrDefault(),
             })
             .ToListAsync(ct);

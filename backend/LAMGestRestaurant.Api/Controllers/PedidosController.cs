@@ -97,6 +97,11 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     [ExigePermissao(Permissoes.PosTransferirMesa)]
     public Task<PedidoDto> Transferir(int id, TransferirMesa dados) => pedidos.TransferirMesaAsync(id, dados);
 
+    /// <summary>Junta esta conta (mesa, sem pagamentos) à conta aberta de outra mesa; esta fica «Junto» e a mesa livre.</summary>
+    [HttpPost("{id:int}/juntar")]
+    [ExigePermissao(Permissoes.PosTransferirMesa)]
+    public Task<PedidoDto> Juntar(int id, JuntarPedidos dados) => pedidos.JuntarAsync(id, dados);
+
     /// <summary>«Fechar sem pedido»: conta sem nada enviado nem pago; sem motivo nem anulação (fica «Descartado»).</summary>
     [HttpPost("{id:int}/descartar")]
     [ExigePermissao(Permissoes.PosUsar)]

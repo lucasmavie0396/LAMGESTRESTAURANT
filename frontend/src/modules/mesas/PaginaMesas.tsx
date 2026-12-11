@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Clock, Loader2, Lock, Pencil, Plus, Power, Settings2, UserRound, Users } from 'lucide-react'
+import { Clock, LayoutDashboard, Loader2, Lock, Pencil, Plus, Power, Settings2, UserRound, Users } from 'lucide-react'
 import { api, ErroApi, query } from '../../api/cliente'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { Alerta, Carregando, Etiqueta, Modal, Vazio } from '../../components/ui'
@@ -17,6 +17,10 @@ import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista } from '../../utils/exportarLista'
 import { COLUNAS_MESAS } from '../../utils/colunasListas'
 import { MesasEmSerie, SeletorModoMesa, type ModoNovaMesa } from './MesasEmSerie'
+import { PlantaSala } from './PlantaSala'
+import { EscolhaVistaMesas, PlantaZona } from './PlantaMesas'
+import { usePlantas } from '../../hooks/usePlantas'
+import { COLUNAS_PADRAO, guardarVistaMesas, LINHAS_PADRAO, lerVistaMesas, type VistaMesas } from '../../utils/planta'
 
 const ESTILO_ESTADO: Record<EstadoMesa, { rotulo: string; cartao: string; ponto: string }> = {
   Livre: { rotulo: 'Livre', cartao: 'border-green-300 bg-green-50', ponto: 'bg-green-500' },
@@ -52,6 +56,10 @@ export function PaginaMesas() {
 
   const zonasVisiveis = (zonas.dados ?? []).filter((z) => zonaFiltro === 'todas' || z.id === zonaFiltro)
   const contagem = (estado: EstadoMesa) => mesas.dados?.filter((m) => m.activo && m.estado === estado).length ?? 0
+  // Lista (cartões) ou planta da sala; a escolha fica no aparelho e só aparece com alguma mesa desenhada (na gestão, sempre a lista).
+  const [vista, setVista] = useState<VistaMesas>(lerVistaMesas)
+  const temPlanta = !modoGestao && !!mesas.dados?.some((m) => m.activo && m.plantaX != null)
+  const plantas = usePlantas(temPlanta && vista === 'planta')
 
   return (
     <div className="mx-auto max-w-7xl space-y-4">
@@ -88,6 +96,7 @@ export function PaginaMesas() {
         </div>
       </div>
 
+      {temPlanta && <EscolhaVistaMesas vista={vista} aoMudar={(v) => { setVista(v); guardarVistaMesas(v) }} />}
       {(zonas.erro || mesas.erro) && <Alerta tipo="erro">{zonas.erro ?? mesas.erro}</Alerta>}
       {(!zonas.dados || !mesas.dados) && !zonas.erro && !mesas.erro && <Carregando />}
 
@@ -103,16 +112,23 @@ export function PaginaMesas() {
         zonasVisiveis.map((z) => {
           const daZona = mesas.dados!.filter((m) => m.zonaId === z.id)
           if (!modoGestao && daZona.filter((m) => m.activo).length === 0) return null
+          const desenhadas = temPlanta && vista === 'planta' ? daZona.filter((m) => m.activo && m.plantaX != null) : []
+          const naLista = desenhadas.length > 0 ? daZona.filter((m) => !desenhadas.includes(m)) : daZona
           return (
             <section key={z.id} aria-labelledby={`zona-${z.id}`}>
               <h2 id={`zona-${z.id}`} className="mb-2 flex items-center gap-2 font-semibold text-slate-700">
                 {z.nome} {!z.activo && <Etiqueta cor="cinza">Inactiva</Etiqueta>}
               </h2>
+              {desenhadas.length > 0 && (
+                <PlantaZona mesas={desenhadas} colunas={z.plantaColunas ?? COLUNAS_PADRAO} linhas={z.plantaLinhas ?? LINHAS_PADRAO}
+                  planta={plantas?.find((p) => p.zonaId === z.id)} rotulo={`Planta de ${z.nome}`}
+                  mesa={(m, redonda) => <MesaNaPlanta mesa={m} redonda={redonda} />} />
+              )}
               {daZona.length === 0 ? (
                 <p className="text-sm text-slate-500">Sem mesas nesta zona.</p>
-              ) : (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                  {daZona.map((m) => (
+              ) : naLista.length > 0 && (
+                <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 ${desenhadas.length > 0 ? 'mt-3' : ''}`}>
+                  {naLista.map((m) => (
                     <CartaoMesa key={m.id} mesa={m} agora={agora} modoGestao={modoGestao} zonas={zonas.dados!} aoAlterar={mesas.recarregar} />
                   ))}
                 </div>
@@ -121,6 +137,23 @@ export function PaginaMesas() {
           )
         })}
     </div>
+  )
+}
+
+/** Mesa na planta da página Mesas: cor do estado, nome e total; tocar abre-a no POS (como o cartão). */
+function MesaNaPlanta({ mesa, redonda }: { mesa: Mesa; redonda: boolean }) {
+  const { tem, utilizador } = useSessao()
+  const navegar = useNavigate()
+  const avisos = useAvisos()
+  const deOutro = mesaDeOutro(mesa, utilizador?.id, tem(P.posMesasOutros))
+  const abrivel = mesa.estado !== 'Indisponivel' && tem(P.posUsar)
+  return (
+    <button type="button" disabled={!abrivel} aria-label={`Abrir mesa ${mesa.nome} no POS`}
+      onClick={() => (deOutro ? avisos.erro(avisoMesaDeOutro(mesa)) : navegar(`/pos?mesa=${mesa.id}`))}
+      className={`flex h-full w-full flex-col items-center justify-center overflow-hidden border-2 px-1 ${ESTILO_ESTADO[mesa.estado].cartao} ${redonda ? 'rounded-full' : 'rounded-lg'} disabled:cursor-not-allowed`}>
+      <span className="font-bold leading-tight">{mesa.nome}</span>
+      <span className="max-w-full truncate text-xs">{mesa.pedidosAbertos > 0 && !deOutro ? formatarMoeda(mesa.totalAberto) : ESTILO_ESTADO[mesa.estado].rotulo}</span>
+    </button>
   )
 }
 
@@ -224,6 +257,7 @@ function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[];
   }
   // Nova mesa: «Várias mesas» (em série) por omissão; «Uma mesa» é a ficha de sempre.
   const [novaMesa, setNovaMesa] = useState<ModoNovaMesa | null>(null)
+  const [desenhar, setDesenhar] = useState(false)
   const [nomeZona, setNomeZona] = useState('')
   const [aCriarZona, setACriarZona] = useState(false)
 
@@ -264,6 +298,9 @@ function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[];
         <button type="button" className="btn-primario" onClick={() => setNovaMesa('serie')} disabled={!podeGravar || !zonas.some((z) => z.activo)}>
           <Plus className="h-4 w-4" aria-hidden /> Nova mesa
         </button>
+        <button type="button" className="btn-secundario" onClick={() => setDesenhar(true)} disabled={!podeGravar || !zonas.some((z) => z.activo)}>
+          <LayoutDashboard className="h-4 w-4" aria-hidden /> Desenhar sala
+        </button>
       </div>
       {zonas.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -290,6 +327,7 @@ function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[];
           ))}
         </div>
       )}
+      {desenhar && <PlantaSala zonas={zonas} mesas={mesas} aoFechar={() => setDesenhar(false)} aoGuardar={async () => { setDesenhar(false); await aoAlterar() }} />}
       {novaMesa === 'uma' && (
         <EditorMesa zonas={zonas} aoMudarModo={setNovaMesa} aoFechar={() => setNovaMesa(null)} aoGuardar={async () => { setNovaMesa(null); await aoAlterar() }} />
       )}

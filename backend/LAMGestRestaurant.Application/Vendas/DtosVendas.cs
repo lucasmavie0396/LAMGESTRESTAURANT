@@ -157,6 +157,13 @@ public record AplicarDesconto(
 
 public record TransferirMesa([Range(1, int.MaxValue, ErrorMessage = "Seleccione a mesa de destino.")] int MesaDestinoId, [StringLength(1000)] string? Motivo, byte[]? RowVersion);
 
+/// <summary>Juntar a conta (pedido de mesa sem pagamentos) à conta aberta de outra mesa; versões lidas das duas contas.</summary>
+public record JuntarPedidos(
+    [Range(1, int.MaxValue, ErrorMessage = "Escolha a conta de destino.")] int PedidoDestinoId,
+    byte[]? RowVersion,
+    byte[]? RowVersionDestino,
+    [StringLength(1000)] string? Motivo);
+
 public record ActualizarEntrega(EstadoEntrega Estado, int? EstafetaId, byte[]? RowVersion);
 
 /// <summary>Passar a mesa (pedido aberto) a outro utilizador responsável, ex.: na mudança de turno.</summary>

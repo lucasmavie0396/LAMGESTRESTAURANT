@@ -15,6 +15,11 @@ export interface Zona {
   tabelaPreco?: string | null
   /** Postos (terminais) onde as mesas desta zona aparecem; vazio = todos. */
   postos?: number[]
+  /** Quadrícula da planta da sala (casas). */
+  plantaColunas?: number
+  plantaLinhas?: number
+  /** Versão da planta, a enviar ao gravar (409 se outra pessoa gravou entretanto). */
+  plantaVersao?: number
 }
 
 export interface Mesa {
@@ -32,6 +37,38 @@ export interface Mesa {
   /** Utilizador responsável pelo pedido aberto (quem abriu a mesa, ou a quem foi passada). */
   responsavelId?: number | null
   responsavel?: string | null
+  /** Posição na planta da zona (casa do canto superior esquerdo); null = só aparece na lista. */
+  plantaX?: number | null
+  plantaY?: number | null
+  plantaLargura?: number
+  plantaAltura?: number
+  plantaRedonda?: boolean
+  /** Quadrícula da planta da zona da mesa. */
+  zonaColunas?: number
+  zonaLinhas?: number
+}
+
+export type TipoElementoPlanta = 'Parede' | 'Balcao' | 'Porta' | 'Janela' | 'CasaBanho' | 'Cozinha' | 'Planta' | 'Texto'
+
+/** Elemento de referência da planta (não é mesa), em casas. */
+export interface ElementoPlanta {
+  id?: number
+  tipo: TipoElementoPlanta
+  x: number
+  y: number
+  largura: number
+  altura: number
+  texto: string | null
+}
+
+/** Planta de uma zona (GET /api/zonas/plantas): quadrícula, fundo e elementos; as mesas vêm de /api/mesas. */
+export interface PlantaZona {
+  zonaId: number
+  colunas: number
+  linhas: number
+  versao: number
+  fundoUrl: string | null
+  elementos: ElementoPlanta[]
 }
 
 /** Sugestão para criar mesas em série numa zona (GET /api/mesas/serie/sugestao). */

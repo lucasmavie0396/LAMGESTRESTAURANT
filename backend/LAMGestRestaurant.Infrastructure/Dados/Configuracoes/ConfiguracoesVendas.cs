@@ -81,6 +81,20 @@ public class ZonaConfig : IEntityTypeConfiguration<Zona>
         e.Property(x => x.PrefixoMesas).HasMaxLength(20);
         e.HasOne(x => x.TabelaPreco).WithMany().HasForeignKey(x => x.TabelaPrecoId).OnDelete(DeleteBehavior.Restrict);
         e.HasMany(x => x.Postos).WithOne().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Cascade);
+        // As zonas já existentes ficam com a quadrícula padrão.
+        e.Property(x => x.PlantaColunas).HasDefaultValue(Zona.PlantaPadraoColunas).HasSentinel(0);
+        e.Property(x => x.PlantaLinhas).HasDefaultValue(Zona.PlantaPadraoLinhas).HasSentinel(0);
+        e.Property(x => x.PlantaFundoUrl).HasMaxLength(500);
+        e.HasMany(x => x.ElementosPlanta).WithOne().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class ElementoPlantaConfig : IEntityTypeConfiguration<ElementoPlanta>
+{
+    public void Configure(EntityTypeBuilder<ElementoPlanta> e)
+    {
+        e.Property(x => x.Texto).HasMaxLength(60);
+        e.HasIndex(x => x.ZonaId);
     }
 }
 
@@ -125,6 +139,9 @@ public class MesaConfig : IEntityTypeConfiguration<Mesa>
         e.HasIndex(x => x.Nome).IsUnique();
         e.HasIndex(x => new { x.ZonaId, x.Estado });
         e.ToTable(t => t.HasCheckConstraint("CK_Mesas_Capacidade", "[Capacidade] > 0"));
+        // As mesas já existentes ficam com o tamanho padrão (e sem posição: só aparecem na lista até serem desenhadas).
+        e.Property(x => x.PlantaLargura).HasDefaultValue(Mesa.PlantaPadraoTamanho).HasSentinel(0);
+        e.Property(x => x.PlantaAltura).HasDefaultValue(Mesa.PlantaPadraoTamanho).HasSentinel(0);
     }
 }
 

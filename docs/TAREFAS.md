@@ -843,3 +843,24 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Configurações → Licença: última verificação e «Verificar agora» (`POST api/licenca/verificar`)
 - [x] Gerador abre só com o código de acesso (o do instalador, só PBKDF2 no programa; 5 tentativas); `--emitir` e `--criar-chaves` também o pedem
 - [x] Testes `LicencaSuspensaoTests`, `FormatoEstadoClienteTests` e do gerador (`GeradorTests`)
+
+## Planta da sala por zonas — fase 1 (11/12/2026)
+- [x] Migration aditiva `PlantaSala`: zona com quadrícula (`PlantaColunas` 24 × `PlantaLinhas` 16 por omissão, `PlantaVersao`); mesa com posição (`PlantaX`/`PlantaY`, vazio = por desenhar), tamanho em casas (2 × 2) e `PlantaRedonda`
+- [x] `PUT api/zonas/{id}/planta` (mesas.gerir): recusa mesas de outra zona, fora da quadrícula, sobrepostas (diz quais) ou com uma só coordenada; versão antiga → 409; só altera as mesas que mudaram; auditoria `zona.planta`; avisa os postos (`mesasAlteradas`). Mudar a mesa de zona tira-a da planta
+- [x] Mesas → «Gerir mesas e zonas» → «Desenhar sala»: zona, tamanho da quadrícula, mesas «por desenhar» (tocar põe no primeiro lugar livre), arrastar ou setas para mover, largura/altura, redonda, «Retirar da planta», «Desfazer alterações»; sobreposições e mesas fora a vermelho bloqueiam a gravação
+- [x] POS «Iniciar venda»: escolha «Lista | Planta» (só aparece com mesas desenhadas; a lista continua por omissão; a escolha fica no aparelho); na planta, as mesas mantêm as cores do estado, o total e o responsável; as não desenhadas aparecem por baixo
+- [x] Testes `PlantaSalaTests` (xUnit) e `PlantaSala.test.tsx` (Vitest)
+
+## Planta da sala — fase 2: elementos e foto de fundo (11/12/2026)
+- [x] Migration aditiva `PlantaElementos`: tabela `ElementosPlanta` (parede, balcão, porta, janela, casa de banho, cozinha, planta/vaso, texto; posição e tamanho em casas, texto até 60) e `Zona.PlantaFundoUrl`
+- [x] `PUT api/zonas/{id}/planta` também grava os elementos (substituem os anteriores; sem lista ficam os que estão) e o fundo (só imagens carregadas no sistema); recusa elementos fora da planta, por cima de mesas, «Texto» sem texto e mais de 300; `GET api/zonas/plantas` para o POS, Mesas, Reservas e editor
+- [x] Foto de fundo: `POST api/imagens/carregar?uso=planta` com a permissão de gerir mesas (até 1920 píxeis)
+- [x] Editor: «Acrescentar» cada elemento no primeiro lugar livre, arrastar/setas, largura, altura, texto, «Rodar 90°» (também nas mesas), «Apagar»; «Foto de fundo», «Trocar foto de fundo», «Retirar foto»; elementos por cima de mesas a vermelho bloqueiam
+- [x] Planta (com fundo e elementos) também na página Mesas, com a mesma escolha «Lista | Planta»; tocar numa mesa abre-a no POS
+
+## Planta da sala — fase 3: acções na planta (11/12/2026)
+- [x] POS (planta): arrastar uma mesa ocupada (própria, ou de outros com pos.mesas-outros; com pos.transferir-mesa) para uma mesa livre transfere a conta; para uma ocupada, «Juntar contas», com confirmação e motivo opcional
+- [x] `POST api/pedidos/{id}/juntar` (pos.transferir-mesa): versões lidas das duas contas (409); só contas de mesa abertas e sem pagamentos válidos; os produtos (também os cancelados), o desconto da conta e as pessoas passam para a conta de destino; a origem fica no estado novo `Junto` (não se apaga, não é venda nem anulação) e a mesa livre; histórico nas duas contas e auditoria `pedido.juntar`
+- [x] Reservas: escolha «Lista | Planta»; a planta mostra as mesas reservadas à hora escolhida (cliente e hora) e as livres; tocar numa livre abre «Nova reserva» com a mesa e a hora
+- [x] Testes `PlantaSalaTests` (elementos/fundo, juntar contas) e `PlantaSala.test.tsx` (editor de elementos, arrastar para juntar, planta das reservas)
+- [ ] Verificação manual no browser e no tablet (arrastar com o dedo no editor e no POS)

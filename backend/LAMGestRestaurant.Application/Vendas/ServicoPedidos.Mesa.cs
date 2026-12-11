@@ -70,6 +70,56 @@ public partial class ServicoPedidos
         return await ObterAsync(id);
     }
 
+    /// <summary>
+    /// «Juntar contas»: os produtos da conta <paramref name="id"/> (todos, também os cancelados, para o histórico ficar junto) passam
+    /// para a conta aberta de outra mesa, com o desconto da conta e as pessoas. A conta de origem fica «Junto» (não se apaga, não é
+    /// venda nem anulação) e a mesa fica livre. Recusa contas com pagamentos (receba ou anule primeiro).
+    /// </summary>
+    public async Task<PedidoDto> JuntarAsync(int id, JuntarPedidos dados)
+    {
+        if (!actual.TemPermissao(Permissoes.PosTransferirMesa))
+            throw new AcessoNegadoException("Não tem permissão para juntar contas de mesas.");
+        if (id == dados.PedidoDestinoId)
+            throw new RegraNegocioException("Escolha a conta de outra mesa.");
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        var origem = await CarregarAbertoAsync(id, dados.RowVersion);
+        var destino = await CarregarAbertoAsync(dados.PedidoDestinoId, dados.RowVersionDestino);
+        if (origem.Tipo != TipoPedido.Mesa || destino.Tipo != TipoPedido.Mesa || origem.MesaId is null || destino.MesaId is null)
+            throw new RegraNegocioException("Só se juntam contas de mesas.");
+        var nomes = await db.Mesas.Where(m => m.Id == origem.MesaId || m.Id == destino.MesaId).ToDictionaryAsync(m => m.Id, m => m.Nome);
+        var (mesaOrigem, mesaDestino) = (nomes[origem.MesaId.Value], nomes[destino.MesaId.Value]);
+        if (await db.Pagamentos.AnyAsync(p => p.PedidoId == id && p.Estado == EstadoPagamento.Valido))
+            throw new RegraNegocioException($"A conta da mesa {mesaOrigem} tem pagamentos registados: receba o resto ou anule-os antes de a juntar.");
+
+        // A conta muda no próprio produto (chave e navegação): o EF vê a mudança de conta, e não um produto órfão.
+        foreach (var item in origem.Itens.ToList())
+        {
+            item.PedidoId = destino.Id;
+            item.Pedido = destino;
+            origem.Itens.Remove(item);
+            destino.Itens.Add(item);
+        }
+        destino.Desconto += origem.Desconto;
+        destino.NumeroPessoas += origem.NumeroPessoas;
+        origem.Desconto = 0;
+        CalculoPedido.Recalcular(origem);
+        CalculoPedido.Recalcular(destino);
+        var motivo = Limpar(dados.Motivo);
+        origem.Estado = EstadoPedido.Junto;
+        origem.FechadoEmUtc = Agora;
+        origem.MotivoCancelamento = $"Junta à conta {destino.Numero} (mesa {mesaDestino})" + (motivo is null ? "" : $": {motivo}");
+        await LibertarMesaAsync(origem);
+        Historico(origem, "juntar", EstadoPedido.Aberto.ToString(), EstadoPedido.Junto.ToString(), origem.MotivoCancelamento);
+        Historico(destino, "juntar", mesaOrigem, mesaDestino, $"Recebeu a conta {origem.Numero} (mesa {mesaOrigem})" + (motivo is null ? "" : $": {motivo}"));
+        auditoria.Registar("pedido.juntar", "Pedido", destino.Id, new { De = origem.Numero, Para = destino.Numero, MesaDe = mesaOrigem, MesaPara = mesaDestino, destino.Total, Motivo = motivo });
+        await db.SaveChangesAsync();
+        await transacao.CommitAsync();
+        await notificador.PedidoAlteradoAsync(id, true);
+        await notificador.PedidoAlteradoAsync(destino.Id, true);
+        await notificador.MesasAlteradasAsync();
+        return await ObterAsync(destino.Id);
+    }
+
     /// <summary>Passa a mesa a outro responsável (ex.: mudança de turno). Exige pos.mesas-outros; fica no histórico e na auditoria.</summary>
     public async Task<PedidoDto> PassarResponsavelAsync(int id, PassarResponsavel dados)
     {

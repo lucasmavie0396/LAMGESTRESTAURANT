@@ -87,7 +87,7 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
             <p className="text-xs text-slate-500">
               {pedido.numero}
               {pedido.estado !== 'Aberto' && <> · <strong className={pedido.estado === 'Pago' ? 'text-green-700' : pedido.estado === 'ConsumoInterno' ? 'text-amber-700' : 'text-red-700'}>
-                {pedido.estado === 'ConsumoInterno' ? 'Consumo interno' : pedido.estado === 'Descartado' ? 'Fechada sem pedido' : pedido.estado}</strong></>}
+                {pedido.estado === 'ConsumoInterno' ? 'Consumo interno' : pedido.estado === 'Descartado' ? 'Fechada sem pedido' : pedido.estado === 'Junto' ? 'Junta a outra mesa' : pedido.estado}</strong></>}
               {pedido.estadoEntrega && pedido.estado === 'Aberto' && ` · ${pedido.estadoEntrega}`}
             </p>
           )}

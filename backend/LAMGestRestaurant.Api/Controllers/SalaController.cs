@@ -30,6 +30,16 @@ public class ZonasController(ServicoSala servico) : ControllerBase
     [ExigePermissao(Permissoes.MesasGerir)]
     public Task<ZonaDto> Editar(int id, GuardarZona dados) => servico.EditarZonaAsync(id, dados);
 
+    /// <summary>Plantas das zonas activas: quadrícula, fundo e elementos (paredes, balcão, portas...).</summary>
+    [HttpGet("plantas")]
+    [ExigeAlgumaPermissao(Permissoes.MesasVer, Permissoes.MesasGerir, Permissoes.PosUsar)]
+    public Task<IReadOnlyList<PlantaZonaDto>> Plantas(CancellationToken ct) => servico.ListarPlantasAsync(ct);
+
+    /// <summary>Grava a planta da sala da zona (quadrícula, fundo, elementos e posição das mesas).</summary>
+    [HttpPut("{id:int}/planta")]
+    [ExigePermissao(Permissoes.MesasGerir)]
+    public Task<ZonaDto> GuardarPlanta(int id, GuardarPlanta dados) => servico.GuardarPlantaAsync(id, dados);
+
     [HttpPost("{id:int}/activo")]
     [ExigePermissao(Permissoes.MesasGerir)]
     public async Task<IActionResult> DefinirActiva(int id, AlterarActivo dados)

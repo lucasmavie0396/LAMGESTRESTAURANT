@@ -13,6 +13,10 @@ import { DialogoMotivo } from '../pos/Dialogos'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista } from '../../utils/exportarLista'
 import { COLUNAS_RESERVAS } from '../../utils/colunasListas'
+import { EscolhaVistaMesas } from '../mesas/PlantaMesas'
+import { usePlantas } from '../../hooks/usePlantas'
+import { guardarVistaMesas, lerVistaMesas, type VistaMesas } from '../../utils/planta'
+import { PlantaReservas } from './PlantaReservas'
 
 const COR: Record<EstadoReserva, 'amarelo' | 'azul' | 'verde' | 'cinza' | 'vermelho'> = {
   Pendente: 'amarelo', Confirmada: 'azul', Chegada: 'verde', Concluida: 'cinza', Cancelada: 'vermelho',
@@ -31,10 +35,14 @@ export function PaginaReservas() {
   const navegar = useNavigate()
   const [dia, setDia] = useState(hojeIso)
   const [mostrarCanceladas, setMostrarCanceladas] = useState(false)
-  const [editar, setEditar] = useState<Reserva | 'nova' | null>(null)
+  const [editar, setEditar] = useState<Reserva | 'nova' | { mesa: Mesa; hora: string } | null>(null)
   const [cancelar, setCancelar] = useState<Reserva | null>(null)
   const lista = useDados(() => api.get<Reserva[]>('/api/reservas' + query({ desde: dia, ate: dia })), [dia])
   const mesas = useDados(() => api.get<Mesa[]>('/api/mesas'), [])
+  // Lista das reservas ou também a planta da sala à hora escolhida (só com mesas desenhadas); a escolha fica no aparelho.
+  const [vista, setVista] = useState<VistaMesas>(lerVistaMesas)
+  const temPlanta = !!mesas.dados?.some((m) => m.activo && m.plantaX != null)
+  const plantas = usePlantas(temPlanta && vista === 'planta')
 
   const mudarEstado = async (r: Reserva, estado: EstadoReserva, motivo: string | null = null) => {
     try {
@@ -67,6 +75,10 @@ export function PaginaReservas() {
         <span className="text-sm text-slate-600">{reservas.length} reservas · {pessoas} pessoas</span>
         <label className="ml-auto flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={mostrarCanceladas} onChange={(e) => setMostrarCanceladas(e.target.checked)} /> Mostrar canceladas</label>
       </div>
+      {temPlanta && <EscolhaVistaMesas vista={vista} aoMudar={(v) => { setVista(v); guardarVistaMesas(v) }} />}
+      {temPlanta && vista === 'planta' && lista.dados && mesas.dados && (
+        <PlantaReservas dia={dia} mesas={mesas.dados} plantas={plantas} reservas={lista.dados} aoReservar={(mesa, hora) => setEditar({ mesa, hora })} />
+      )}
       {lista.erro && <Alerta tipo="erro">{lista.erro}</Alerta>}
       {!lista.dados && !lista.erro && <Carregando />}
       {lista.dados && reservas.length === 0 && <Vazio texto={`Sem reservas para ${dataCurta(dia)}.`} />}
@@ -103,7 +115,8 @@ export function PaginaReservas() {
         ))}
       </ul>
       {editar && mesas.dados && (
-        <FormReserva reserva={editar === 'nova' ? undefined : editar} diaInicial={dia} mesas={mesas.dados}
+        <FormReserva reserva={editar === 'nova' || 'mesa' in editar ? undefined : editar} diaInicial={dia} mesas={mesas.dados}
+          escolha={editar !== 'nova' && 'mesa' in editar ? editar : undefined}
           aoFechar={(ok) => { setEditar(null); if (ok) void lista.recarregar() }} />
       )}
       {cancelar && (
@@ -114,17 +127,24 @@ export function PaginaReservas() {
   )
 }
 
-function FormReserva({ reserva, diaInicial, mesas, aoFechar }: { reserva?: Reserva; diaInicial: string; mesas: Mesa[]; aoFechar: (ok?: boolean) => void }) {
+function FormReserva({ reserva, diaInicial, mesas, escolha, aoFechar }: {
+  reserva?: Reserva
+  diaInicial: string
+  mesas: Mesa[]
+  /** Nova reserva a partir da planta: mesa e hora já escolhidas. */
+  escolha?: { mesa: Mesa; hora: string }
+  aoFechar: (ok?: boolean) => void
+}) {
   const avisos = useAvisos()
   const { podeGravar } = useLigacao()
-  const inicial = reserva ? utcParaLocal(reserva.inicioUtc) : { data: diaInicial, hora: '19:00' }
+  const inicial = reserva ? utcParaLocal(reserva.inicioUtc) : { data: diaInicial, hora: escolha?.hora ?? '19:00' }
   const [nome, setNome] = useState(reserva?.nomeCliente ?? '')
   const [telefone, setTelefone] = useState(reserva?.telefone ?? '')
   const [data, setData] = useState(inicial.data)
   const [hora, setHora] = useState(inicial.hora)
   const [duracao, setDuracao] = useState(reserva?.duracaoMinutos ?? 120)
-  const [pessoas, setPessoas] = useState(reserva?.numeroPessoas ?? 2)
-  const [mesaId, setMesaId] = useState<number | ''>(reserva?.mesaId ?? '')
+  const [pessoas, setPessoas] = useState(reserva?.numeroPessoas ?? Math.min(2, escolha?.mesa.capacidade ?? 2))
+  const [mesaId, setMesaId] = useState<number | ''>(reserva?.mesaId ?? escolha?.mesa.id ?? '')
   const [observacoes, setObservacoes] = useState(reserva?.observacoes ?? '')
   const [erro, setErro] = useState<string | null>(null)
   const [aGuardar, setAGuardar] = useState(false)

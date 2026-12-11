@@ -37,15 +37,21 @@ public class ImagensController(ServicoImagens imagens) : ControllerBase
     /// <summary>
     /// Imagens de produtos e o logótipo do estabelecimento (Configurações). Com <c>uso=fundo</c> (foto de fundo do ecrã de entrada,
     /// só com a permissão das configurações) a imagem fica com até 1920 píxeis, para não ficar desfocada no ecrã inteiro.
+    /// Com <c>uso=planta</c> (fundo da planta da sala, com a permissão de gerir mesas), também até 1920 píxeis.
     /// </summary>
     [HttpPost("carregar")]
-    [ExigeAlgumaPermissao(Permissoes.ProdutosGerir, Permissoes.ConfiguracoesGerir)]
+    [ExigeAlgumaPermissao(Permissoes.ProdutosGerir, Permissoes.ConfiguracoesGerir, Permissoes.MesasGerir)]
     [RequestSizeLimit(ServicoImagens.BytesMaximos + 64 * 1024)]
     public async Task<IActionResult> Carregar(IFormFile ficheiro, [FromQuery] string? uso, CancellationToken ct)
     {
         var fundo = string.Equals(uso, "fundo", StringComparison.Ordinal);
-        if (fundo && !User.HasClaim(Permissoes.ClaimType, Permissoes.ConfiguracoesGerir))
+        var planta = string.Equals(uso, "planta", StringComparison.Ordinal);
+        bool Tem(string permissao) => User.HasClaim(Permissoes.ClaimType, permissao);
+        if (fundo ? !Tem(Permissoes.ConfiguracoesGerir)
+            : planta ? !Tem(Permissoes.MesasGerir)
+            : !Tem(Permissoes.ProdutosGerir) && !Tem(Permissoes.ConfiguracoesGerir))
             return Forbid();
+        fundo |= planta;
         await using var conteudo = ficheiro.OpenReadStream();
         return Ok(await imagens.CarregarAsync(conteudo, ficheiro.FileName, ct, fundo ? ServicoImagens.LadoMaximoFundo : ServicoImagens.LadoMaximo));
     }

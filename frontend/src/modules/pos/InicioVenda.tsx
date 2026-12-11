@@ -47,7 +47,7 @@ export function InicioVenda({ mesas, erroMesas, podeGravar, opcoes, aoBalcao, ao
           <h3 className="mb-2 font-semibold">Mesas</h3>
           {erroMesas && <Alerta tipo="erro">{erroMesas}</Alerta>}
           {!mesas && !erroMesas && <Loader2 className="h-5 w-5 animate-spin text-primaria-600" aria-label="A carregar mesas" />}
-          {mesas && <GrelhaMesas mesas={mesas} aoEscolher={aoEscolherMesa} desactivado={!podeGravar} />}
+          {mesas && <GrelhaMesas mesas={mesas} aoEscolher={aoEscolherMesa} desactivado={!podeGravar} arrastarContas />}
         </div>
       )}
     </div>

@@ -36,6 +36,7 @@ public interface IAppDbContext
     DbSet<Zona> Zonas { get; }
     DbSet<ZonaPosto> ZonasPostos { get; }
     DbSet<Mesa> Mesas { get; }
+    DbSet<ElementoPlanta> ElementosPlanta { get; }
     DbSet<Reserva> Reservas { get; }
 
     DbSet<Pedido> Pedidos { get; }

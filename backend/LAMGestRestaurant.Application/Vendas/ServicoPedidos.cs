@@ -188,6 +188,7 @@ public partial class ServicoPedidos(
         EstadoPedido.Cancelado => "cancelado",
         EstadoPedido.ConsumoInterno => "fechado como consumo interno",
         EstadoPedido.Descartado => "fechado sem pedido",
+        EstadoPedido.Junto => "junto a outra conta",
         _ => "aberto",
     };
 }

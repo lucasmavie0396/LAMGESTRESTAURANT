@@ -2874,6 +2874,45 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.ToTable("MarcacoesAssiduidade", (string)null);
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sala.ElementoPlanta", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Altura")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Largura")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Texto")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("X")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Y")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ZonaId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZonaId");
+
+                    b.ToTable("ElementosPlanta");
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Sala.Mesa", b =>
                 {
                     b.Property<int>("Id")
@@ -2912,6 +2951,25 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.Property<DateTime?>("OcupadaDesdeUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("PlantaAltura")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<int>("PlantaLargura")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<bool>("PlantaRedonda")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("PlantaX")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PlantaY")
+                        .HasColumnType("int");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -3043,6 +3101,23 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<int>("Ordem")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlantaColunas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(24);
+
+                    b.Property<string>("PlantaFundoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("PlantaLinhas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(16);
+
+                    b.Property<int>("PlantaVersao")
                         .HasColumnType("int");
 
                     b.Property<string>("PrefixoMesas")
@@ -5509,6 +5584,15 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Navigation("Leitor");
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sala.ElementoPlanta", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Sala.Zona", null)
+                        .WithMany("ElementosPlanta")
+                        .HasForeignKey("ZonaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Sala.Mesa", b =>
                 {
                     b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
@@ -6118,6 +6202,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Sala.Zona", b =>
                 {
+                    b.Navigation("ElementosPlanta");
+
                     b.Navigation("Postos");
                 });
 

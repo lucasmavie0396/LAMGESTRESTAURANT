@@ -9,6 +9,10 @@ import { useSessao } from '../../contexts/SessaoContext'
 import { mesaDeOutro } from '../../utils/mesas'
 import { pesoNaUnidade, useBalanca } from '../../hooks/useBalanca'
 import { P } from '../../utils/permissoes'
+import { EscolhaVistaMesas, PlantaZona } from '../mesas/PlantaMesas'
+import { usePlantas } from '../../hooks/usePlantas'
+import { MoverConta } from './MoverConta'
+import { COLUNAS_PADRAO, guardarVistaMesas, LINHAS_PADRAO, lerVistaMesas, type VistaMesas } from '../../utils/planta'
 
 function Botoes({ aoCancelar, aoConfirmar, texto, aProcessar, desactivado, perigo }: {
   aoCancelar: () => void
@@ -249,11 +253,13 @@ export function DialogoMesa({ titulo, mesas, aoEscolher, aoFechar, apenasLivres 
 }
 
 /** Mesas agrupadas por zona, com a cor do estado (livre, ocupada, reservada, indisponível). */
-export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado }: {
+export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arrastarContas }: {
   mesas: Mesa[]
   aoEscolher: (mesa: Mesa) => void
   apenasLivres?: boolean
   desactivado?: boolean
+  /** Na planta, arrastar uma mesa ocupada para outra transfere (livre) ou junta (ocupada) as contas. */
+  arrastarContas?: boolean
 }) {
   const cores: Record<Mesa['estado'], string> = {
     Livre: 'border-green-300 bg-green-50',
@@ -263,32 +269,62 @@ export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado }: {
   }
   const { tem, utilizador } = useSessao()
   const zonas = [...new Set(mesas.map((m) => m.zonaNome))]
+  // Lista (a de sempre) ou planta da sala: a escolha fica neste aparelho. Só aparece com alguma mesa desenhada.
+  const [vista, setVista] = useState<VistaMesas>(lerVistaMesas)
+  const temPlanta = mesas.some((m) => m.plantaX != null)
+  const plantas = usePlantas(temPlanta && vista === 'planta')
+  const [mover, setMover] = useState<{ origem: Mesa; destino: Mesa } | null>(null)
+  const podeMover = arrastarContas && !desactivado && tem('pos.transferir-mesa')
+  const mudarVista = (v: VistaMesas) => {
+    setVista(v)
+    guardarVistaMesas(v)
+  }
+
+  const botao = (m: Mesa, naPlanta: boolean, redonda = false) => {
+    const desactivada = desactivado || m.estado === 'Indisponivel' || (apenasLivres && m.estado !== 'Livre')
+    const deOutro = mesaDeOutro(m, utilizador?.id, tem(P.posMesasOutros))
+    return (
+      <button key={m.id} type="button" disabled={desactivada} onClick={() => aoEscolher(m)} aria-label={naPlanta ? `Mesa ${m.nome}` : undefined}
+        className={`flex flex-col items-center justify-center overflow-hidden border-2 px-1 ${cores[m.estado]} disabled:cursor-not-allowed ${naPlanta ? `h-full w-full ${redonda ? 'rounded-full' : 'rounded-lg'}` : 'min-h-20 rounded-xl'}`}>
+        <span className={`${naPlanta ? 'text-base' : 'text-lg'} font-bold leading-tight`}>{m.nome}</span>
+        <span className="max-w-full truncate text-xs">{m.estado === 'Ocupada' ? (deOutro ? 'Ocupada' : formatarMoeda(m.totalAberto)) : m.estado === 'Indisponivel' ? 'Indisponível' : m.estado}</span>
+        {m.responsavel && (
+          <span className="flex max-w-full items-center gap-1 truncate text-[11px] text-slate-600">
+            {deOutro && <Lock className="h-3 w-3 shrink-0" aria-hidden />}{m.responsavel}
+          </span>
+        )}
+      </button>
+    )
+  }
+
   return (
     <>
       {mesas.length === 0 && <Alerta tipo="info">Não há mesas configuradas.</Alerta>}
-      {zonas.map((z) => (
-        <section key={z} className="mb-4">
-          <h3 className="mb-2 text-sm font-semibold text-slate-600">{z}</h3>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-            {mesas.filter((m) => m.zonaNome === z).map((m) => {
-              const desactivada = desactivado || m.estado === 'Indisponivel' || (apenasLivres && m.estado !== 'Livre')
-              const deOutro = mesaDeOutro(m, utilizador?.id, tem(P.posMesasOutros))
-              return (
-                <button key={m.id} type="button" disabled={desactivada} onClick={() => aoEscolher(m)}
-                  className={`flex min-h-20 flex-col items-center justify-center rounded-xl border-2 px-1 ${cores[m.estado]} disabled:cursor-not-allowed`}>
-                  <span className="text-lg font-bold">{m.nome}</span>
-                  <span className="text-xs">{m.estado === 'Ocupada' ? (deOutro ? 'Ocupada' : formatarMoeda(m.totalAberto)) : m.estado === 'Indisponivel' ? 'Indisponível' : m.estado}</span>
-                  {m.responsavel && (
-                    <span className="flex max-w-full items-center gap-1 truncate text-[11px] text-slate-600">
-                      {deOutro && <Lock className="h-3 w-3 shrink-0" aria-hidden />}{m.responsavel}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      ))}
+      {temPlanta && <EscolhaVistaMesas vista={vista} aoMudar={mudarVista} />}
+      {zonas.map((z) => {
+        const daZona = mesas.filter((m) => m.zonaNome === z)
+        const desenhadas = daZona.filter((m) => m.plantaX != null)
+        const naPlanta = temPlanta && vista === 'planta' && desenhadas.length > 0
+        const restantes = naPlanta ? daZona.filter((m) => m.plantaX == null) : daZona
+        return (
+          <section key={z} className="mb-4">
+            <h3 className="mb-2 text-sm font-semibold text-slate-600">{z}</h3>
+            {naPlanta && (
+              <PlantaZona mesas={desenhadas} colunas={desenhadas[0].zonaColunas ?? COLUNAS_PADRAO} linhas={desenhadas[0].zonaLinhas ?? LINHAS_PADRAO}
+                planta={plantas?.find((p) => p.zonaId === desenhadas[0].zonaId)}
+                rotulo={`Planta de ${z}`} mesa={(m, redonda) => botao(m, true, redonda)}
+                aoLargarSobre={podeMover ? (origem, destino) => setMover({ origem, destino }) : undefined}
+                podeArrastar={(m) => m.estado === 'Ocupada' && !mesaDeOutro(m, utilizador?.id, tem(P.posMesasOutros))} />
+            )}
+            {restantes.length > 0 && (
+              <div className={`grid grid-cols-3 gap-2 sm:grid-cols-5 ${naPlanta ? 'mt-2' : ''}`}>
+                {restantes.map((m) => botao(m, false))}
+              </div>
+            )}
+          </section>
+        )
+      })}
+      {mover && <MoverConta origem={mover.origem} destino={mover.destino} aoFechar={() => setMover(null)} />}
     </>
   )
 }
