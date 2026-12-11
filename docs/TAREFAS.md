@@ -870,3 +870,6 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] O POS lembra a zona entre vendas (voltar ao «Iniciar venda» continua na mesma zona); ao entrar de novo no POS começa nas zonas
 - [x] «Desenhar sala» → «Apagar planta» (com confirmação): mesas todas por desenhar (não se apagam), sem elementos nem fundo, quadrícula 24 × 16; só fica apagada ao gravar («Desfazer alterações» antes); auditoria `zona.planta-apagada`
 - [x] Testes Vitest (zonas primeiro, apagar planta), xUnit (auditoria da planta apagada) e E2E ajustados (`escolherMesaNaZona`)
+
+## Tamanho do sistema 75% e 80% (11/12/2026)
+- [x] Configurações → Postos → Ecrã: «Tamanho do sistema» também com 80% (bem mais pequeno) e 75% (muito mais pequeno), também em modo táctil; validado no servidor (`ServicoPostos.Escalas`)

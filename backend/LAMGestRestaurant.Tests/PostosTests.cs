@@ -68,7 +68,8 @@ public class PostosTests(AplicacaoTeste app)
     {
         var c = await CenarioVenda.CriarAsync(app);
         var terminal = c.Sessao.TerminalId;
-        await c.Gerente.Put($"{Postos}/{terminal}/ecra", new EcraPostoDto(true, 80)).Esperar(HttpStatusCode.UnprocessableEntity);
+        await c.Gerente.Put($"{Postos}/{terminal}/ecra", new EcraPostoDto(true, 70)).Esperar(HttpStatusCode.UnprocessableEntity);
+        await c.Gerente.Put($"{Postos}/{terminal}/ecra", new EcraPostoDto(true, 75)).Esperar(HttpStatusCode.NoContent);
         await c.Gerente.Put($"{Postos}/{terminal}/ecra", new EcraPostoDto(true, 110)).Esperar(HttpStatusCode.NoContent);
 
         var pos = await app.ClienteComPermissoesAsync(Permissoes.PosUsar);

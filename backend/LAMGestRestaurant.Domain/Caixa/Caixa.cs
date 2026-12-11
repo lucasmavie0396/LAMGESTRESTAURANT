@@ -47,7 +47,7 @@ public class Terminal : Entidade, IDesactivavel
     public string? AgentePortas { get; set; }
     public string? AgenteEcras { get; set; }
 
-    /// <summary>Ecrã do posto: modo táctil (botões e letra maiores) e tamanho do sistema em % (90, 100, 110 ou 125), aplicados pelo navegador do posto.</summary>
+    /// <summary>Ecrã do posto: modo táctil (botões e letra maiores) e tamanho do sistema em % (75, 80, 90, 100, 110 ou 125), aplicados pelo navegador do posto.</summary>
     public bool EcraTactil { get; set; }
     public int EcraEscala { get; set; } = 100;
 

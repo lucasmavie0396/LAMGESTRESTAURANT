@@ -5,7 +5,7 @@
  */
 export interface EcraPosto { tactil: boolean; escala: number }
 
-export const ESCALAS = [90, 100, 110, 125] as const
+export const ESCALAS = [75, 80, 90, 100, 110, 125] as const
 export const ECRA_NORMAL: EcraPosto = { tactil: false, escala: 100 }
 const CHAVE = 'lamgest.ecraPosto'
 

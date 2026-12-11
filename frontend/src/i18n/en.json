@@ -2417,7 +2417,7 @@
 "Talões dos pratos enviados à cozinha":"Tickets for the dishes sent to the kitchen",
 "Tamanho de cada etiqueta do rolo e os dados do produto que aparecem nela, pela ordem indicada. O código de barras usa o do produto ou, sem ele, o código interno (o leitor do POS lê os dois).":"Size of each label on the roll and the product data that appears on it, in the order indicated. The barcode uses the product's one or, without it, the internal code (the POS reader reads both).",
 "Tamanho do sistema":"System size",
-"Tamanho inválido: escolha 90%, 100%, 110% ou 125%.":"Invalid size: choose 90%, 100%, 110% or 125%.",
+"Tamanho inválido: escolha 75%, 80%, 90%, 100%, 110% ou 125%.":"Invalid size: choose 75%, 80%, 90%, 100%, 110% or 125%.",
 "Também pode passar um produto no leitor de código de barras.":"You can also scan a product with the barcode reader.",
 "Também serve num tablet virado para o cliente (na mesma rede, com o endereço do servidor em vez de «localhost»).":"It also works on a tablet facing the customer (on the same network, with the server address instead of «localhost»).",
 "Taxa":"Fee",

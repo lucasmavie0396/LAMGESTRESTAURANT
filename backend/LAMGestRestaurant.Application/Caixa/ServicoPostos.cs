@@ -26,7 +26,7 @@ public sealed record PostoEstadoDto(
 /// <summary>Ecrã do posto: modo táctil e tamanho do sistema em % (o navegador do posto recebe-o no sinal de presença).</summary>
 public sealed record EcraPostoDto(bool Tactil, int Escala)
 {
-    public static readonly int[] Escalas = [90, 100, 110, 125];
+    public static readonly int[] Escalas = [75, 80, 90, 100, 110, 125];
 }
 
 /// <summary>Código de emparelhamento dos tablets: só é mostrado quando é gerado.</summary>
@@ -77,7 +77,7 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
     {
         var t = await db.Terminais.FirstOrDefaultAsync(x => x.Id == terminalId, ct) ?? throw new NaoEncontradoException("Posto não encontrado.");
         if (!EcraPostoDto.Escalas.Contains(dados.Escala))
-            throw new RegraNegocioException("Tamanho inválido: escolha 90%, 100%, 110% ou 125%.");
+            throw new RegraNegocioException("Tamanho inválido: escolha 75%, 80%, 90%, 100%, 110% ou 125%.");
         if (t.EcraTactil == dados.Tactil && t.EcraEscala == dados.Escala)
             return;
         auditoria.Registar("posto.ecra", "Terminal", t.Id, new { t.Nome, t.Numero, Antes = new { Tactil = t.EcraTactil, Escala = t.EcraEscala }, Depois = dados });

@@ -9,7 +9,7 @@ import type { PostoEstado } from '../../types/api'
 import { ECRA_NORMAL, ESCALAS, definirEcraPosto } from '../../utils/ecraPosto'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 
-const NOMES_ESCALA: Record<number, string> = { 90: '90% (mais pequeno)', 100: '100% (normal)', 110: '110% (maior)', 125: '125% (muito maior)' }
+const NOMES_ESCALA: Record<number, string> = { 75: '75% (muito mais pequeno)', 80: '80% (bem mais pequeno)', 90: '90% (mais pequeno)', 100: '100% (normal)', 110: '110% (maior)', 125: '125% (muito maior)' }
 
 /** Ecrã do posto: modo táctil e tamanho do sistema (ex.: monitores tácteis de 15" a 1024x768). */
 export function ConfigurarEcra({ posto, aoFechar }: { posto: PostoEstado; aoFechar: (gravado?: boolean) => void }) {
