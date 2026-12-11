@@ -96,8 +96,17 @@ public class PlantaSalaTests(AplicacaoTeste app)
         planta = (await gerente.Obter<List<PlantaZonaDto>>("/api/zonas/plantas")).Single(p => p.ZonaId == zona.Id);
         Assert.Null(planta.FundoUrl);
         Assert.Equal(TipoElementoPlanta.Cozinha, Assert.Single(planta.Elementos).Tipo);
-        await using var db = app.CriarContexto();
-        Assert.Equal(1, await db.ElementosPlanta.CountAsync(e => e.ZonaId == zona.Id));
+        await using (var db = app.CriarContexto())
+            Assert.Equal(1, await db.ElementosPlanta.CountAsync(e => e.ZonaId == zona.Id));
+
+        // Apagar a planta: sem mesas desenhadas, elementos nem fundo; a mesa fica (por desenhar) e a auditoria diz «planta apagada».
+        await gerente.Put($"/api/zonas/{zona.Id}/planta", new GuardarPlanta(3, 24, 16, [new(mesa.Id, null, null, 2, 2, false)], [], null)).Esperar(HttpStatusCode.OK);
+        Assert.Null((await gerente.Obter<MesaDto>($"/api/mesas/{mesa.Id}")).PlantaX);
+        await using (var db = app.CriarContexto())
+        {
+            Assert.Equal(0, await db.ElementosPlanta.CountAsync(e => e.ZonaId == zona.Id));
+            Assert.True(await db.RegistosAuditoria.AnyAsync(r => r.Accao == "zona.planta-apagada" && r.EntidadeId == zona.Id.ToString()));
+        }
 
         // O empregado de mesa vê a planta (POS) mas não carrega fotos para ela.
         var (garcom, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Garcom);

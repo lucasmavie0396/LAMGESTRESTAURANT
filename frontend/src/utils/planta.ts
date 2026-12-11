@@ -70,3 +70,16 @@ export function reservaNaHora(reservas: Reserva[], mesaId: number, instanteUtc: 
     return instanteUtc >= inicio && instanteUtc < inicio + r.duracaoMinutos * 60_000
   })
 }
+
+/** Zona com as suas mesas, pela ordem em que as mesas vêm do servidor (ordem das zonas). */
+export interface ZonaDasMesas { id: number; nome: string; mesas: Mesa[] }
+
+export function zonasDasMesas(mesas: Mesa[]): ZonaDasMesas[] {
+  const zonas = new Map<number, ZonaDasMesas>()
+  for (const m of mesas) {
+    const z = zonas.get(m.zonaId) ?? { id: m.zonaId, nome: m.zonaNome, mesas: [] }
+    z.mesas.push(m)
+    zonas.set(m.zonaId, z)
+  }
+  return [...zonas.values()]
+}

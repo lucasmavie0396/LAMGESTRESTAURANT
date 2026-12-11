@@ -2,13 +2,13 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
-import { entrar, criar, abrirSessaoCaixa, prepararRestaurante, ean13 } from './ajudas'
+import { entrar, criar, abrirSessaoCaixa, prepararRestaurante, ean13, escolherMesaNaZona } from './ajudas'
 
 test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', async ({ page, context }) => {
   test.setTimeout(150_000)
   await entrar(page)
   await expect(page.getByText('Ligado ao servidor')).toBeVisible()
-  const { mesa, terminal } = await prepararRestaurante(page.request, 'A')
+  const { mesa, terminal, zona } = await prepararRestaurante(page.request, 'A')
   await page.evaluate((id) => localStorage.setItem('lamgest.terminalId', String(id)), terminal.id)
 
   // Ecrã da cozinha aberto noutro separador, como num posto dedicado.
@@ -18,7 +18,7 @@ test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', asy
 
   await page.goto('/pos')
   await page.getByRole('button', { name: 'Mesa', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${mesa.nome}`) }).click()
+  await escolherMesaNaZona(page.getByRole('dialog'), zona, new RegExp(`^${mesa.nome}`))
   await page.getByRole('button', { name: /Frango A/ }).click()
   const painel = page.getByLabel('Pedido actual')
   await expect(painel.getByText(`Mesa ${mesa.nome}`)).toBeVisible()
@@ -79,14 +79,14 @@ test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Deliver
   await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }))
   await entrar(page)
   await expect(page.getByText('Ligado ao servidor')).toBeVisible()
-  const { mesa } = await prepararRestaurante(page.request, 'B', false)
+  const { mesa, zona } = await prepararRestaurante(page.request, 'B', false)
 
   await page.goto('/pos')
   await expect(page.getByRole('heading', { name: 'Iniciar venda' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Frango B/ })).toHaveCount(0)
 
   // Mesa escolhida directamente no mapa do ecrã inicial.
-  await page.getByRole('button', { name: new RegExp(`^${mesa.nome}\\s*Livre`) }).click()
+  await escolherMesaNaZona(page.locator('body'), zona, new RegExp(`^${mesa.nome}\\s*Livre`))
   const painel = page.getByLabel('Pedido actual')
   await expect(painel.getByText(`Mesa ${mesa.nome} (novo)`)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mesa', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -470,13 +470,13 @@ test('ecrã táctil: teclado no ecrã na pesquisa e comentários dos produtos e 
   test.setTimeout(150_000)
   await entrar(page)
   await expect(page.getByText('Ligado ao servidor')).toBeVisible()
-  const { mesa } = await prepararRestaurante(page.request, 'K', false)
+  const { mesa, zona } = await prepararRestaurante(page.request, 'K', false)
   // Posto sem teclado físico: o teclado no ecrã fica sempre activo.
   await page.getByRole('combobox').filter({ hasText: 'Teclado: Automático' }).selectOption('sempre')
 
   await page.goto('/pos')
   await page.getByRole('button', { name: 'Mesa', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${mesa.nome}`) }).click()
+  await escolherMesaNaZona(page.getByRole('dialog'), zona, new RegExp(`^${mesa.nome}`))
   const teclado = page.getByRole('group', { name: 'Teclado no ecrã' })
   await page.getByRole('searchbox', { name: 'Pesquisar produto' }).click()
   await expect(teclado).toBeVisible()
@@ -816,16 +816,16 @@ test('conta sem nada enviado: fechar sem pedido liberta a mesa; ao sair do pedid
   test.setTimeout(240_000)
   await entrar(page)
   await expect(page.getByText('Ligado ao servidor')).toBeVisible()
-  const { mesa, terminal } = await prepararRestaurante(page.request, 'F', false)
+  const { mesa, terminal, zona: sala } = await prepararRestaurante(page.request, 'F', false)
   const zona = await criar<{ id: number }>(page.request, '/api/zonas', { nome: 'Esplanada F', ordem: 0 })
   const outra = await criar<{ id: number; nome: string }>(page.request, '/api/mesas', { nome: 'XF2', zonaId: zona.id, capacidade: 4, rowVersion: null })
   await page.evaluate((id) => localStorage.setItem('lamgest.terminalId', String(id)), terminal.id)
   const estadoMesa = async (id: number) => ((await (await page.request.get(`/api/mesas/${id}`)).json()) as { estado: string }).estado
   const abertoDaMesa = async (id: number) =>
     ((await (await page.request.get(`/api/pedidos?estado=Aberto&mesaId=${id}&tamanho=1`)).json()) as { itens: { id: number; itensPorEnviar: number }[] }).itens[0]
-  const escolherMesa = async (nome: string) => {
+  const escolherMesa = async (nome: string, nomeZona = sala) => {
     await page.getByRole('button', { name: 'Mesa', exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${nome}`) }).click()
+    await escolherMesaNaZona(page.getByRole('dialog'), nomeZona, new RegExp(`^${nome}`))
   }
   const painel = page.getByLabel('Pedido actual')
 
@@ -853,7 +853,7 @@ test('conta sem nada enviado: fechar sem pedido liberta a mesa; ao sair do pedid
   await escolherMesa(mesa.nome)
   await page.getByRole('button', { name: /Frango F/ }).click()
   await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 30_000 })
-  await escolherMesa(outra.nome)
+  await escolherMesa(outra.nome, 'Esplanada F')
   await expect(page.getByText(`Mesa ${mesa.nome}: pedido enviado (1 produto).`)).toBeVisible({ timeout: 30_000 })
   expect((await abertoDaMesa(mesa.id)).itensPorEnviar).toBe(0)
 

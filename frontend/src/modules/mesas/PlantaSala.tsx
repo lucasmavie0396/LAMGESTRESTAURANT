@@ -104,6 +104,19 @@ function EditorZona({ zona, zonas, planta, mesas, aoMudarZona, aoFechar, aoGuard
   }
   const mudar = <T,>(definir: (v: T) => void) => (v: T) => { definir(v); setAlterado(true) }
 
+  /** Planta mal feita: tudo por desenhar, sem elementos nem fundo, quadrícula padrão. Só fica apagada ao gravar (antes, «Desfazer»). */
+  const apagarPlanta = () => {
+    if (!window.confirm(`Apagar a planta de ${zona.nome}? As mesas não são apagadas: ficam todas «por desenhar». Só fica apagada quando gravar.`)) return
+    setPosicoes((actual) => Object.fromEntries(Object.entries(actual).map(([id, p]) => [id, { ...p, x: null, y: null }])))
+    setElementos([])
+    setFundo(null)
+    setColunas(COLUNAS_PADRAO)
+    setLinhas(LINHAS_PADRAO)
+    setSel(null)
+    setAlterado(true)
+  }
+  const temDesenho = mesas.some((m) => posicoes[m.id]?.x != null) || elementos.length > 0 || fundo !== null
+
   const alterarMesa = (id: number, p: Partial<Posicao>) => {
     setPosicoes((actual) => ({ ...actual, [id]: { ...actual[id], ...p } }))
     setAlterado(true)
@@ -287,6 +300,9 @@ function EditorZona({ zona, zonas, planta, mesas, aoMudarZona, aoFechar, aoGuard
               {fundo ? 'Trocar foto de fundo' : 'Foto de fundo'}
             </button>
             {fundo && <button type="button" className="btn-secundario" onClick={() => mudar(setFundo)(null)}>Retirar foto</button>}
+            <button type="button" className="btn-secundario text-red-700" disabled={!temDesenho} onClick={apagarPlanta}>
+              <Trash2 className="h-4 w-4" aria-hidden /> Apagar planta
+            </button>
           </div>
           <p className="flex-1 text-sm text-slate-600">
             Toque numa mesa «por desenhar» para a pôr na planta; arraste as mesas e os elementos (ou use as setas) para os mudar de sítio.

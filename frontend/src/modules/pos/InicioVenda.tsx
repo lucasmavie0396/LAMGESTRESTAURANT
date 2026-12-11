@@ -4,7 +4,7 @@ import type { Mesa, OpcoesPos } from '../../types/api'
 import { GrelhaMesas } from './Dialogos'
 
 /** Início da venda: Balcão, a mesa (directamente no mapa) ou um pedido Take Away / Delivery, conforme as configurações. */
-export function InicioVenda({ mesas, erroMesas, podeGravar, opcoes, aoBalcao, aoEscolherMesa, aoEscolherEntrega }: {
+export function InicioVenda({ mesas, erroMesas, podeGravar, opcoes, aoBalcao, aoEscolherMesa, aoEscolherEntrega, zonaId, aoMudarZona }: {
   mesas: Mesa[] | null
   erroMesas: string | null
   podeGravar: boolean
@@ -12,6 +12,9 @@ export function InicioVenda({ mesas, erroMesas, podeGravar, opcoes, aoBalcao, ao
   aoBalcao: () => void
   aoEscolherMesa: (mesa: Mesa) => void
   aoEscolherEntrega: (tipo: 'TakeAway' | 'Delivery') => void
+  /** Zona escolhida (guardada pelo POS entre vendas). */
+  zonaId?: number | null
+  aoMudarZona?: (zonaId: number | null) => void
 }) {
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto rounded-xl bg-superficie p-4 ring-1 ring-slate-200">
@@ -47,7 +50,7 @@ export function InicioVenda({ mesas, erroMesas, podeGravar, opcoes, aoBalcao, ao
           <h3 className="mb-2 font-semibold">Mesas</h3>
           {erroMesas && <Alerta tipo="erro">{erroMesas}</Alerta>}
           {!mesas && !erroMesas && <Loader2 className="h-5 w-5 animate-spin text-primaria-600" aria-label="A carregar mesas" />}
-          {mesas && <GrelhaMesas mesas={mesas} aoEscolher={aoEscolherMesa} desactivado={!podeGravar} arrastarContas />}
+          {mesas && <GrelhaMesas mesas={mesas} aoEscolher={aoEscolherMesa} desactivado={!podeGravar} arrastarContas zonaId={zonaId} aoMudarZona={aoMudarZona} />}
         </div>
       )}
     </div>

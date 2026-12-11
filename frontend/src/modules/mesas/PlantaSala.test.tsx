@@ -103,7 +103,7 @@ describe('planta da sala', () => {
 
     // Apagar a parede; retirar a foto.
     fireEvent.click(within(ficha).getByRole('button', { name: 'Elemento Parede' }))
-    fireEvent.click(within(ficha).getByRole('button', { name: /Apagar/ }))
+    fireEvent.click(within(ficha).getByRole('button', { name: /^Apagar$/ }))
     fireEvent.click(within(ficha).getByRole('button', { name: 'Retirar foto' }))
     await vi.waitFor(() => expect(within(ficha).getByRole('button', { name: 'Gravar planta' })).toBeEnabled())
     fireEvent.click(within(ficha).getByRole('button', { name: 'Gravar planta' }))
@@ -185,5 +185,49 @@ describe('planta da sala', () => {
 
     fireEvent.change(screen.getByLabelText('Mesas reservadas às'), { target: { value: '22:00' } })
     expect(screen.getByRole('button', { name: 'Reservar a mesa M1 às 22:00' })).toBeInTheDocument()
+  })
+  it('com várias zonas, o POS mostra primeiro as zonas; escolhida uma, só as mesas dela, com «Zonas» para voltar', () => {
+    servidorFalso({})
+    const escolher = vi.fn()
+    const mesas = [mesa(1, 'S1'), mesa(2, 'S2', { estado: 'Ocupada', totalAberto: 80 }), mesa(3, 'E1', { zonaId: 2, zonaNome: 'Esplanada' })]
+    desenhar(<AvisosProvider><GrelhaMesas mesas={mesas} aoEscolher={escolher} /></AvisosProvider>)
+    expect(screen.queryByText('S1')).not.toBeInTheDocument()
+    const salao = screen.getByRole('listitem', { name: 'Zona Salão' })
+    expect(salao).toHaveTextContent('2 mesas')
+    expect(salao).toHaveTextContent('1 livres')
+    expect(salao).toHaveTextContent('1 ocupadas')
+
+    fireEvent.click(screen.getByRole('listitem', { name: 'Zona Esplanada' }))
+    expect(screen.getByText('E1')).toBeInTheDocument()
+    expect(screen.queryByText('S1')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Salão' }))
+    fireEvent.click(screen.getByText('S1'))
+    expect(escolher).toHaveBeenCalledWith(mesas[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Zonas' }))
+    expect(screen.getByRole('list', { name: 'Zonas' })).toBeInTheDocument()
+  })
+
+  it('«Apagar planta» deixa todas as mesas por desenhar, sem elementos nem fundo, e só fica apagada ao gravar', async () => {
+    const { pedidos } = servidorFalso({
+      'GET /api/zonas/plantas': planta({ colunas: 30, fundoUrl: '/api/imagens/abc', elementos: [{ id: 7, tipo: 'Parede', x: 0, y: 7, largura: 10, altura: 1, texto: null }] }),
+      'PUT /api/zonas/1/planta': { id: 1 },
+    })
+    vi.stubGlobal('confirm', () => true)
+    const aoGuardar = vi.fn(async () => undefined)
+    desenhar(<AvisosProvider><PlantaSala zonas={zonas} mesas={[mesa(1, 'M1', { plantaX: 0, plantaY: 0 })]} aoFechar={() => undefined} aoGuardar={aoGuardar} /></AvisosProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: /Apagar planta/ }))
+    const ficha = screen.getByRole('dialog')
+    expect(within(ficha).getByRole('button', { name: 'Pôr a mesa M1 na planta' })).toBeInTheDocument()
+    expect(within(ficha).queryByRole('button', { name: 'Elemento Parede' })).not.toBeInTheDocument()
+    expect(within(ficha).getByRole('button', { name: /Apagar planta/ })).toBeDisabled()
+    expect(pedidos.some((p) => p.metodo === 'PUT')).toBe(false)
+
+    await vi.waitFor(() => expect(within(ficha).getByRole('button', { name: 'Gravar planta' })).toBeEnabled())
+    fireEvent.click(within(ficha).getByRole('button', { name: 'Gravar planta' }))
+    await vi.waitFor(() => expect(aoGuardar).toHaveBeenCalledTimes(1))
+    expect(pedidos.find((p) => p.metodo === 'PUT')!.corpo).toEqual({
+      versao: 4, colunas: 24, linhas: 16, fundoUrl: null, elementos: [],
+      mesas: [{ mesaId: 1, x: null, y: null, largura: 2, altura: 2, redonda: false }],
+    })
   })
 })

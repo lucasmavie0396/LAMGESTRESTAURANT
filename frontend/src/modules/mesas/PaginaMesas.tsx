@@ -19,8 +19,9 @@ import { COLUNAS_MESAS } from '../../utils/colunasListas'
 import { MesasEmSerie, SeletorModoMesa, type ModoNovaMesa } from './MesasEmSerie'
 import { PlantaSala } from './PlantaSala'
 import { EscolhaVistaMesas, PlantaZona } from './PlantaMesas'
+import { BarraZona, CartoesZonas } from './ZonasMesas'
 import { usePlantas } from '../../hooks/usePlantas'
-import { COLUNAS_PADRAO, guardarVistaMesas, LINHAS_PADRAO, lerVistaMesas, type VistaMesas } from '../../utils/planta'
+import { COLUNAS_PADRAO, guardarVistaMesas, LINHAS_PADRAO, lerVistaMesas, zonasDasMesas, type VistaMesas } from '../../utils/planta'
 
 const ESTILO_ESTADO: Record<EstadoMesa, { rotulo: string; cartao: string; ponto: string }> = {
   Livre: { rotulo: 'Livre', cartao: 'border-green-300 bg-green-50', ponto: 'bg-green-500' },
@@ -54,11 +55,16 @@ export function PaginaMesas() {
     return () => window.clearInterval(id)
   }, [])
 
-  const zonasVisiveis = (zonas.dados ?? []).filter((z) => zonaFiltro === 'todas' || z.id === zonaFiltro)
+  // Fora da gestão, com mais de uma zona com mesas: primeiro os cartões das zonas; ao escolher uma, só as mesas dessa zona.
+  const zonasComMesas = zonasDasMesas((mesas.dados ?? []).filter((m) => m.activo))
+  const porZonas = !modoGestao && zonasComMesas.length > 1
+  const zonaAberta = porZonas ? zonasComMesas.find((z) => z.id === zonaFiltro)?.id ?? null : null
+  const verCartoes = porZonas && zonaAberta === null
+  const zonasVisiveis = verCartoes ? [] : (zonas.dados ?? []).filter((z) => (porZonas ? z.id === zonaAberta : zonaFiltro === 'todas' || z.id === zonaFiltro))
   const contagem = (estado: EstadoMesa) => mesas.dados?.filter((m) => m.activo && m.estado === estado).length ?? 0
   // Lista (cartões) ou planta da sala; a escolha fica no aparelho e só aparece com alguma mesa desenhada (na gestão, sempre a lista).
   const [vista, setVista] = useState<VistaMesas>(lerVistaMesas)
-  const temPlanta = !modoGestao && !!mesas.dados?.some((m) => m.activo && m.plantaX != null)
+  const temPlanta = !modoGestao && !verCartoes && !!mesas.dados?.some((m) => m.activo && m.plantaX != null && zonasVisiveis.some((z) => z.id === m.zonaId))
   const plantas = usePlantas(temPlanta && vista === 'planta')
 
   return (
@@ -76,7 +82,11 @@ export function PaginaMesas() {
         </div>
       </div>
 
+      {porZonas && zonaAberta !== null && (
+        <BarraZona zonas={zonasComMesas} zonaId={zonaAberta} aoMudar={setZonaFiltro} aoVoltar={() => setZonaFiltro('todas')} />
+      )}
       <div className="flex flex-wrap items-center gap-2">
+        {!porZonas && (<>
         <button type="button" onClick={() => setZonaFiltro('todas')}
           className={`min-h-11 rounded-full px-4 text-sm font-medium ${zonaFiltro === 'todas' ? 'bg-primaria-600 text-white' : 'bg-superficie text-slate-700 ring-1 ring-slate-300'}`}>
           Todas
@@ -87,6 +97,7 @@ export function PaginaMesas() {
             {z.nome}
           </button>
         ))}
+        </>)}
         <div className="ml-auto flex flex-wrap gap-3 text-sm text-slate-600">
           {(Object.keys(ESTILO_ESTADO) as EstadoMesa[]).map((e) => (
             <span key={e} className="flex items-center gap-1.5">
@@ -98,6 +109,7 @@ export function PaginaMesas() {
 
       {temPlanta && <EscolhaVistaMesas vista={vista} aoMudar={(v) => { setVista(v); guardarVistaMesas(v) }} />}
       {(zonas.erro || mesas.erro) && <Alerta tipo="erro">{zonas.erro ?? mesas.erro}</Alerta>}
+      {verCartoes && <CartoesZonas zonas={zonasComMesas} aoEscolher={setZonaFiltro} mostrarTotal />}
       {(!zonas.dados || !mesas.dados) && !zonas.erro && !mesas.erro && <Carregando />}
 
       {modoGestao && zonas.dados && mesas.dados && (

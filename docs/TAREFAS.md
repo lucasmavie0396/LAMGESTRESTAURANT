@@ -864,3 +864,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Reservas: escolha «Lista | Planta»; a planta mostra as mesas reservadas à hora escolhida (cliente e hora) e as livres; tocar numa livre abre «Nova reserva» com a mesa e a hora
 - [x] Testes `PlantaSalaTests` (elementos/fundo, juntar contas) e `PlantaSala.test.tsx` (editor de elementos, arrastar para juntar, planta das reservas)
 - [ ] Verificação manual no browser e no tablet (arrastar com o dedo no editor e no POS)
+
+## Zonas primeiro e apagar a planta (11/12/2026)
+- [x] POS («Iniciar venda» e diálogo «Mesa»/«Transferir») e página Mesas (fora da gestão): com mais de uma zona, primeiro os cartões das zonas (mesas, livres, ocupadas, reservadas; em Mesas também o total em aberto); escolhida a zona, só as mesas dela, com «← Zonas» e as outras zonas para mudar com um toque; com uma só zona, as mesas aparecem logo
+- [x] O POS lembra a zona entre vendas (voltar ao «Iniciar venda» continua na mesma zona); ao entrar de novo no POS começa nas zonas
+- [x] «Desenhar sala» → «Apagar planta» (com confirmação): mesas todas por desenhar (não se apagam), sem elementos nem fundo, quadrícula 24 × 16; só fica apagada ao gravar («Desfazer alterações» antes); auditoria `zona.planta-apagada`
+- [x] Testes Vitest (zonas primeiro, apagar planta), xUnit (auditoria da planta apagada) e E2E ajustados (`escolherMesaNaZona`)

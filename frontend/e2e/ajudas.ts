@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { CREDENCIAIS } from './comum.mjs'
 
 export function credenciais(): { utilizador: string; palavraPasse: string; licencaRenovada: string } {
@@ -52,7 +52,16 @@ export async function prepararRestaurante(request: APIRequestContext, sufixo: st
   const terminal = await criar<{ id: number }>(request, '/api/terminais', { nome: `Caixa ${sufixo}`, descricao: null })
   // Só uma sessão de caixa aberta por utilizador.
   if (abrirCaixa) await abrirSessaoCaixa(request, terminal.id, 1000)
-  return { mesa, terminal }
+  return { mesa, terminal, zona: `Sala ${sufixo}` }
+}
+
+/** Escolhe a mesa numa grelha que começa pelas zonas (POS, diálogo «Mesa»): toca na zona, se os cartões aparecerem, e depois na mesa. */
+export async function escolherMesaNaZona(local: Locator, zona: string, mesa: RegExp) {
+  const cartao = local.getByRole('button', { name: `Zona ${zona}`, exact: true })
+  const botao = local.getByRole('button', { name: mesa })
+  await expect(cartao.or(botao).first()).toBeVisible()
+  if (await cartao.isVisible()) await cartao.click()
+  await botao.click()
 }
 
 export const AGENTE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'backend', 'LAMGestRestaurant.Agente', 'bin', 'Debug', 'net9.0-windows', 'LAMGest-Agente.exe')

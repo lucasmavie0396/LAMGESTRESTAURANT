@@ -452,7 +452,9 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         zona.PlantaColunas = dados.Colunas;
         zona.PlantaLinhas = dados.Linhas;
         zona.PlantaVersao++;
-        auditoria.Registar("zona.planta", "Zona", zonaId, new
+        // Sem mesas desenhadas, elementos nem fundo: a planta foi apagada (as mesas ficam, só sem lugar na planta).
+        var apagada = colocadas.Count == 0 && fundo is null && (elementos?.Count ?? await db.ElementosPlanta.CountAsync(e => e.ZonaId == zonaId)) == 0;
+        auditoria.Registar(apagada ? "zona.planta-apagada" : "zona.planta", "Zona", zonaId, new
         {
             zona.Nome, dados.Colunas, dados.Linhas, Desenhadas = colocadas.Count, Elementos = elementos?.Count, Fundo = fundo is not null, zona.PlantaVersao,
         });

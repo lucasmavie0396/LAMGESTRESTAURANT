@@ -10,9 +10,10 @@ import { mesaDeOutro } from '../../utils/mesas'
 import { pesoNaUnidade, useBalanca } from '../../hooks/useBalanca'
 import { P } from '../../utils/permissoes'
 import { EscolhaVistaMesas, PlantaZona } from '../mesas/PlantaMesas'
+import { BarraZona, CartoesZonas } from '../mesas/ZonasMesas'
 import { usePlantas } from '../../hooks/usePlantas'
 import { MoverConta } from './MoverConta'
-import { COLUNAS_PADRAO, guardarVistaMesas, LINHAS_PADRAO, lerVistaMesas, type VistaMesas } from '../../utils/planta'
+import { COLUNAS_PADRAO, guardarVistaMesas, LINHAS_PADRAO, lerVistaMesas, zonasDasMesas, type VistaMesas } from '../../utils/planta'
 
 function Botoes({ aoCancelar, aoConfirmar, texto, aProcessar, desactivado, perigo }: {
   aoCancelar: () => void
@@ -252,14 +253,20 @@ export function DialogoMesa({ titulo, mesas, aoEscolher, aoFechar, apenasLivres 
   )
 }
 
-/** Mesas agrupadas por zona, com a cor do estado (livre, ocupada, reservada, indisponível). */
-export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arrastarContas }: {
+/**
+ * Mesas por zona, com a cor do estado (livre, ocupada, reservada, indisponível). Com mais de uma zona, primeiro escolhe-se a zona
+ * (cartões) e só depois aparecem as mesas dessa zona; com uma só zona, as mesas aparecem logo.
+ */
+export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arrastarContas, zonaId, aoMudarZona }: {
   mesas: Mesa[]
   aoEscolher: (mesa: Mesa) => void
   apenasLivres?: boolean
   desactivado?: boolean
   /** Na planta, arrastar uma mesa ocupada para outra transfere (livre) ou junta (ocupada) as contas. */
   arrastarContas?: boolean
+  /** Zona escolhida guardada fora (ex.: o POS lembra-a entre vendas); sem isto, a escolha fica só nesta grelha. */
+  zonaId?: number | null
+  aoMudarZona?: (zonaId: number | null) => void
 }) {
   const cores: Record<Mesa['estado'], string> = {
     Livre: 'border-green-300 bg-green-50',
@@ -268,10 +275,14 @@ export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arra
     Indisponivel: 'border-slate-300 bg-slate-100 opacity-50',
   }
   const { tem, utilizador } = useSessao()
-  const zonas = [...new Set(mesas.map((m) => m.zonaNome))]
-  // Lista (a de sempre) ou planta da sala: a escolha fica neste aparelho. Só aparece com alguma mesa desenhada.
+  const zonas = zonasDasMesas(mesas)
+  const [zonaLocal, setZonaLocal] = useState<number | null>(null)
+  const zonaEscolhida = aoMudarZona ? zonaId ?? null : zonaLocal
+  const escolherZona = aoMudarZona ?? setZonaLocal
+  const zona = zonas.length === 1 ? zonas[0] : zonas.find((z) => z.id === zonaEscolhida) ?? null
+  // Lista (a de sempre) ou planta da sala: a escolha fica neste aparelho. Só aparece com alguma mesa desenhada na zona.
   const [vista, setVista] = useState<VistaMesas>(lerVistaMesas)
-  const temPlanta = mesas.some((m) => m.plantaX != null)
+  const temPlanta = !!zona?.mesas.some((m) => m.plantaX != null)
   const plantas = usePlantas(temPlanta && vista === 'planta')
   const [mover, setMover] = useState<{ origem: Mesa; destino: Mesa } | null>(null)
   const podeMover = arrastarContas && !desactivado && tem('pos.transferir-mesa')
@@ -300,15 +311,16 @@ export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arra
   return (
     <>
       {mesas.length === 0 && <Alerta tipo="info">Não há mesas configuradas.</Alerta>}
+      {zonas.length > 1 && !zona && <CartoesZonas zonas={zonas} aoEscolher={escolherZona} />}
+      {zonas.length > 1 && zona && <BarraZona zonas={zonas} zonaId={zona.id} aoMudar={escolherZona} aoVoltar={() => escolherZona(null)} />}
       {temPlanta && <EscolhaVistaMesas vista={vista} aoMudar={mudarVista} />}
-      {zonas.map((z) => {
-        const daZona = mesas.filter((m) => m.zonaNome === z)
+      {zona && [zona].map(({ nome: z, mesas: daZona }) => {
         const desenhadas = daZona.filter((m) => m.plantaX != null)
         const naPlanta = temPlanta && vista === 'planta' && desenhadas.length > 0
         const restantes = naPlanta ? daZona.filter((m) => m.plantaX == null) : daZona
         return (
-          <section key={z} className="mb-4">
-            <h3 className="mb-2 text-sm font-semibold text-slate-600">{z}</h3>
+          <section key={z} className="mb-4" aria-label={`Mesas de ${z}`}>
+            {zonas.length === 1 && <h3 className="mb-2 text-sm font-semibold text-slate-600">{z}</h3>}
             {naPlanta && (
               <PlantaZona mesas={desenhadas} colunas={desenhadas[0].zonaColunas ?? COLUNAS_PADRAO} linhas={desenhadas[0].zonaLinhas ?? LINHAS_PADRAO}
                 planta={plantas?.find((p) => p.zonaId === desenhadas[0].zonaId)}

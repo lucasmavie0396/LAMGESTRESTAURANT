@@ -45,6 +45,8 @@ export function PaginaPos() {
   // Ecrãs pequenos (PDA, telemóvel): produtos e pedido em vistas alternadas.
   const [vistaMovel, setVistaMovel] = useState<'produtos' | 'pedido'>('produtos')
   const [categoriaId, setCategoriaId] = useState<number | null>(null)
+  // Zona escolhida em «Iniciar venda»: fica entre vendas (voltar ao início continua na mesma zona); ao entrar de novo no POS, começa nas zonas.
+  const [zonaMesas, setZonaMesas] = useState<number | null>(null)
   const [pesquisa, setPesquisa] = useState('')
   // Visor do cliente do posto: o pedido no ecrã e, no pagamento, o valor recebido.
   const [recebidoVisor, setRecebidoVisor] = useState<number | null>(null)
@@ -491,6 +493,7 @@ export function PaginaPos() {
           <InicioVenda mesas={mesasPosto} erroMesas={mesas.erro} podeGravar={podeGravar} opcoes={opcoes}
             aoBalcao={() => void iniciarBalcao()}
             aoEscolherMesa={(m) => void escolherMesa(m)}
+            zonaId={zonaMesas} aoMudarZona={setZonaMesas}
             aoEscolherEntrega={(t) => setDialogo({ tipo: 'entrega', pedido: t })} />
         ) : (<>
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categorias">
