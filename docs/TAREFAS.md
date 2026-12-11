@@ -873,3 +873,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 
 ## Tamanho do sistema 75% e 80% (11/12/2026)
 - [x] Configurações → Postos → Ecrã: «Tamanho do sistema» também com 80% (bem mais pequeno) e 75% (muito mais pequeno), também em modo táctil; validado no servidor (`ServicoPostos.Escalas`)
+
+## Apagar mesas e zonas, editar zona (11/12/2026)
+- [x] «Gerir mesas e zonas»: botão «Apagar» na mesa (livre, indisponível ou inactiva, sem pedido em aberto nem reserva por cumprir) e «Editar» (nome e ordem) e «Apagar» na zona (só sem mesas), com confirmação
+- [x] Nunca usada: sai da base (`mesa.apagar` / `zona.apagar`); já usada (pedidos, reservas, mesas antigas, promoções): fica retirada só para o histórico, não aparece em lado nenhum (`mesa.retirar` / `zona.retirar`); a zona sai também das zonas escolhidas nos aparelhos
+- [x] Nome único só entre mesas e zonas não retiradas: o nome de uma apagada pode voltar a ser usado (migração aditiva `MesasZonasRetiradas`: colunas `Retirada` e índices filtrados)
+- [x] Testes xUnit (`ApagarMesasZonasTests`) e Vitest (`GestaoMesas.test.tsx`)

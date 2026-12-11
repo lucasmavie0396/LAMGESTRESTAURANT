@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Clock, LayoutDashboard, Loader2, Lock, Pencil, Plus, Power, Settings2, UserRound, Users } from 'lucide-react'
+import { Clock, LayoutDashboard, Loader2, Lock, Pencil, Plus, Power, Settings2, Trash2, UserRound, Users } from 'lucide-react'
 import { api, ErroApi, query } from '../../api/cliente'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { Alerta, Carregando, Etiqueta, Modal, Vazio } from '../../components/ui'
@@ -169,7 +169,7 @@ function MesaNaPlanta({ mesa, redonda }: { mesa: Mesa; redonda: boolean }) {
   )
 }
 
-function CartaoMesa({ mesa, agora, modoGestao, zonas, aoAlterar }: {
+export function CartaoMesa({ mesa, agora, modoGestao, zonas, aoAlterar }: {
   mesa: Mesa
   agora: number
   modoGestao: boolean
@@ -187,6 +187,18 @@ function CartaoMesa({ mesa, agora, modoGestao, zonas, aoAlterar }: {
   // Fora do modo de gestão, tocar na mesa abre-a no POS (pedido existente ou novo).
   const abrivel = !modoGestao && mesa.activo && mesa.estado !== 'Indisponivel' && tem(P.posUsar)
   const abrir = () => (deOutro ? avisos.erro(avisoMesaDeOutro(mesa)) : navegar(`/pos?mesa=${mesa.id}`))
+
+  /** Apaga de vez a mesa nunca usada; a que já teve pedidos ou reservas fica só no histórico (o servidor decide). */
+  const apagar = async () => {
+    if (!window.confirm(`Apagar a mesa ${mesa.nome}? Se já teve pedidos ou reservas, fica guardada só para o histórico das vendas, deixa de aparecer e o nome fica livre.`)) return
+    try {
+      const r = await api.post<{ apagada: boolean }>(`/api/mesas/${mesa.id}/apagar`, { rowVersion: mesa.rowVersion })
+      avisos.sucesso(r.apagada ? `Mesa ${mesa.nome} apagada.` : `Mesa ${mesa.nome} retirada: já tinha vendas ou reservas, fica só no histórico.`)
+      await aoAlterar()
+    } catch (e) {
+      avisos.erro(mensagemErro(e))
+    }
+  }
 
   const executar = async (url: string, corpo: unknown, sucesso: string) => {
     try {
@@ -243,6 +255,11 @@ function CartaoMesa({ mesa, agora, modoGestao, zonas, aoAlterar }: {
             onClick={() => void executar(`/api/mesas/${mesa.id}/activo`, { activo: !mesa.activo, rowVersion: mesa.rowVersion }, mesa.activo ? 'Mesa desactivada.' : 'Mesa activada.')}>
             <Power className={`h-4 w-4 ${mesa.activo ? 'text-red-600' : 'text-green-700'}`} />
           </button>
+          {(!mesa.activo || mesa.estado === 'Livre' || mesa.estado === 'Indisponivel') && (
+            <button type="button" className="btn-icone h-9 w-9 bg-superficie" title="Apagar" aria-label={`Apagar mesa ${mesa.nome}`} disabled={!podeGravar} onClick={() => void apagar()}>
+              <Trash2 className="h-4 w-4 text-red-600" />
+            </button>
+          )}
         </div>
       )}
       {editar && (
@@ -252,12 +269,13 @@ function CartaoMesa({ mesa, agora, modoGestao, zonas, aoAlterar }: {
   )
 }
 
-function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[]; aoAlterar: () => Promise<void> }) {
+export function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[]; aoAlterar: () => Promise<void> }) {
   const { podeGravar } = useLigacao()
   const avisos = useAvisos()
   const tabelas = useDados(() => api.get<TabelaPreco[]>('/api/tabelas-preco'), [])
   const terminais = useDados(() => api.get<Terminal[]>('/api/terminais?incluirInactivos=true'), [])
   const [postosZona, setPostosZona] = useState<Zona | null>(null)
+  const [editarZona, setEditarZona] = useState<Zona | null>(null)
   const mudarTabela = async (z: Zona, tabelaPrecoId: number | null) => {
     try {
       await api.put(`/api/zonas/${z.id}`, { nome: z.nome, ordem: z.ordem, tabelaPrecoId })
@@ -284,6 +302,18 @@ function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[];
       avisos.erro(mensagemErro(e))
     } finally {
       setACriarZona(false)
+    }
+  }
+
+  /** Zona sem mesas: apagada de vez se nunca foi usada; senão fica só no histórico (o servidor decide e explica se ainda tem mesas). */
+  const apagarZona = async (z: Zona) => {
+    if (!window.confirm(`Apagar a zona ${z.nome}? Só é possível sem mesas (apague-as ou mude-as de zona primeiro). Se já teve vendas, fica guardada só para o histórico e o nome fica livre.`)) return
+    try {
+      const r = await api.delete<{ apagada: boolean }>(`/api/zonas/${z.id}`)
+      avisos.sucesso(r.apagada ? `Zona ${z.nome} apagada.` : `Zona ${z.nome} retirada: já tinha vendas, fica só no histórico.`)
+      await aoAlterar()
+    } catch (e) {
+      avisos.erro(mensagemErro(e))
     }
   }
 
@@ -335,6 +365,12 @@ function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[];
               <button type="button" className="rounded-full px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200" disabled={!podeGravar} onClick={() => void alternarZona(z)}>
                 {z.activo ? 'Desactivar' : 'Activar'}
               </button>
+              <button type="button" className="btn-icone h-8 w-8" title="Editar" aria-label={`Editar zona ${z.nome}`} disabled={!podeGravar} onClick={() => setEditarZona(z)}>
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button type="button" className="btn-icone h-8 w-8" title="Apagar" aria-label={`Apagar zona ${z.nome}`} disabled={!podeGravar} onClick={() => void apagarZona(z)}>
+                <Trash2 className="h-4 w-4 text-red-600" />
+              </button>
             </span>
           ))}
         </div>
@@ -345,6 +381,9 @@ function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: Mesa[];
       )}
       {novaMesa === 'serie' && (
         <MesasEmSerie zonas={zonas} mesas={mesas} aoMudarModo={setNovaMesa} aoFechar={() => setNovaMesa(null)} aoGuardar={async () => { setNovaMesa(null); await aoAlterar() }} />
+      )}
+      {editarZona && (
+        <EditorZona zona={editarZona} aoFechar={() => setEditarZona(null)} aoGuardar={async () => { setEditarZona(null); await aoAlterar() }} />
       )}
       {postosZona && terminais.dados && (
         <EditorPostosZona zona={postosZona} terminais={terminais.dados} aoFechar={() => setPostosZona(null)}
@@ -358,6 +397,53 @@ function descreverPostos(zona: Zona, terminais: Terminal[]) {
   if (!zona.postos?.length) return 'Todos os postos'
   const nomes = zona.postos.map((id) => terminais.find((t) => t.id === id)?.nome ?? `#${id}`)
   return nomes.length <= 2 ? nomes.join(', ') : `${nomes.length} postos`
+}
+
+/** Nome e ordem de uma zona (os postos e a tabela de preço mantêm-se). */
+function EditorZona({ zona, aoFechar, aoGuardar }: { zona: Zona; aoFechar: () => void; aoGuardar: () => Promise<void> }) {
+  const avisos = useAvisos()
+  const { podeGravar } = useLigacao()
+  const [nome, setNome] = useState(zona.nome)
+  const [ordem, setOrdem] = useState(zona.ordem)
+  const [erro, setErro] = useState<string | null>(null)
+  const [aGuardar, setAGuardar] = useState(false)
+  const guardar = async () => {
+    if (!nome.trim()) return setErro('Indique o nome da zona.')
+    setErro(null)
+    setAGuardar(true)
+    try {
+      await api.put(`/api/zonas/${zona.id}`, { nome: nome.trim(), ordem, tabelaPrecoId: zona.tabelaPrecoId ?? null })
+      avisos.sucesso('Zona actualizada.')
+      await aoGuardar()
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Não foi possível guardar a zona.')
+    } finally {
+      setAGuardar(false)
+    }
+  }
+  return (
+    <Modal titulo={`Editar zona ${zona.nome}`} aoFechar={aoFechar}
+      rodape={
+        <>
+          <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>
+          <button type="button" className="btn-primario" onClick={() => void guardar()} disabled={aGuardar || !podeGravar}>
+            {aGuardar && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Guardar
+          </button>
+        </>
+      }>
+      <div className="space-y-4">
+        {erro && <Alerta tipo="erro">{erro}</Alerta>}
+        <div>
+          <label htmlFor="nomeZona" className="rotulo">Nome</label>
+          <input id="nomeZona" className="campo" value={nome} maxLength={200} onChange={(e) => setNome(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="ordemZona" className="rotulo">Ordem (as zonas aparecem da mais baixa para a mais alta)</label>
+          <input id="ordemZona" type="number" inputMode="numeric" className="campo" min={0} max={9999} value={ordem} onChange={(e) => setOrdem(Number(e.target.value) || 0)} />
+        </div>
+      </div>
+    </Modal>
+  )
 }
 
 /** Postos onde as mesas de uma zona aparecem (nenhum marcado = todos). */

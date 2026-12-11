@@ -77,7 +77,8 @@ public class ZonaConfig : IEntityTypeConfiguration<Zona>
 {
     public void Configure(EntityTypeBuilder<Zona> e)
     {
-        e.HasIndex(x => x.Nome).IsUnique();
+        // Nome único só entre as zonas não retiradas: o nome de uma zona apagada pode voltar a ser usado.
+        e.HasIndex(x => x.Nome).IsUnique().HasFilter("[Retirada] = 0");
         e.Property(x => x.PrefixoMesas).HasMaxLength(20);
         e.HasOne(x => x.TabelaPreco).WithMany().HasForeignKey(x => x.TabelaPrecoId).OnDelete(DeleteBehavior.Restrict);
         e.HasMany(x => x.Postos).WithOne().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Cascade);
@@ -136,7 +137,8 @@ public class MesaConfig : IEntityTypeConfiguration<Mesa>
     public void Configure(EntityTypeBuilder<Mesa> e)
     {
         e.Property(x => x.Nome).HasMaxLength(30).IsRequired();
-        e.HasIndex(x => x.Nome).IsUnique();
+        // Nome único só entre as mesas não retiradas: o nome de uma mesa apagada pode voltar a ser usado.
+        e.HasIndex(x => x.Nome).IsUnique().HasFilter("[Retirada] = 0");
         e.HasIndex(x => new { x.ZonaId, x.Estado });
         e.ToTable(t => t.HasCheckConstraint("CK_Mesas_Capacidade", "[Capacidade] > 0"));
         // As mesas já existentes ficam com o tamanho padrão (e sem posição: só aparecem na lista até serem desenhadas).

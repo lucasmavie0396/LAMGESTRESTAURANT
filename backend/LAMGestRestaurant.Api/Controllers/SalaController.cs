@@ -47,6 +47,11 @@ public class ZonasController(ServicoSala servico) : ControllerBase
         await servico.DefinirZonaActivaAsync(id, dados.Activo);
         return NoContent();
     }
+
+    /// <summary>Apaga a zona (sem mesas); se já foi usada, fica retirada só para o histórico.</summary>
+    [HttpDelete("{id:int}")]
+    [ExigePermissao(Permissoes.MesasGerir)]
+    public async Task<ResultadoApagar> Apagar(int id) => new(await servico.ApagarZonaAsync(id));
 }
 
 [ApiController]
@@ -96,4 +101,9 @@ public class MesasController(ServicoSala servico) : ControllerBase
     [HttpPost("{id:int}/activo")]
     [ExigePermissao(Permissoes.MesasGerir)]
     public Task<MesaDto> DefinirActiva(int id, AlterarActivo dados) => servico.DefinirMesaActivaAsync(id, dados.Activo, dados.RowVersion);
+
+    /// <summary>Apaga a mesa; se já teve pedidos ou reservas, fica retirada só para o histórico. A versão vai no corpo, como nas outras alterações.</summary>
+    [HttpPost("{id:int}/apagar")]
+    [ExigePermissao(Permissoes.MesasGerir)]
+    public async Task<ResultadoApagar> Apagar(int id, ApagarMesa dados) => new(await servico.ApagarMesaAsync(id, dados.RowVersion));
 }

@@ -2971,6 +2971,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<int?>("PlantaY")
                         .HasColumnType("int");
 
+                    b.Property<bool>("Retirada")
+                        .HasColumnType("bit");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2987,7 +2990,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasIndex("CriadoPorId");
 
                     b.HasIndex("Nome")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Retirada] = 0");
 
                     b.HasIndex("ZonaId", "Estado");
 
@@ -3124,6 +3128,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<bool>("Retirada")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("TabelaPrecoId")
                         .HasColumnType("int");
 
@@ -3133,7 +3140,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasKey("Id");
 
                     b.HasIndex("Nome")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Retirada] = 0");
 
                     b.HasIndex("TabelaPrecoId");
 

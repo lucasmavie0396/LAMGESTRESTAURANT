@@ -27,6 +27,9 @@ public class Zona : Entidade, IDesactivavel
     /// <summary>Paredes, balcão, portas e outros elementos de referência da planta.</summary>
     public List<ElementoPlanta> ElementosPlanta { get; set; } = [];
 
+    /// <summary>Zona apagada que já foi usada (vendas, mesas, promoções): fica só para o histórico, não aparece em lado nenhum e o nome fica livre.</summary>
+    public bool Retirada { get; set; }
+
     public const int PlantaPadraoColunas = 24, PlantaPadraoLinhas = 16;
 }
 
@@ -72,6 +75,8 @@ public class Mesa : EntidadeAuditavel, IDesactivavel, IConcorrente
     public int PlantaAltura { get; set; } = PlantaPadraoTamanho;
     /// <summary>Mesa redonda (oval, se a largura e a altura forem diferentes); senão rectangular.</summary>
     public bool PlantaRedonda { get; set; }
+    /// <summary>Mesa apagada que já teve pedidos ou reservas: fica só para o histórico, não aparece em lado nenhum e o nome fica livre.</summary>
+    public bool Retirada { get; set; }
 
     public const int PlantaPadraoTamanho = 2;
 }

@@ -95,6 +95,11 @@ public record GuardarMesa(
 
 public record AlterarEstadoMesa(EstadoMesa Estado, byte[]? RowVersion);
 
+public record ApagarMesa(byte[]? RowVersion);
+
+/// <summary>Resultado de apagar uma mesa ou zona: <see cref="Apagada"/> = saiu de vez; false = ficou retirada (já tinha sido usada).</summary>
+public record ResultadoApagar(bool Apagada);
+
 /// <summary>Criação de várias mesas numa zona: nomes <see cref="Prefixo"/> + número (ex.: V9, V10…).</summary>
 public record CriarMesasSerie(
     [Range(1, int.MaxValue, ErrorMessage = "Seleccione a zona.")] int ZonaId,
@@ -119,7 +124,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
     /// <param name="zonasAparelho">Zonas próprias do tablet que pede (vazio/null = as do posto).</param>
     public async Task<IReadOnlyList<ZonaDto>> ListarZonasAsync(bool incluirInactivas, CancellationToken ct, int? terminalId = null, IReadOnlyList<int>? zonasAparelho = null) =>
         await db.Zonas.AsNoTracking()
-            .Where(z => incluirInactivas || z.Activo)
+            .Where(z => !z.Retirada && (incluirInactivas || z.Activo))
             .Where(z => zonasAparelho != null && zonasAparelho.Count > 0
                 ? zonasAparelho.Contains(z.Id)
                 : terminalId == null || !z.Postos.Any() || z.Postos.Any(p => p.TerminalId == terminalId))
@@ -146,7 +151,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
     public async Task<ZonaDto> CriarZonaAsync(GuardarZona dados)
     {
         var nome = dados.Nome.Trim();
-        if (await db.Zonas.AnyAsync(z => z.Nome == nome))
+        if (await db.Zonas.AnyAsync(z => z.Nome == nome && !z.Retirada))
             throw new ConflitoException("Já existe uma zona com este nome.");
         await ValidarTabelaAsync(dados.TabelaPrecoId);
         var postos = await ValidarPostosAsync(dados.Postos ?? []);
@@ -162,9 +167,9 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
 
     public async Task<ZonaDto> EditarZonaAsync(int id, GuardarZona dados)
     {
-        var zona = await db.Zonas.Include(z => z.Postos).FirstOrDefaultAsync(z => z.Id == id) ?? throw new NaoEncontradoException("Zona não encontrada.");
+        var zona = await db.Zonas.Include(z => z.Postos).FirstOrDefaultAsync(z => z.Id == id && !z.Retirada) ?? throw new NaoEncontradoException("Zona não encontrada.");
         var nome = dados.Nome.Trim();
-        if (await db.Zonas.AnyAsync(z => z.Id != id && z.Nome == nome))
+        if (await db.Zonas.AnyAsync(z => z.Id != id && z.Nome == nome && !z.Retirada))
             throw new ConflitoException("Já existe uma zona com este nome.");
         await ValidarTabelaAsync(dados.TabelaPrecoId);
         if (dados.Postos is not null)
@@ -196,7 +201,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
 
     public async Task DefinirZonaActivaAsync(int id, bool activa)
     {
-        var zona = await db.Zonas.FindAsync(id) ?? throw new NaoEncontradoException("Zona não encontrada.");
+        var zona = await db.Zonas.FirstOrDefaultAsync(z => z.Id == id && !z.Retirada) ?? throw new NaoEncontradoException("Zona não encontrada.");
         if (!activa && await db.Mesas.AnyAsync(m => m.ZonaId == id && m.Activo))
             throw new RegraNegocioException("A zona tem mesas activas. Desactive-as ou mude-as de zona primeiro.");
         zona.Activo = activa;
@@ -207,7 +212,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
     /// <summary>Mesas; com <paramref name="terminalId"/> (o posto que pede), só as das zonas que aparecem nesse posto.</summary>
     public async Task<IReadOnlyList<MesaDto>> ListarMesasAsync(int? zonaId, bool incluirInactivas, CancellationToken ct, int? terminalId = null, IReadOnlyList<int>? zonasAparelho = null) =>
         await Projectar(db.Mesas.AsNoTracking()
-                .Where(m => (incluirInactivas || m.Activo) && (zonaId == null || m.ZonaId == zonaId))
+                .Where(m => !m.Retirada && (incluirInactivas || m.Activo) && (zonaId == null || m.ZonaId == zonaId))
                 .Where(m => zonasAparelho != null && zonasAparelho.Count > 0
                     ? zonasAparelho.Contains(m.ZonaId)
                     : terminalId == null || !db.Zonas.Any(z => z.Id == m.ZonaId && z.Postos.Any() && !z.Postos.Any(p => p.TerminalId == terminalId))), ct);
@@ -236,9 +241,9 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
     /// </summary>
     public async Task<SugestaoSerieMesas> SugerirSerieAsync(int zonaId, string? prefixo, CancellationToken ct)
     {
-        var zona = await db.Zonas.AsNoTracking().FirstOrDefaultAsync(z => z.Id == zonaId, ct)
+        var zona = await db.Zonas.AsNoTracking().FirstOrDefaultAsync(z => z.Id == zonaId && !z.Retirada, ct)
             ?? throw new NaoEncontradoException("Zona não encontrada.");
-        var mesas = await db.Mesas.AsNoTracking().Select(m => new { m.Nome, m.ZonaId, Zona = m.Zona.Nome }).ToListAsync(ct);
+        var mesas = await db.Mesas.AsNoTracking().Where(m => !m.Retirada).Select(m => new { m.Nome, m.ZonaId, Zona = m.Zona.Nome }).ToListAsync(ct);
         if (prefixo is null)
         {
             prefixo = zona.PrefixoMesas;
@@ -275,7 +280,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         var nomes = Enumerable.Range(dados.Inicio, dados.Quantidade).Select(n => prefixo + n).ToList();
         if (nomes.Any(n => n.Length > 30))
             throw new RegraNegocioException("O nome das mesas não pode exceder 30 caracteres. Use um prefixo mais curto.");
-        var existentes = await db.Mesas.Where(m => nomes.Contains(m.Nome)).Select(m => m.Nome).ToListAsync();
+        var existentes = await db.Mesas.Where(m => nomes.Contains(m.Nome) && !m.Retirada).Select(m => m.Nome).ToListAsync();
         if (existentes.Count > 0)
             throw new ConflitoException(existentes.Count == 1
                 ? $"Já existe uma mesa com o nome {existentes[0]}."
@@ -313,7 +318,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
 
     public async Task<MesaDto> EditarMesaAsync(int id, GuardarMesa dados)
     {
-        var mesa = await db.Mesas.FindAsync(id) ?? throw new NaoEncontradoException("Mesa não encontrada.");
+        var mesa = await db.Mesas.FirstOrDefaultAsync(m => m.Id == id && !m.Retirada) ?? throw new NaoEncontradoException("Mesa não encontrada.");
         db.VerificarVersao(mesa, dados.RowVersion);
         var nome = dados.Nome.Trim();
         await ValidarMesa(id, nome, dados.ZonaId);
@@ -351,7 +356,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
 
     public async Task<MesaDto> DefinirMesaActivaAsync(int id, bool activa, byte[]? versao)
     {
-        var mesa = await db.Mesas.FindAsync(id) ?? throw new NaoEncontradoException("Mesa não encontrada.");
+        var mesa = await db.Mesas.FirstOrDefaultAsync(m => m.Id == id && !m.Retirada) ?? throw new NaoEncontradoException("Mesa não encontrada.");
         db.VerificarVersao(mesa, versao);
         if (!activa && (mesa.Estado is EstadoMesa.Ocupada or EstadoMesa.Reservada || await TemPedidoAberto(id)))
             throw new RegraNegocioException("Só é possível desactivar uma mesa livre ou indisponível, sem pedidos em aberto.");
@@ -363,14 +368,80 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         return await ObterMesaAsync(id);
     }
 
+    /// <summary>
+    /// Apaga uma mesa livre ou indisponível, sem pedido em aberto nem reserva por cumprir. Nunca usada (sem pedidos nem
+    /// reservas): sai da base. Já usada: fica <see cref="Mesa.Retirada"/> (o histórico das vendas aponta para ela) e o nome fica livre.
+    /// </summary>
+    /// <returns>true = apagada de vez; false = retirada.</returns>
+    public async Task<bool> ApagarMesaAsync(int id, byte[]? versao)
+    {
+        var mesa = await db.Mesas.FirstOrDefaultAsync(m => m.Id == id && !m.Retirada) ?? throw new NaoEncontradoException("Mesa não encontrada.");
+        db.VerificarVersao(mesa, versao);
+        if (mesa.Estado is EstadoMesa.Ocupada or EstadoMesa.Reservada || await TemPedidoAberto(id))
+            throw new RegraNegocioException("Só é possível apagar uma mesa livre ou indisponível, sem pedido em aberto.");
+        if (await db.Reservas.AnyAsync(r => r.MesaId == id && (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada || r.Estado == EstadoReserva.Chegada)))
+            throw new RegraNegocioException("A mesa tem reservas por cumprir. Mude-as de mesa ou cancele-as primeiro.");
+
+        var usada = await db.Pedidos.AnyAsync(p => p.MesaId == id) || await db.Reservas.AnyAsync(r => r.MesaId == id);
+        if (usada)
+        {
+            mesa.Retirada = true;
+            mesa.Activo = false;
+            mesa.PlantaX = mesa.PlantaY = null;
+        }
+        else db.Mesas.Remove(mesa);
+        auditoria.Registar(usada ? "mesa.retirar" : "mesa.apagar", "Mesa", id, new { mesa.Nome, mesa.ZonaId });
+        await db.SaveChangesAsync();
+        await notificador.MesasAlteradasAsync();
+        return !usada;
+    }
+
+    /// <summary>
+    /// Apaga uma zona sem mesas (apagar ou mudar de zona as mesas primeiro). Nunca usada (sem mesas antigas, vendas nem
+    /// promoções): sai da base, com a planta. Já usada: fica <see cref="Zona.Retirada"/> e o nome fica livre.
+    /// Em ambos os casos sai das zonas escolhidas nos aparelhos.
+    /// </summary>
+    /// <returns>true = apagada de vez; false = retirada.</returns>
+    public async Task<bool> ApagarZonaAsync(int id)
+    {
+        var zona = await db.Zonas.FirstOrDefaultAsync(z => z.Id == id && !z.Retirada) ?? throw new NaoEncontradoException("Zona não encontrada.");
+        var mesas = await db.Mesas.CountAsync(m => m.ZonaId == id && !m.Retirada);
+        if (mesas > 0)
+            throw new RegraNegocioException(mesas == 1
+                ? "A zona ainda tem 1 mesa. Apague-a ou mude-a de zona primeiro."
+                : $"A zona ainda tem {mesas} mesas. Apague-as ou mude-as de zona primeiro.");
+
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        var usada = await db.Mesas.AnyAsync(m => m.ZonaId == id) || await db.Pedidos.AnyAsync(p => p.ZonaId == id)
+            || await db.Promocoes.AnyAsync(p => p.Zonas.Any(z => z.ZonaId == id));
+        var texto = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var aparelho in await db.Aparelhos.Where(a => a.Zonas != null && a.Zonas.Contains(texto)).ToListAsync())
+        {
+            var restantes = aparelho.Zonas!.Split(',').Where(z => z != texto).ToList();
+            if (restantes.Count == aparelho.Zonas.Split(',').Length) continue;
+            aparelho.Zonas = restantes.Count == 0 ? null : string.Join(',', restantes);
+        }
+        if (usada)
+        {
+            zona.Retirada = true;
+            zona.Activo = false;
+        }
+        else db.Zonas.Remove(zona);
+        auditoria.Registar(usada ? "zona.retirar" : "zona.apagar", "Zona", id, new { zona.Nome });
+        await db.SaveChangesAsync();
+        await transacao.CommitAsync();
+        await notificador.MesasAlteradasAsync();
+        return !usada;
+    }
+
     private Task<bool> TemPedidoAberto(int mesaId) =>
         db.Pedidos.AnyAsync(p => p.MesaId == mesaId && p.Estado == EstadoPedido.Aberto);
 
     private async Task ValidarMesa(int id, string nome, int zonaId)
     {
-        if (await db.Mesas.AnyAsync(m => m.Id != id && m.Nome == nome))
+        if (await db.Mesas.AnyAsync(m => m.Id != id && m.Nome == nome && !m.Retirada))
             throw new ConflitoException($"Já existe uma mesa com o nome {nome}.");
-        if (!await db.Zonas.AnyAsync(z => z.Id == zonaId && z.Activo))
+        if (!await db.Zonas.AnyAsync(z => z.Id == zonaId && z.Activo && !z.Retirada))
             throw new RegraNegocioException("Zona inexistente ou inactiva.");
     }
 
