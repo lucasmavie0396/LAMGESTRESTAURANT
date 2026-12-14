@@ -44,7 +44,8 @@ export function PaginaPos() {
   const [dialogo, setDialogo] = useState<Dialogo>(null)
   // Ecrãs pequenos (PDA, telemóvel): produtos e pedido em vistas alternadas.
   const [vistaMovel, setVistaMovel] = useState<'produtos' | 'pedido'>('produtos')
-  const [categoriaId, setCategoriaId] = useState<number | null>(null)
+  // undefined = nenhuma categoria escolhida (a grelha abre vazia); null = «Todas».
+  const [categoriaId, setCategoriaId] = useState<number | null | undefined>(undefined)
   // Zona escolhida em «Iniciar venda»: fica entre vendas (voltar ao início continua na mesma zona); ao entrar de novo no POS, começa nas zonas.
   const [zonaMesas, setZonaMesas] = useState<number | null>(null)
   const [pesquisa, setPesquisa] = useState('')
@@ -60,8 +61,12 @@ export function PaginaPos() {
   // Só as categorias que aparecem neste posto (as escolhidas para outros postos não aparecem aqui).
   const categorias = useDados(() => api.get<Categoria[]>('/api/categorias' + query({ pos: true, terminalId: lerTerminalLocal() })), [])
   const publicas = useDados(() => api.get<ConfiguracoesPublicas>('/api/configuracoes/publicas'), [])
+  // Sem categoria escolhida nem pesquisa, a grelha fica vazia (não carrega todos os produtos).
+  const semEscolha = categoriaId === undefined && !pesquisaAtrasada.trim()
   const produtos = useDados(
-    () => api.get<Pagina<Produto>>('/api/produtos' + query({ activo: true, pos: true, terminalId: lerTerminalLocal(), categoriaId, pesquisa: pesquisaAtrasada, tamanho: 200 })),
+    () => semEscolha
+      ? Promise.resolve<Pagina<Produto>>({ itens: [], total: 0, numeroPagina: 1, tamanhoPagina: 200 })
+      : api.get<Pagina<Produto>>('/api/produtos' + query({ activo: true, pos: true, terminalId: lerTerminalLocal(), categoriaId: categoriaId ?? null, pesquisa: pesquisaAtrasada, tamanho: 200 })),
     [categoriaId, pesquisaAtrasada],
   )
   const mesas = useDados(() => api.get<Mesa[]>('/api/mesas'), [])
@@ -530,7 +535,7 @@ export function PaginaPos() {
         {/* Colunas pelo espaço realmente disponível (menu recolhido, painel do pedido), não pela largura do ecrã. */}
         <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto tactil:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] tactil:gap-3">
           {listaProdutos.length === 0 && !produtos.aCarregar && (
-            <div className="col-span-full"><Vazio texto="Sem produtos activos nesta categoria." /></div>
+            <div className="col-span-full"><Vazio texto={semEscolha ? 'Escolha uma categoria (ou pesquise) para ver os produtos.' : 'Sem produtos activos nesta categoria.'} /></div>
           )}
           {listaProdutos.map((pr) => (
             <button key={pr.id} type="button" onClick={() => adicionarProduto(pr)} disabled={aGravar || !podeGravar || !pr.disponivel}

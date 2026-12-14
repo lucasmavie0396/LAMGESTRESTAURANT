@@ -897,3 +897,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Servidor recusa (422) abrir um pedido ou acrescentar itens com produtos de categorias escondidas nesse posto; a conta que já os tem paga-se em qualquer posto
 - [x] Migration aditiva `CategoriasPorPosto` (tabela `CategoriasPostos`); `GET /api/terminais` também com a permissão de gerir produtos
 - [x] Testes xUnit (`Categoria_so_aparece_e_so_se_vende_nos_postos_escolhidos`) e Vitest (`Categorias.test.tsx`)
+
+## POS abre com a grelha vazia (14/12/2026)
+- [x] Ao abrir o POS nenhuma categoria está escolhida e a grelha fica vazia («Escolha uma categoria (ou pesquise) para ver os produtos.»); os produtos aparecem ao escolher uma categoria, «Todas» ou ao pesquisar; o leitor de códigos continua a funcionar
+- [ ] E2E: `mostrarTodosProdutos` antes do primeiro produto em `02-vendas.spec.ts` (por correr)

@@ -66,6 +66,11 @@ export async function escolherMesaNaZona(local: Locator, zona: string, mesa: Reg
 
 export const AGENTE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'backend', 'LAMGestRestaurant.Agente', 'bin', 'Debug', 'net9.0-windows', 'LAMGest-Agente.exe')
 
+/** O POS abre com a grelha vazia: escolhe «Todas» para mostrar todos os produtos. */
+export async function mostrarTodosProdutos(page: Page) {
+  await page.getByRole('tab', { name: 'Todas', exact: true }).first().click()
+}
+
 export function ean13(doze: string) {
   const soma = [...doze].reduce((s, c, i) => s + Number(c) * (i % 2 === 0 ? 1 : 3), 0)
   return doze + ((10 - (soma % 10)) % 10)

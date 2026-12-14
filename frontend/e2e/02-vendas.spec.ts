@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
-import { entrar, criar, abrirSessaoCaixa, prepararRestaurante, ean13, escolherMesaNaZona } from './ajudas'
+import { entrar, criar, abrirSessaoCaixa, prepararRestaurante, ean13, escolherMesaNaZona, mostrarTodosProdutos } from './ajudas'
 
 test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', async ({ page, context }) => {
   test.setTimeout(150_000)
@@ -19,6 +19,7 @@ test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', asy
   await page.goto('/pos')
   await page.getByRole('button', { name: 'Mesa', exact: true }).click()
   await escolherMesaNaZona(page.getByRole('dialog'), zona, new RegExp(`^${mesa.nome}`))
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: /Frango A/ }).click()
   const painel = page.getByLabel('Pedido actual')
   await expect(painel.getByText(`Mesa ${mesa.nome}`)).toBeVisible()
@@ -95,6 +96,7 @@ test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Deliver
   // Take Away pelo endereço (como a partir de outro ecrã): pede o contacto e começa a venda.
   await page.goto('/pos?tipo=TakeAway')
   await page.getByRole('dialog').getByRole('button', { name: 'Continuar' }).click()
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: /Frango B/ }).click()
   await expect(painel.getByText('Take Away', { exact: true })).toBeVisible()
   await expect(painel.getByText(/450,50/).first()).toBeVisible()
@@ -201,6 +203,7 @@ test('produto que pede a quantidade no POS e separadores de armazéns e unidades
 
   await page.goto('/pos')
   await page.getByRole('button', { name: 'Balcão', exact: true }).click()
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: /Camarão a peso/ }).click()
   const dialogo = page.getByRole('dialog')
   await expect(dialogo.getByLabel('Quantidade (kg)')).toBeVisible()
@@ -248,6 +251,7 @@ test('Cartão Evento: registar com saldo, pagar no POS passando o cartão e cons
   // Pagar no POS: Balcão, produto, Pagar, Cartão Evento, passar o cartão (pista magnética) e confirmar.
   await page.goto('/pos')
   await page.getByRole('button', { name: 'Balcão', exact: true }).click()
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: /Sumo evento/ }).click()
   await page.getByRole('button', { name: /^Pagar 120,00/ }).click()
   const pagamento = page.getByRole('dialog')
@@ -327,6 +331,7 @@ test('POS: Fatura a Crédito com cliente novo e Pagamento de Fatura parcial com 
   // Fatura a Crédito: o cliente não existe, cria-se ali mesmo.
   await page.goto('/pos')
   await page.getByRole('button', { name: 'Balcão', exact: true }).click()
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: /Jantar crédito/ }).click()
   await page.getByRole('button', { name: /^Pagar 1.?000,00/ }).click()
   const pagamento = page.getByRole('dialog', { name: /^Pagamento/ })
@@ -651,6 +656,7 @@ test('balança: etiqueta com o peso lida no POS e balança ligada ao posto com �
     })
     await page.goto('/pos')
     await page.getByRole('button', { name: 'Balcão', exact: true }).click()
+    await mostrarTodosProdutos(page)
     await page.getByRole('button', { name: new RegExp(`Picanha ${sufixo}`) }).click()
     const balanca = page.getByTestId('balanca-pos')
     await expect(balanca).toBeVisible()
@@ -704,6 +710,7 @@ test('acompanhamentos: o prato pede a escolha, sem mudar o preço', async ({ pag
   // POS: ao tocar no prato, abre a escolha; só lança depois de escolher.
   await page.goto('/pos')
   await page.getByRole('button', { name: 'Balcão', exact: true }).click()
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: new RegExp(prato) }).click()
   const escolha = page.getByRole('dialog', { name: prato })
   await expect(escolha.getByRole('button', { name: 'Lançar' })).toBeDisabled()
@@ -832,6 +839,7 @@ test('conta sem nada enviado: fechar sem pedido liberta a mesa; ao sair do pedid
   // Conta aberta por engano: «Fechar sem pedido» (sem motivo nem anulação) e a mesa fica livre.
   await page.goto('/pos')
   await escolherMesa(mesa.nome)
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: /Frango F/ }).click()
   await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 90_000 })
   expect(await estadoMesa(mesa.id)).toBe('Ocupada')
