@@ -923,3 +923,16 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] POS: com a permissão de retalho mas sem tabela escolhida, o botão aparece no Balcão (cinzento) e ao carregar diz onde se configura
 - [x] Testes xUnit (`MargensImpressaoTests`) e Vitest (`impressaoDocumento.test.ts`)
 - [ ] Afinar numa impressora real (térmica e A4) e ver no browser
+
+## Preço ao lançar e módulos na licença (14/12/2026)
+- [x] Ficha do produto: «Ao lançar no POS» → «Preço da ficha» / «Pede o preço ao lançar» (`Produto.PedePreco`)
+- [x] Permissão `pos.preco-livre` («Indicar o preço ao lançar produtos de preço livre»): Administrador e Gerente; nunca no acesso remoto
+- [x] POS: janela «Preço de venda» com o preço da ficha/tabela como sugestão (e o total quando a quantidade não é 1); sem permissão, aviso; a linha não se junta a outra do mesmo produto
+- [x] Servidor: só aceita o preço em produtos de preço livre e com a permissão (0,01 a 9 999 999,99); `PedidoItem.PrecoIndicado`; sem promoções; o retalho não lhe muda o preço; auditoria `pedido.preco-indicado` (produto, preço da ficha, preço usado)
+- [x] Migration aditiva `PrecoLivre` (`Produtos.PedePreco`, `PedidoItens.PrecoIndicado`)
+- [x] Licença: lista assinada `ModulosExcluidos` (Cartões Evento, Reservas, Delivery, Cozinha, Stock e Compras, Despesas, Funcionários e Assiduidade, Promoções, Lojas ligadas, Acesso remoto; a Facturação vem sempre, como o POS); sem lista = todos, com os mesmos bytes das licenças antigas
+- [x] Sistema: as permissões dos módulos excluídos ficam desligadas para todos (também o Administrador) em cada pedido e no início de sessão; menus somem; Perfis mostra o módulo a cinzento «(não incluído na licença)»; Configurações → Licença lista os módulos; nada é apagado
+- [x] Gerador: «Módulos incluídos» na ficha do cliente (todos marcados por omissão), guardados na base (coluna aditiva `Clientes.ModulosExcluidos`) e postos em todas as licenças emitidas para ele; mudança no histórico; `publicar/LAMGest-Licencas.exe` recompilado
+- [x] Testes xUnit (`PrecoLivreModulosTests`), gerador (`CobrancaTests`) e Vitest (`DialogoPreco.test.tsx`)
+- [x] Facturação sempre incluída (decisão do utilizador): o POS emite sempre facturas
+- [ ] E2E por correr; ver no browser e emitir uma licença com módulos no gerador

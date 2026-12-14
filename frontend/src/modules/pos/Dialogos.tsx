@@ -168,6 +168,57 @@ export function DialogoQuantidade({ produto, unidade, aoConfirmar, aoFechar, aoP
 }
 
 /**
+ * Preço de venda de um produto de preço livre (teclado no ecrã para postos tácteis). Começa com o preço da ficha (ou da tabela);
+ * o servidor verifica a permissão pos.preco-livre e fica na auditoria.
+ */
+export function DialogoPreco({ produto, sugerido, quantidade, unidade, aoConfirmar, aoFechar }: {
+  produto: string
+  sugerido: number
+  quantidade: number
+  unidade: string
+  aoConfirmar: (preco: number) => void
+  aoFechar: () => void
+}) {
+  const [texto, setTexto] = useState(sugerido > 0 ? sugerido.toFixed(2).replace('.', ',') : '')
+  const [novo, setNovo] = useState(sugerido <= 0)
+  const valor = Number(texto.replace(',', '.'))
+  const valido = /^\d{1,7}(,\d{1,2})?$/.test(texto) && valor >= 0.01
+  // A primeira tecla substitui o preço sugerido; depois acrescenta.
+  const tecla = (t: string) => {
+    setTexto((x) => {
+      const base = novo ? x : ''
+      return t === ',' && base.includes(',') ? base : base.length < 10 ? (base === '' && t === ',' ? '0,' : base + t) : base
+    })
+    setNovo(true)
+  }
+
+  return (
+    <Modal titulo={`Preço de venda: ${produto}`} aoFechar={aoFechar}
+      rodape={<>
+        <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>
+        <button type="button" className="btn-primario" disabled={!valido} onClick={() => aoConfirmar(valor)}>Lançar</button>
+      </>}>
+      <form onSubmit={(e) => { e.preventDefault(); if (valido) aoConfirmar(valor) }} className="mx-auto max-w-xs space-y-3">
+        <div>
+          <label htmlFor="precoPos" className="rotulo">Preço por {unidade === 'un' ? 'unidade' : unidade}</label>
+          <input id="precoPos" autoFocus inputMode="decimal" className="campo text-right text-xl tabular-nums" value={texto} aria-invalid={texto !== '' && !valido}
+            onChange={(e) => { setNovo(true); setTexto(e.target.value.trim().replace('.', ',')) }} onFocus={(e) => e.target.select()} />
+          <p className="mt-1 text-xs text-slate-500">
+            Preço da ficha: {formatarMoeda(sugerido)}{quantidade !== 1 ? ` · ${quantidade.toLocaleString('pt-PT')} ${unidade} = ${valido ? formatarMoeda(Math.round(valor * quantidade * 100) / 100) : '—'}` : ''}
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {['7', '8', '9', '4', '5', '6', '1', '2', '3', ',', '0'].map((t) => (
+            <button key={t} type="button" className="btn-secundario min-h-12 text-lg" onClick={() => tecla(t)}>{t}</button>
+          ))}
+          <button type="button" className="btn-secundario min-h-12" aria-label="Apagar" onClick={() => { setNovo(true); setTexto((x) => x.slice(0, -1)) }}>←</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/**
  * Comentário livre de um produto (ex.: «sem batata») ou do pedido inteiro, com sugestões rápidas (Configurações → Documentos e POS).
  * `aviso`: ex.: o produto já foi enviado e sai um talão de alteração.
  */

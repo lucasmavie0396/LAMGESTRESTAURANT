@@ -7,8 +7,9 @@ using Microsoft.Data.SqlClient;
 namespace LAMGest.GeradorLicencas;
 
 /// <summary><see cref="ValidaAte"/>: fim do período coberto (a última licença ou o último pagamento válido, o que for mais tarde).</summary>
+/// <see cref="ModulosExcluidos"/>: módulos opcionais que o cliente não tem (vão em todas as licenças emitidas para ele); vazio = todos.</summary>
 public sealed record ClienteResumo(int Id, string Nome, string Nuit, string? Contacto, Plano Plano, decimal ValorMensal, EstadoCliente Estado,
-    string? Observacoes, DateOnly? ValidaAte, DateOnly? UltimoPagamento);
+    string? Observacoes, DateOnly? ValidaAte, DateOnly? UltimoPagamento, IReadOnlyList<string>? ModulosExcluidos = null);
 
 public sealed record PagamentoRegisto(int Id, DateOnly Data, decimal Valor, int Meses, string? Referencia, DateOnly PeriodoAte,
     bool Anulado, string? MotivoAnulacao, string RegistadoPor);
@@ -220,6 +221,8 @@ public sealed class BaseLicencas
                     CriadoEmUtc datetime2 NOT NULL,
                     CriadoPor nvarchar(100) NOT NULL,
                     ApagadoEmUtc datetime2 NULL);
+            IF COL_LENGTH('dbo.Clientes', 'ModulosExcluidos') IS NULL
+                ALTER TABLE dbo.Clientes ADD ModulosExcluidos nvarchar(400) NULL;
             IF NOT EXISTS (SELECT 1 FROM dbo.Esquema) INSERT dbo.Esquema (Versao) VALUES (1);
             """);
         var versao = (int)Escalar(con, null, "SELECT MAX(Versao) FROM dbo.Esquema")!;
@@ -291,13 +294,14 @@ public sealed class BaseLicencas
         return Ler(c, """
             SELECT c.Id, c.Nome, c.Nuit, c.Contacto, c.Plano, c.ValorMensal, c.Estado, c.Observacoes,
                    CASE WHEN x.Licenca IS NULL OR x.Pago > x.Licenca THEN x.Pago ELSE x.Licenca END,
-                   (SELECT MAX(p.Data) FROM dbo.Pagamentos p WHERE p.ClienteId = c.Id AND p.Anulado = 0)
+                   (SELECT MAX(p.Data) FROM dbo.Pagamentos p WHERE p.ClienteId = c.Id AND p.Anulado = 0),
+                   c.ModulosExcluidos
             FROM dbo.Clientes c
             CROSS APPLY (SELECT (SELECT MAX(l.ValidaAte) FROM dbo.Licencas l WHERE l.ClienteId = c.Id) AS Licenca,
                                 (SELECT MAX(p.PeriodoAte) FROM dbo.Pagamentos p WHERE p.ClienteId = c.Id AND p.Anulado = 0) AS Pago) x
             ORDER BY c.Nome
             """, r => new ClienteResumo(r.GetInt32(0), r.GetString(1), r.GetString(2), TextoOuNada(r, 3), (Plano)r.GetInt32(4), r.GetDecimal(5),
-                (EstadoCliente)r.GetInt32(6), TextoOuNada(r, 7), DataOuNada(r, 8), DataOuNada(r, 9)));
+                (EstadoCliente)r.GetInt32(6), TextoOuNada(r, 7), DataOuNada(r, 8), DataOuNada(r, 9), LerModulos(TextoOuNada(r, 10))));
     }
 
     public ClienteResumo Cliente(int id) =>
@@ -316,33 +320,57 @@ public sealed class BaseLicencas
         return (nome, nuit);
     }
 
-    public int CriarCliente(string nome, string nuit, string? contacto, Plano plano, decimal valorMensal, string? observacoes)
+    /// <summary>Módulos guardados como «cartoes,reservas» (só os códigos conhecidos, ordenados).</summary>
+    private static IReadOnlyList<string>? LerModulos(string? texto) =>
+        texto?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 } m ? m : null;
+
+    private static string? GuardarModulos(IReadOnlyList<string>? modulos)
+    {
+        if (modulos?.FirstOrDefault(m => ModulosLicenca.Todos.All(t => t.Codigo != m)) is { } desconhecido)
+            throw new ArgumentException($"Módulo desconhecido: {desconhecido}.");
+        if (modulos is { Count: > 0 } && modulos.Distinct().Count() == ModulosLicenca.Todos.Count)
+            throw new ArgumentException("Deixe pelo menos um módulo opcional incluído (ou inclua todos).");
+        return modulos is { Count: > 0 } ? string.Join(',', modulos.Distinct().Order(StringComparer.Ordinal)) : null;
+    }
+
+    private static string DescreverModulos(string? guardado) =>
+        guardado is null ? "todos os módulos" : "sem " + string.Join(", ", guardado.Split(',').Select(ModulosLicenca.Nome));
+
+    public int CriarCliente(string nome, string nuit, string? contacto, Plano plano, decimal valorMensal, string? observacoes,
+        IReadOnlyList<string>? modulosExcluidos = null)
     {
         (nome, nuit) = ValidarCliente(nome, nuit, valorMensal);
+        var modulos = GuardarModulos(modulosExcluidos);
         using var c = Abrir();
         using var t = c.BeginTransaction();
         if (Escalar(c, t, "SELECT Nome FROM dbo.Clientes WHERE Nuit = @n", ("@n", nuit)) is string existente)
             throw new InvalidOperationException($"O NUIT {nuit} já é do cliente «{existente}».");
         var id = (int)Escalar(c, t, """
-            INSERT dbo.Clientes (Nome, Nuit, Contacto, Plano, ValorMensal, Estado, Observacoes, CriadoEmUtc)
-            OUTPUT INSERTED.Id VALUES (@nome, @nuit, @contacto, @plano, @valor, 0, @obs, SYSUTCDATETIME())
-            """, ("@nome", nome), ("@nuit", nuit), ("@contacto", Limpo(contacto)), ("@plano", (int)plano), ("@valor", valorMensal), ("@obs", Limpo(observacoes)))!;
-        Registar(c, t, id, "cliente.criar", $"{nome} (NUIT {nuit}), {plano}, {RegrasCobranca.Valor(valorMensal)}/mês");
+            INSERT dbo.Clientes (Nome, Nuit, Contacto, Plano, ValorMensal, Estado, Observacoes, CriadoEmUtc, ModulosExcluidos)
+            OUTPUT INSERTED.Id VALUES (@nome, @nuit, @contacto, @plano, @valor, 0, @obs, SYSUTCDATETIME(), @mod)
+            """, ("@nome", nome), ("@nuit", nuit), ("@contacto", Limpo(contacto)), ("@plano", (int)plano), ("@valor", valorMensal), ("@obs", Limpo(observacoes)),
+            ("@mod", modulos))!;
+        Registar(c, t, id, "cliente.criar", $"{nome} (NUIT {nuit}), {plano}, {RegrasCobranca.Valor(valorMensal)}/mês, {DescreverModulos(modulos)}");
         t.Commit();
         return id;
     }
 
     /// <summary>Altera os dados do cliente (o NUIT não muda: é o da licença).</summary>
-    public void AlterarCliente(int id, string nome, string? contacto, Plano plano, decimal valorMensal, string? observacoes)
+    /// <summary>Os módulos valem para as próximas licenças (emita uma nova para o sistema do cliente mudar já).</summary>
+    public void AlterarCliente(int id, string nome, string? contacto, Plano plano, decimal valorMensal, string? observacoes,
+        IReadOnlyList<string>? modulosExcluidos = null)
     {
         var actual = Cliente(id);
         (nome, _) = ValidarCliente(nome, actual.Nuit, valorMensal);
+        var modulos = GuardarModulos(modulosExcluidos);
+        var antes = GuardarModulos(actual.ModulosExcluidos);
         using var c = Abrir();
         using var t = c.BeginTransaction();
-        Executar(c, t, "UPDATE dbo.Clientes SET Nome = @nome, Contacto = @contacto, Plano = @plano, ValorMensal = @valor, Observacoes = @obs WHERE Id = @id",
-            ("@nome", nome), ("@contacto", Limpo(contacto)), ("@plano", (int)plano), ("@valor", valorMensal), ("@obs", Limpo(observacoes)), ("@id", id));
+        Executar(c, t, "UPDATE dbo.Clientes SET Nome = @nome, Contacto = @contacto, Plano = @plano, ValorMensal = @valor, Observacoes = @obs, ModulosExcluidos = @mod WHERE Id = @id",
+            ("@nome", nome), ("@contacto", Limpo(contacto)), ("@plano", (int)plano), ("@valor", valorMensal), ("@obs", Limpo(observacoes)), ("@mod", modulos), ("@id", id));
         Registar(c, t, id, "cliente.alterar",
-            $"{actual.Nome} → {nome}; {actual.Plano} → {plano}; {RegrasCobranca.Valor(actual.ValorMensal)} → {RegrasCobranca.Valor(valorMensal)}/mês");
+            $"{actual.Nome} → {nome}; {actual.Plano} → {plano}; {RegrasCobranca.Valor(actual.ValorMensal)} → {RegrasCobranca.Valor(valorMensal)}/mês" +
+            (antes == modulos ? "" : $"; módulos: {DescreverModulos(antes)} → {DescreverModulos(modulos)}"));
         t.Commit();
     }
 
@@ -397,7 +425,7 @@ public sealed class BaseLicencas
         LicencaEmitida? licenca = null;
         if (periodoAte > hoje)
         {
-            licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, periodoAte, hoje, $"Pagamento {id}");
+            licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, periodoAte, hoje, $"Pagamento {id}", cliente.ModulosExcluidos);
             GuardarLicenca(c, t, clienteId, id, licenca);
         }
         t.Commit();
@@ -414,7 +442,7 @@ public sealed class BaseLicencas
             throw new ArgumentException("Indique o motivo (ex.: período de teste).");
         using var c = Abrir();
         using var t = c.BeginTransaction();
-        var licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, validaAte, hoje, motivo);
+        var licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, validaAte, hoje, motivo, cliente.ModulosExcluidos);
         GuardarLicenca(c, t, clienteId, null, licenca);
         t.Commit();
         return licenca;

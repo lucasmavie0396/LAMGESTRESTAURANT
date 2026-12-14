@@ -32,6 +32,8 @@ export interface Produto {
   armazem: string | null
   /** No POS: pede a quantidade ao lançar. */
   pedeQuantidade: boolean
+  /** Preço livre: o POS pede o preço ao lançar (só com a permissão pos.preco-livre). */
+  pedePreco?: boolean
   /** Código do produto na balança (PLU), lido das etiquetas com peso ou preço. */
   codigoBalanca?: number | null
   /** No POS: pede a escolha dos acompanhamentos ao lançar. */

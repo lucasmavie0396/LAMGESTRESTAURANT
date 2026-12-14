@@ -24,6 +24,8 @@ public sealed class JanelaPrincipal : Form
     private readonly ComboBox plano = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
     private readonly TextBox valorMensal = new() { Width = 140, MaxLength = 20, PlaceholderText = "ex.: 2500,00" };
     private readonly TextBox observacoes = new() { Width = 320, MaxLength = 1000, Multiline = true, Height = 54 };
+    /// <summary>Módulos opcionais incluídos na licença (os essenciais vêm sempre). Todos marcados por omissão.</summary>
+    private readonly CheckedListBox modulos = new() { Width = 320, Height = 128, CheckOnClick = true, MultiColumn = true, ColumnWidth = 158, IntegralHeight = false };
     private readonly Label situacao = new() { AutoSize = true, MaximumSize = new Size(520, 0), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(0, 4, 0, 8) };
     private readonly Button guardarCliente = Botao("Guardar cliente");
     private readonly Button novoCliente = Botao("Novo cliente");
@@ -181,6 +183,16 @@ public sealed class JanelaPrincipal : Form
         Campo("Plano", plano);
         Campo("Valor por mês (MT)", valorMensal);
         Campo("Observações", observacoes);
+        foreach (var m in ModulosLicenca.Todos)
+            modulos.Items.Add(m.Nome, true);
+        Campo("Módulos incluídos", modulos);
+        campos.Controls.Add(new Label());
+        campos.Controls.Add(new Label
+        {
+            AutoSize = true, MaximumSize = new Size(420, 0), ForeColor = Color.FromArgb(71, 85, 105), Margin = new Padding(0, 0, 0, 4),
+            Text = "Sempre incluídos: Início, POS, Mesas, Caixa, Produtos, Clientes, Facturação, Relatórios, Utilizadores, Perfis, Auditoria e Configurações. " +
+                   "Os módulos desmarcados ficam fora dos menus do cliente. Vale para as licenças emitidas depois de guardar o cliente.",
+        });
         tabela.Controls.Add(campos);
         var botoes = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 12, 0, 0) };
         botoes.Controls.AddRange([guardarCliente, novoCliente, suspender, cancelar]);
@@ -511,6 +523,8 @@ public sealed class JanelaPrincipal : Form
         plano.SelectedIndex = Array.IndexOf(Enum.GetValues<Plano>(), c.Plano);
         valorMensal.Text = c.ValorMensal.ToString("0.00", CultureInfo.GetCultureInfo("pt-PT"));
         observacoes.Text = c.Observacoes ?? "";
+        for (var i = 0; i < ModulosLicenca.Todos.Count; i++)
+            modulos.SetItemChecked(i, c.ModulosExcluidos?.Contains(ModulosLicenca.Todos[i].Codigo) != true);
         var s = RegrasCobranca.SituacaoDe(c.Estado, c.ValidaAte, Hoje);
         situacao.Text = $"{RegrasCobranca.Descrever(s, c.ValidaAte, Hoje)} · licença válida até {Data(c.ValidaAte)} · último pagamento {Data(c.UltimoPagamento)}";
         situacao.ForeColor = Cor(s);
@@ -564,6 +578,8 @@ public sealed class JanelaPrincipal : Form
         nome.Text = nuit.Text = contacto.Text = observacoes.Text = valorMensal.Text = texto.Text = "";
         nuit.ReadOnly = false;
         plano.SelectedIndex = 0;
+        for (var i = 0; i < modulos.Items.Count; i++)
+            modulos.SetItemChecked(i, true);
         situacao.Text = "Novo cliente: preencha os dados e carregue em «Guardar cliente».";
         situacao.ForeColor = SystemColors.ControlText;
         suspender.Enabled = cancelar.Enabled = registarPagamento.Enabled = anularPagamento.Enabled = semPagamento.Enabled = desbloquear.Enabled = false;
@@ -586,13 +602,14 @@ public sealed class JanelaPrincipal : Form
             return;
         }
         var p = Enum.GetValues<Plano>()[plano.SelectedIndex];
+        var excluidos = ModulosLicenca.Todos.Where((_, i) => !modulos.GetItemChecked(i)).Select(m => m.Codigo).ToList();
         var id = actual?.Id;
         if (!Tentar(() =>
             {
                 if (id is int existente)
-                    base_.AlterarCliente(existente, nome.Text, contacto.Text, p, valor, observacoes.Text);
+                    base_.AlterarCliente(existente, nome.Text, contacto.Text, p, valor, observacoes.Text, excluidos);
                 else
-                    id = base_.CriarCliente(nome.Text, nuit.Text, contacto.Text, p, valor, observacoes.Text);
+                    id = base_.CriarCliente(nome.Text, nuit.Text, contacto.Text, p, valor, observacoes.Text, excluidos);
             }))
             return;
         actual = new ClienteResumo(id!.Value, "", "", null, p, 0, EstadoCliente.Activo, null, null, null);

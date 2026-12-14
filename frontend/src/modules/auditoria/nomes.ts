@@ -27,6 +27,7 @@ export const NOMES_ACCAO: Record<string, string> = {
   'produto.alterar-preco-tabela': 'Alterou o preço numa tabela de preço', 'tabela-precos.criar': 'Criou uma tabela de preço',
   'tabela-precos.editar': 'Editou uma tabela de preço', 'tabela-precos.desactivar': 'Desactivou uma tabela de preço', 'zona.tabela-precos': 'Mudou a tabela de preço da zona', 'categoria.postos': 'Mudou os postos onde a categoria aparece',
   'pedido.tabela-precos': 'Mudou o balcão entre preço normal e retalho',
+  'pedido.preco-indicado': 'Indicou o preço de um produto de preço livre',
   'promocao.criar': 'Criou uma promoção', 'promocao.editar': 'Editou uma promoção', 'promocao.activar': 'Activou uma promoção', 'promocao.desactivar': 'Desactivou uma promoção',
   'assiduidade.leitor-novo': 'Novo leitor de impressão digital ligou-se', 'assiduidade.leitor-editar': 'Editou um leitor de impressão digital',
   'assiduidade.leitor-activar': 'Activou um leitor de impressão digital', 'assiduidade.leitor-desactivar': 'Desactivou um leitor de impressão digital',

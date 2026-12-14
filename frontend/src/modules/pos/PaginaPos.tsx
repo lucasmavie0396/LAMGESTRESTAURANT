@@ -13,7 +13,7 @@ import type { Categoria, ConfiguracoesPublicas, DocumentoImpressao, Mesa, Estado
 import { precoComPromocao, precoNaTabela, type PromocaoProdutoAgora } from '../../types/catalogo'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
 import { DialogoAcompanhamentos } from './DialogoAcompanhamentos'
-import { DialogoDesconto,DialogoEntrega, DialogoMesa, DialogoMotivo, DialogoObservacoes, DialogoPassarMesa, DialogoQuantidade } from './Dialogos'
+import { DialogoDesconto,DialogoEntrega, DialogoMesa, DialogoMotivo, DialogoObservacoes, DialogoPassarMesa, DialogoPreco, DialogoQuantidade } from './Dialogos'
 import { avisoMesaDeOutro, mesaDeOutro, mesasDoPosto } from '../../utils/mesas'
 import { DialogoCliente } from './DialogoCliente'
 import { BotaoCamara } from '../../components/BotaoCamara'
@@ -247,7 +247,7 @@ export function PaginaPos() {
   }
 
   /** Sem quantidade: produtos marcados «pede a quantidade» abrem o diálogo; os restantes lançam 1. */
-  const adicionarProduto = (produto: Produto, indicada?: number, acompanhamentos?: number[]) => {
+  const adicionarProduto = (produto: Produto, indicada?: number, acompanhamentos?: number[], preco?: number) => {
     if (aGravar) return
     if (bloqueioDia) return avisos.erro(bloqueioDia)
     if (!produto.disponivel) return avisos.erro(`${produto.nome} está esgotado.`)
@@ -257,15 +257,21 @@ export function PaginaPos() {
       return setDialogo({ tipo: 'quantidade', produto: { ...produto, precoVenda: precoDe(produto) } })
     }
     const quantidade = indicada ?? 1
+    // Preço livre: pede o preço (com a permissão); o servidor volta a verificar a permissão e o produto.
+    if (preco === undefined && produto.pedePreco) {
+      if (!tem('pos.preco-livre')) return avisos.erro(`Não tem permissão para indicar o preço de ${produto.nome}.`)
+      if (semVenda) return avisos.erro('Escolha primeiro o tipo de venda.')
+      return setDialogo({ tipo: 'preco', produto: { ...produto, precoVenda: precoDe(produto) }, quantidade })
+    }
     // Pratos com acompanhamentos (ex.: arroz, batata, salada): o empregado escolhe-os antes de lançar.
     if (acompanhamentos === undefined && produto.temAcompanhamentos) {
       if (semVenda) return avisos.erro('Escolha primeiro o tipo de venda.')
-      return setDialogo({ tipo: 'acompanhamentos', produto, quantidade })
+      return setDialogo({ tipo: 'acompanhamentos', produto, quantidade, preco })
     }
-    const item = { produtoId: produto.id, quantidade, acompanhamentos: acompanhamentos?.length ? acompanhamentos : undefined }
+    const item = { produtoId: produto.id, quantidade, acompanhamentos: acompanhamentos?.length ? acompanhamentos : undefined, preco }
     if (pedido && pedido.estado === 'Aberto') {
       // Mesmo produto ainda por enviar, sem observações nem acompanhamentos: soma à linha existente em vez de criar outra.
-      const linha = produto.temAcompanhamentos ? undefined
+      const linha = produto.temAcompanhamentos || preco !== undefined ? undefined
         : pedido.itens.find((i) => i.produtoId === produto.id && !i.cancelado && i.estadoCozinha === 'NaoEnviado' && !i.observacoes && !i.acompanhamentos)
       if (linha && linha.quantidade + quantidade <= 999)
         return void executar(() => api.put<Pedido>(`/api/pedidos/${pedido.id}/itens/${linha.id}`, { quantidade: linha.quantidade + quantidade, observacoes: null, rowVersion: pedido.rowVersion }))
@@ -662,7 +668,12 @@ export function PaginaPos() {
       )}
       {dialogo?.tipo === 'acompanhamentos' && (
         <DialogoAcompanhamentos produtoId={dialogo.produto.id} produto={dialogo.produto.nome} aoFechar={() => setDialogo(null)}
-          aoConfirmar={(escolhidas) => { setDialogo(null); adicionarProduto(dialogo.produto, dialogo.quantidade, escolhidas) }} />
+          aoConfirmar={(escolhidas) => { setDialogo(null); adicionarProduto(dialogo.produto, dialogo.quantidade, escolhidas, dialogo.preco) }} />
+      )}
+      {dialogo?.tipo === 'preco' && (
+        <DialogoPreco produto={dialogo.produto.nome} sugerido={dialogo.produto.precoVenda} quantidade={dialogo.quantidade} unidade={dialogo.produto.unidade}
+          aoFechar={() => setDialogo(null)}
+          aoConfirmar={(preco) => { setDialogo(null); adicionarProduto(dialogo.produto, dialogo.quantidade, undefined, preco) }} />
       )}
       {dialogo?.tipo === 'observacoes' && p && (
         <DialogoObservacoes produto={dialogo.item.nomeProduto} inicial={dialogo.item.observacoes ?? ''} aoFechar={() => setDialogo(null)}

@@ -11,9 +11,38 @@ namespace LAMGestRestaurant.Licenciamento;
 /// <see cref="Verificacao"/>: domínio onde a LAM Company publica o estado do cliente (suspenso ou activo; ver <see cref="DadosEstadoCliente"/>).
 /// Sem ele (licenças antigas ou emitidas sem a conta Cloudflare), o sistema não consulta a internet. Não é escrito quando é null, por isso
 /// as licenças sem domínio têm exactamente os mesmos bytes que antes.
+/// <see cref="ModulosExcluidos"/>: módulos opcionais que o cliente não tem (códigos de <see cref="ModulosLicenca"/>). Null ou vazio = todos;
+/// também não é escrito quando é null. Os módulos criados depois ficam incluídos nas licenças já emitidas.
 /// </remarks>
 public sealed record DadosLicenca(Guid Id, string Nome, string Nuit, DateOnly EmitidaEm, DateOnly ValidaAte, int Versao = 1,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Verificacao = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Verificacao = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ModulosExcluidos = null);
+
+/// <summary>Módulo opcional do sistema que a licença pode excluir (os essenciais — POS, mesas, caixa, produtos, facturação… — vêm sempre).</summary>
+public sealed record ModuloLicenca(string Codigo, string Nome);
+
+/// <summary>Módulos opcionais que se escolhem ao emitir a licença.</summary>
+public static class ModulosLicenca
+{
+    public const string Cartoes = "cartoes", Reservas = "reservas", Delivery = "delivery", Cozinha = "cozinha", Stock = "stock",
+        Despesas = "despesas", Funcionarios = "funcionarios", Promocoes = "promocoes", Lojas = "lojas", AcessoRemoto = "acesso-remoto";
+
+    public static readonly IReadOnlyList<ModuloLicenca> Todos =
+    [
+        new(Cartoes, "Cartões Evento"),
+        new(Reservas, "Reservas"),
+        new(Delivery, "Delivery"),
+        new(Cozinha, "Cozinha (ecrã)"),
+        new(Stock, "Stock e Compras"),
+        new(Despesas, "Despesas"),
+        new(Funcionarios, "Funcionários e Assiduidade"),
+        new(Promocoes, "Promoções"),
+        new(Lojas, "Lojas ligadas"),
+        new(AcessoRemoto, "Acesso remoto"),
+    ];
+
+    public static string Nome(string codigo) => Todos.FirstOrDefault(m => m.Codigo == codigo)?.Nome ?? codigo;
+}
 
 /// <summary>
 /// Estado de um cliente publicado pela LAM Company (registo TXT no DNS do domínio da licença): <see cref="Suspenso"/> bloqueia as vendas e
@@ -54,7 +83,11 @@ public static partial class FormatoLicenca
             throw new ArgumentException("O NUIT tem 9 algarismos.", nameof(dados));
         if (dados.ValidaAte < dados.EmitidaEm)
             throw new ArgumentException("A validade é anterior à data de emissão.", nameof(dados));
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(dados with { Nome = dados.Nome.Trim() }, Json);
+        if (dados.ModulosExcluidos?.FirstOrDefault(m => ModulosLicenca.Todos.All(t => t.Codigo != m)) is { } desconhecido)
+            throw new ArgumentException($"Módulo desconhecido: {desconhecido}.", nameof(dados));
+        // Sem módulos excluídos não se escreve a lista: a licença fica igual às de antes.
+        var excluidos = dados.ModulosExcluidos is { Count: > 0 } m ? m.Distinct().Order(StringComparer.Ordinal).ToList() : null;
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(dados with { Nome = dados.Nome.Trim(), ModulosExcluidos = excluidos }, Json);
         var assinatura = chavePrivada.SignData(bytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         return $"{Prefixo}.{Base64Url(bytes)}.{Base64Url(assinatura)}";
     }

@@ -54,3 +54,31 @@ export const NOMES_MODULOS: Record<string, string> = {
   acesso: 'Acesso remoto',
   configuracoes: 'Configurações',
 }
+
+/**
+ * Módulos opcionais escolhidos na licença (iguais a ModulosLicenca/ModulosPermissoes no servidor). Os essenciais (POS, mesas, caixa,
+ * produtos, clientes, facturação, relatórios…) vêm sempre. As permissões de um módulo excluído ficam desligadas para todos.
+ */
+export const MODULOS_LICENCA: { codigo: string; nome: string; prefixos: string[] }[] = [
+  { codigo: 'cartoes', nome: 'Cartões Evento', prefixos: ['cartoes.'] },
+  { codigo: 'reservas', nome: 'Reservas', prefixos: ['reservas.'] },
+  { codigo: 'delivery', nome: 'Delivery', prefixos: ['delivery.'] },
+  { codigo: 'cozinha', nome: 'Cozinha (ecrã)', prefixos: ['cozinha.'] },
+  { codigo: 'stock', nome: 'Stock e Compras', prefixos: ['stock.', 'compras.', 'receitas.'] },
+  { codigo: 'despesas', nome: 'Despesas', prefixos: ['despesas.'] },
+  { codigo: 'funcionarios', nome: 'Funcionários e Assiduidade', prefixos: ['funcionarios.', 'assiduidade.'] },
+  { codigo: 'promocoes', nome: 'Promoções', prefixos: ['promocoes.'] },
+  { codigo: 'lojas', nome: 'Lojas ligadas', prefixos: ['lojas.'] },
+  { codigo: 'acesso-remoto', nome: 'Acesso remoto', prefixos: ['acesso.remoto'] },
+]
+
+/** Módulo opcional da licença a que a permissão pertence (undefined = essencial). */
+export function moduloLicencaDe(permissao: string) {
+  return MODULOS_LICENCA.find((m) => m.prefixos.some((p) => (p.endsWith('.') ? permissao.startsWith(p) : permissao === p)))
+}
+
+/** A permissão está desligada porque o seu módulo não está incluído na licença. */
+export function foraDaLicenca(permissao: string, excluidos: string[] | null | undefined) {
+  const m = excluidos?.length ? moduloLicencaDe(permissao) : undefined
+  return !!m && !!excluidos?.includes(m.codigo)
+}

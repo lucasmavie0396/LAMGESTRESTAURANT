@@ -5,7 +5,7 @@ import { Alerta, Carregando, Confirmacao, Etiqueta, Modal, Vazio } from '../../c
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import type { PerfilResumo, PermissaoInfo } from '../../types/api'
-import { NOMES_MODULOS } from '../../utils/permissoes'
+import { foraDaLicenca, NOMES_MODULOS } from '../../utils/permissoes'
 import { ExportarLista } from '../../components/ExportarLista'
 
 const ADMINISTRADOR = 'Administrador'
@@ -145,7 +145,7 @@ function EditorPerfil({
   aoGuardar: () => void
 }) {
   const avisos = useAvisos()
-  const { podeGravar } = useLigacao()
+  const { podeGravar, licenca } = useLigacao()
   const eAdministrador = perfil?.nome === ADMINISTRADOR
   const [nome, setNome] = useState(perfil?.nome ?? '')
   const [descricao, setDescricao] = useState(perfil?.descricao ?? '')
@@ -225,13 +225,16 @@ function EditorPerfil({
           {modulos.map(([modulo, permissoes]) => {
             const codigos = permissoes.map((p) => p.codigo)
             const todas = codigos.every((c) => seleccao.has(c))
+            // Módulo fora da licença: as permissões ficam guardadas no perfil, mas não valem enquanto a licença não o incluir.
+            const fora = codigos.every((c) => foraDaLicenca(c, licenca?.modulosExcluidos))
             return (
-              <fieldset key={modulo} className="rounded-lg border border-slate-200 p-3">
+              <fieldset key={modulo} className={`rounded-lg border border-slate-200 p-3 ${fora ? 'bg-slate-50 opacity-60' : ''}`}>
                 <legend className="px-1">
                   <label className="flex items-center gap-2 text-sm font-semibold">
                     <input type="checkbox" className="h-4 w-4" checked={todas} disabled={eAdministrador}
                       onChange={(e) => alternar(codigos, e.target.checked)} />
                     {NOMES_MODULOS[modulo] ?? modulo}
+                    {fora && <span className="text-xs font-normal text-slate-500">(não incluído na licença)</span>}
                   </label>
                 </legend>
                 <div className="grid gap-1 sm:grid-cols-2">

@@ -94,6 +94,8 @@ public class PedidoItem : EntidadeAuditavel
     // mesmo que o produto seja alterado depois (redundância intencional).
     public string NomeProduto { get; set; } = string.Empty;
     public decimal PrecoUnitario { get; set; }
+    /// <summary>Preço indicado ao lançar (produto de preço livre): não muda com o retalho nem leva promoções.</summary>
+    public bool PrecoIndicado { get; set; }
     public decimal TaxaImpostoPercentagem { get; set; }
     /// <summary>Unidade de venda (código, ex.: «un», «kg») no momento da venda: o produto pode mudar de unidade depois.</summary>
     public string Unidade { get; set; } = "un";

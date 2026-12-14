@@ -1529,6 +1529,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<bool>("PedePreco")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("PedeQuantidade")
                         .HasColumnType("bit");
 
@@ -4314,6 +4317,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.Property<int>("PedidoId")
                         .HasColumnType("int");
+
+                    b.Property<bool>("PrecoIndicado")
+                        .HasColumnType("bit");
 
                     b.Property<decimal>("PrecoUnitario")
                         .HasPrecision(18, 2)

@@ -77,26 +77,28 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
     public static readonly System.Security.Cryptography.ECDsa ChaveLicencasTeste = Licenciamento.ChavesLicenca.Nova();
 
     public static string LicencaTeste(DateOnly validaAte, string nuit = NuitTeste, string nome = "Restaurante de Teste", DateOnly? emitidaEm = null,
-        string? verificacao = null) =>
+        string? verificacao = null, IReadOnlyList<string>? modulosExcluidos = null) =>
         Licenciamento.FormatoLicenca.Codificar(new Licenciamento.DadosLicenca(Guid.NewGuid(), nome, nuit,
-            emitidaEm ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1), validaAte, Verificacao: verificacao), ChaveLicencasTeste);
+            emitidaEm ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1), validaAte, Verificacao: verificacao, ModulosExcluidos: modulosExcluidos), ChaveLicencasTeste);
 
     /// <summary>
     /// Instala uma licença directamente na base (também já expirada, o que a API recusaria) e apaga a cache do estado.
     /// Devolve o texto instalado.
     /// </summary>
-    public async Task<string> InstalarLicencaAsync(DateOnly validaAte, DateOnly? emitidaEm = null, string? verificacao = null)
+    public async Task<string> InstalarLicencaAsync(DateOnly validaAte, DateOnly? emitidaEm = null, string? verificacao = null,
+        IReadOnlyList<string>? modulosExcluidos = null)
     {
         await using var db = CriarContexto();
-        var texto = await InstalarLicencaAsync(db, validaAte, emitidaEm, verificacao);
+        var texto = await InstalarLicencaAsync(db, validaAte, emitidaEm, verificacao, modulosExcluidos);
         Services.GetRequiredService<Application.Licencas.CacheEstadoLicenca>().Invalidar();
         return texto;
     }
 
-    private static async Task<string> InstalarLicencaAsync(AppDbContext db, DateOnly validaAte, DateOnly? emitidaEm = null, string? verificacao = null)
+    private static async Task<string> InstalarLicencaAsync(AppDbContext db, DateOnly validaAte, DateOnly? emitidaEm = null, string? verificacao = null,
+        IReadOnlyList<string>? modulosExcluidos = null)
     {
         var texto = LicencaTeste(validaAte, emitidaEm: emitidaEm ?? (validaAte < DateOnly.FromDateTime(DateTime.UtcNow) ? validaAte.AddYears(-1) : null),
-            verificacao: verificacao);
+            verificacao: verificacao, modulosExcluidos: modulosExcluidos);
         var dados = Licenciamento.FormatoLicenca.Ler(texto, ChaveLicencasTeste, out _)!;
         db.Licencas.Add(new Domain.Sistema.LicencaSistema
         {

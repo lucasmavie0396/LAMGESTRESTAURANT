@@ -155,7 +155,7 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
     /// Emite uma licença nova (também para renovar: o mesmo NUIT com outra validade). Um NUIT é um estabelecimento:
     /// o nome comercial pode mudar, fica o da última emissão.
     /// </summary>
-    public LicencaEmitida Emitir(string nome, string nuit, DateOnly validaAte, DateOnly hoje, string? observacoes = null)
+    public LicencaEmitida Emitir(string nome, string nuit, DateOnly validaAte, DateOnly hoje, string? observacoes = null, IReadOnlyList<string>? modulosExcluidos = null)
     {
         nome = nome.Trim();
         nuit = nuit.Trim();
@@ -167,7 +167,9 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
             throw new ArgumentException("A data de validade tem de ser depois de hoje.");
         using var chave = CarregarChave();
         // Com a conta Cloudflare configurada, a licença leva o domínio onde se publica a suspensão (o sistema do cliente consulta-o).
-        var dados = new DadosLicenca(Guid.NewGuid(), nome, nuit, hoje, validaAte, Verificacao: ContaCloudflare.Ler(Pasta)?.Dominio);
+        // Módulos opcionais que o cliente não tem (escolhidos na ficha do cliente); sem nenhum, a licença inclui todos.
+        var dados = new DadosLicenca(Guid.NewGuid(), nome, nuit, hoje, validaAte, Verificacao: ContaCloudflare.Ler(Pasta)?.Dominio,
+            ModulosExcluidos: modulosExcluidos is { Count: > 0 } ? modulosExcluidos : null);
         var licenca = new LicencaEmitida(dados, FormatoLicenca.Codificar(dados, chave), DateTime.UtcNow, string.IsNullOrWhiteSpace(observacoes) ? null : observacoes.Trim());
         if (!AceiteNoSistema(licenca))
             throw new InvalidOperationException("A chave deste computador não é a embutida no sistema LAMGest: o sistema recusaria esta licença. " +

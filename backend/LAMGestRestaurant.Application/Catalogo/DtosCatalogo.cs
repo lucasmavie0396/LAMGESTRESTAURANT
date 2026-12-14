@@ -87,7 +87,9 @@ public record ProdutoDto(
     /// <summary>Ao lançar no POS, pede a escolha dos acompanhamentos.</summary>
     bool TemAcompanhamentos = false,
     /// <summary>Preços nas tabelas de preço activas (as que faltam usam o preço normal).</summary>
-    IReadOnlyList<PrecoTabelaDto>? Precos = null);
+    IReadOnlyList<PrecoTabelaDto>? Precos = null,
+    /// <summary>Ao lançar no POS, pede o preço (preço livre; só com a permissão pos.preco-livre).</summary>
+    bool PedePreco = false);
 
 public record GuardarProduto(
     [Required(ErrorMessage = "Indique o código interno.")]
@@ -126,7 +128,9 @@ public record GuardarProduto(
     /// <summary>Preços nas tabelas de preço (vazio = preço normal). Null = não mexe nos preços por tabela.</summary>
     IReadOnlyList<PrecoTabelaProduto>? Precos = null,
     /// <summary>Mudança de unidade (edição): quanto vale 1 unidade antiga na nova (ex.: 1 un = 0,25 kg). Só entre tipos diferentes e quando há stock ou fichas a converter.</summary>
-    [Range(typeof(decimal), "0.000001", "1000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true, ErrorMessage = "A conversão tem de ser um número positivo.")] decimal? FactorUnidade = null);
+    [Range(typeof(decimal), "0.000001", "1000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true, ErrorMessage = "A conversão tem de ser um número positivo.")] decimal? FactorUnidade = null,
+    /// <summary>Ao lançar no POS, pede o preço (preço livre). O preço da ficha fica como sugestão.</summary>
+    bool PedePreco = false);
 
 public record FiltroProdutos(
     string? Pesquisa,

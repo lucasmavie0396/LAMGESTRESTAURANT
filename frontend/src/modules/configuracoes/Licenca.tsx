@@ -7,6 +7,7 @@ import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { EstadoLicenca, LicencaDto, VerificacaoRemotaDto } from '../../types/api'
 import { formatarDataHora } from '../../utils/formatar'
+import { MODULOS_LICENCA } from '../../utils/permissoes'
 
 const ROTULO: Record<EstadoLicenca, { texto: string; cor: 'verde' | 'amarelo' | 'vermelho' | 'cinza' }> = {
   Valida: { texto: 'Válida', cor: 'verde' },
@@ -127,6 +128,13 @@ export function Licenca() {
               {licenca.nuit && <p className="text-sm text-slate-600">NUIT {licenca.nuit}{licenca.validaAte && ` · válida até ${data(licenca.validaAte)}`}
                 {licenca.diasRestantes !== null && licenca.diasRestantes >= 0 && ` (${licenca.diasRestantes} dias)`}</p>}
               <p className="text-sm">{licenca.mensagem}</p>
+              {licenca.nuit && (
+                <p className="text-sm text-slate-600" data-testid="modulos-licenca">
+                  {licenca.modulosExcluidos?.length
+                    ? <>Módulos incluídos: todos, excepto <strong>{MODULOS_LICENCA.filter((m) => licenca.modulosExcluidos?.includes(m.codigo)).map((m) => m.nome).join(', ')}</strong> (não aparecem nos menus; peça-os à LAM Company).</>
+                    : 'Módulos incluídos: todos.'}
+                </p>
+              )}
               {licenca.nuit && (
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-sm text-slate-600">
                   <span>

@@ -1,4 +1,13 @@
 {"textos":{
+"Módulos incluídos: todos, excepto":"Modules included: all, except",
+"(não aparecem nos menus; peça-os à LAM Company).":"(hidden from the menus; ask LAM Company for them).",
+"Módulos incluídos: todos.":"Modules included: all.",
+"Preço por":"Price per",
+"Preço da ficha:":"Product price:",
+"Preço da ficha":"Product price",
+"Pede o preço ao lançar":"Asks for the price when adding",
+"Preço livre: o POS pede o preço (o da ficha fica como sugestão). Só quem tem a permissão «Indicar o preço ao lançar produtos de preço livre»; cada preço indicado fica na auditoria.":"Open price: the POS asks for the price (the product price is the suggestion). Only users with the permission «Enter the price of open-price products»; every price entered is audited.",
+"(não incluído na licença)":"(not included in the licence)",
 "Margens da impressão pelo navegador":"Browser printing margins",
 "Para os postos que imprimem pelo navegador (sem impressora configurada). As impressoras configuradas têm as suas margens na ficha da impressora (Configurações → Impressoras).":"For stations that print through the browser (no printer configured). Configured printers have their own margins on the printer form (Settings → Printers).",
 "Automática":"Automatic",

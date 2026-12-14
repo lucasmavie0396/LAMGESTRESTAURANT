@@ -27,6 +27,7 @@ public static class Permissoes
     public const string PosTabelaPrecos = "pos.tabela-precos";
     public const string PosMesasOutros = "pos.mesas-outros";
     public const string PosConsumoInterno = "pos.consumo-interno";
+    public const string PosPrecoLivre = "pos.preco-livre";
 
     public const string MesasVer = "mesas.ver";
     public const string MesasGerir = "mesas.gerir";
@@ -90,7 +91,7 @@ public static class Permissoes
     /// </summary>
     public static readonly IReadOnlySet<string> BloqueadasRemoto = new HashSet<string>
     {
-        PosUsar, PosDesconto, PosCancelarItem, PosCancelarPedido, PosTransferirMesa, PosTabelaPrecos, PosMesasOutros, PosConsumoInterno,
+        PosUsar, PosDesconto, PosCancelarItem, PosCancelarPedido, PosTransferirMesa, PosTabelaPrecos, PosMesasOutros, PosConsumoInterno, PosPrecoLivre,
         PagamentosRegistar, PagamentosAnular, CaixaOperar, CaixaMovimentos, CaixaDia, CaixaDiaAnular,
         CozinhaActualizar, CartoesGerir, CartoesCliente,
     };
@@ -113,6 +114,7 @@ public static class Permissoes
         [PosTabelaPrecos] = "Mudar o balcão para o preço de retalho (tabela de preço)",
         [PosMesasOutros] = "Ver e lançar em mesas abertas por outros utilizadores (e passar a mesa a outro responsável)",
         [PosConsumoInterno] = "Fechar pedidos como consumo interno (refeição do pessoal, ofertas, gerência) e anulá-los",
+        [PosPrecoLivre] = "Indicar o preço ao lançar produtos de preço livre",
         [MesasVer] = "Ver mapa de mesas",
         [MesasGerir] = "Criar e editar mesas e zonas",
         [CozinhaVer] = "Ver o ecrã da cozinha",

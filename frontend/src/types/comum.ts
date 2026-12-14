@@ -58,6 +58,8 @@ export interface EstadoLicencaDto {
   verificacaoRemota?: boolean
   /** Última consulta bem-sucedida pela internet (UTC). */
   verificadaEmUtc?: string | null
+  /** Módulos opcionais que a licença não inclui (códigos de MODULOS_LICENCA): menus escondidos, permissões desligadas no servidor. */
+  modulosExcluidos?: string[] | null
 }
 /** Resultado de «Verificar agora»: consultado = houve resposta pela internet. */
 export interface VerificacaoRemotaDto { consultado: boolean; mensagem: string; estado: EstadoLicencaDto }

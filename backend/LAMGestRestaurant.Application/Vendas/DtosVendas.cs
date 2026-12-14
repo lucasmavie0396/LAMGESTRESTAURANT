@@ -21,7 +21,9 @@ public record PedidoItemDto(
     string? Acompanhamentos = null,
     /// <summary>Desconto da linha (promoção) e o nome da promoção aplicada.</summary>
     decimal Desconto = 0,
-    string? Promocao = null);
+    string? Promocao = null,
+    /// <summary>Preço indicado ao lançar (produto de preço livre).</summary>
+    bool PrecoIndicado = false);
 
 public record PagamentoDto(
     int Id,
@@ -103,7 +105,10 @@ public record NovoItem(
         ErrorMessage = "A quantidade deve estar entre 0,001 e 999.")] decimal Quantidade,
     [StringLength(300, ErrorMessage = "As observações não podem exceder 300 caracteres.")] string? Observacoes,
     /// <summary>Opções de acompanhamento escolhidas (ids), validadas contra os grupos do prato.</summary>
-    IReadOnlyList<int>? Acompanhamentos = null);
+    IReadOnlyList<int>? Acompanhamentos = null,
+    /// <summary>Preço indicado ao lançar: só em produtos de preço livre e com a permissão pos.preco-livre. Vazio = o preço normal.</summary>
+    [Range(typeof(decimal), "0.01", "9999999.99", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "O preço deve estar entre 0,01 e 9 999 999,99.")] decimal? Preco = null);
 
 public record NovoPedido(
     TipoPedido Tipo,

@@ -39,7 +39,7 @@ public partial class ServicoPedidos
             p.CriadoEmUtc, p.CriadoPorId is int cp ? nomes.GetValueOrDefault(cp) : null, p.FechadoEmUtc, recibo, p.MotivoCancelamento,
             [.. p.Itens.OrderBy(i => i.Id).Select(i => new PedidoItemDto(i.Id, i.ProdutoId, i.NomeProduto, i.PrecoUnitario, i.Quantidade, i.Total,
                 i.Observacoes, i.EnviaCozinha, i.EstadoCozinha, i.EnviadoCozinhaEmUtc, i.Cancelado, i.MotivoCancelamento, i.Unidade, i.Acompanhamentos,
-                i.Desconto, i.Promocao?.Nome))],
+                i.Desconto, i.Promocao?.Nome, i.PrecoIndicado))],
             [.. pagamentos.Select(x => new PagamentoDto(x.Id, x.Metodo, x.Valor, x.ValorRecebido, x.Troco, x.Referencia, x.Estado, x.DataUtc,
                 nomes.GetValueOrDefault(x.UtilizadorId), x.MotivoAnulacao, x.Gorjeta))],
             p.RowVersion, p.NomeEntrega, p.UtilizadorResponsavelId,

@@ -20,7 +20,9 @@ public record LicencaDto(Guid LicencaId, string NomeComercial, string Nuit, Date
 /// <summary><see cref="VerificacaoRemota"/>: a licença tem o domínio onde a LAM Company publica o estado do cliente (suspensão pela internet);
 /// <see cref="VerificadaEmUtc"/>: a última consulta bem-sucedida.</summary>
 public record EstadoLicencaDto(EstadoLicenca Estado, bool Bloqueada, string Mensagem, string? NomeComercial, string? Nuit, DateOnly? ValidaAte, int? DiasRestantes,
-    string? PedidoDesbloqueio = null, bool VerificacaoRemota = false, DateTime? VerificadaEmUtc = null);
+    string? PedidoDesbloqueio = null, bool VerificacaoRemota = false, DateTime? VerificadaEmUtc = null,
+    /// <summary>Módulos opcionais que a licença não inclui (códigos de <see cref="ModulosLicenca"/>): menus escondidos e permissões desligadas.</summary>
+    IReadOnlyList<string>? ModulosExcluidos = null);
 
 /// <summary>Resultado de «Verificar agora»: <see cref="Consultado"/> = houve resposta da internet.</summary>
 public record VerificacaoRemotaDto(bool Consultado, string Mensagem, EstadoLicencaDto Estado);
@@ -131,7 +133,7 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
             return new(EstadoLicenca.Suspensa, true,
                 $"Licença suspensa pela LAM Company desde {desde:dd/MM/yyyy}. As vendas e gravações estão bloqueadas (a consulta e os relatórios continuam). " +
                 $"Contacte a LAM Company: {Comum.Provedor.Contactos}. Depois de regularizada, carregue em «Verificar agora» em Configurações → Licença.",
-                dados.Nome, dados.Nuit, dados.ValidaAte, null, null, remota, verificadaEm);
+                dados.Nome, dados.Nuit, dados.ValidaAte, null, null, remota, verificadaEm, dados.ModulosExcluidos);
         }
 
         var hoje = await config.HojeAsync(relogio);
@@ -145,7 +147,7 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
                 $"A licença expirou em {dados.ValidaAte:dd/MM/yyyy}. O sistema bloqueia dentro de {DiasTolerancia + dias + 1} dias: renove-a com a LAM Company ({Comum.Provedor.Contactos})."),
             _ => (EstadoLicenca.Expirada, $"A licença expirou em {dados.ValidaAte:dd/MM/yyyy}. As vendas e gravações estão bloqueadas até activar uma licença renovada. LAM Company: {Comum.Provedor.Contactos}."),
         };
-        return new(estado, estado == EstadoLicenca.Expirada, mensagem, dados.Nome, dados.Nuit, dados.ValidaAte, dias, null, remota, verificadaEm);
+        return new(estado, estado == EstadoLicenca.Expirada, mensagem, dados.Nome, dados.Nuit, dados.ValidaAte, dias, null, remota, verificadaEm, dados.ModulosExcluidos);
     }
 
     /// <summary>Estado do cliente guardado (assinatura verificada de novo), só se for deste NUIT.</summary>

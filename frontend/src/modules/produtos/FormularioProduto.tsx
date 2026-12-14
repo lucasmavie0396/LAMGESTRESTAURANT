@@ -38,6 +38,7 @@ const esquema = z.object({
   unidadeMedidaId: z.string().min(1, 'Seleccione a unidade.'),
   armazemId: z.string(),
   pedeQuantidade: z.enum(['nao', 'sim']),
+  pedePreco: z.enum(['nao', 'sim']),
   codigoBalanca: z.string().trim().regex(/^\d{0,6}$/, 'Número de 1 a 999999.').refine((v) => v === '' || Number(v) >= 1, 'Número de 1 a 999999.'),
   enviaCozinha: z.boolean(),
   disponivel: z.boolean(),
@@ -113,6 +114,7 @@ export function FormularioProduto({
       unidadeMedidaId: produto?.unidadeMedidaId?.toString() ?? '',
       armazemId: produto?.armazemId?.toString() ?? '',
       pedeQuantidade: produto?.pedeQuantidade ? 'sim' : 'nao',
+      pedePreco: produto?.pedePreco ? 'sim' : 'nao',
       codigoBalanca: produto?.codigoBalanca?.toString() ?? '',
       enviaCozinha: produto?.enviaCozinha ?? true,
       disponivel: produto?.disponivel ?? true,
@@ -177,7 +179,7 @@ export function FormularioProduto({
 
   const submeter = handleSubmit(async (d) => {
     setErro(null)
-    const { controlarStock: comStock, stockQuantidade, stockCusto, stockMinimo, unidadeMedidaId, armazemId, pedeQuantidade, ...resto } = d
+    const { controlarStock: comStock, stockQuantidade, stockCusto, stockMinimo, unidadeMedidaId, armazemId, pedeQuantidade, pedePreco, ...resto } = d
     const lancarStock = !produto && comStock && podeLancarStock && numeroTexto(stockQuantidade || '0') > 0
     const corpo = {
       ...resto,
@@ -193,6 +195,7 @@ export function FormularioProduto({
       factorUnidade: produto?.unidadeMedidaId && Number(unidadeMedidaId) !== produto.unidadeMedidaId && factorUnidade.trim() ? numeroTexto(factorUnidade) : null,
       armazemId: armazemId ? Number(armazemId) : null,
       pedeQuantidade: pedeQuantidade === 'sim',
+      pedePreco: pedePreco === 'sim',
       codigoBalanca: d.codigoBalanca ? Number(d.codigoBalanca) : null,
       precos: tabelas.dados
         ? tabelas.dados.map((t) => ({ tabelaPrecoId: t.id, preco: (precosTabela[t.id] ?? '').trim() ? numeroTexto(precosTabela[t.id]) : null }))
@@ -356,6 +359,11 @@ export function FormularioProduto({
             <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" value="sim" className="h-4 w-4" {...register('pedeQuantidade')} /> Pede a quantidade</label>
           </div>
           <p className="text-xs text-slate-500">Vendido a peso: unidade kg e «Pede a quantidade». Com balança no posto, o peso vem da balança.</p>
+          <div className="mt-2 flex flex-wrap gap-x-6">
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" value="nao" className="h-4 w-4" {...register('pedePreco')} /> Preço da ficha</label>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="radio" value="sim" className="h-4 w-4" {...register('pedePreco')} /> Pede o preço ao lançar</label>
+          </div>
+          <p className="text-xs text-slate-500">Preço livre: o POS pede o preço (o da ficha fica como sugestão). Só quem tem a permissão «Indicar o preço ao lançar produtos de preço livre»; cada preço indicado fica na auditoria.</p>
         </fieldset>
         <div>
           <label htmlFor="codigoBalanca" className="rotulo">Código na balança (PLU, opcional)</label>

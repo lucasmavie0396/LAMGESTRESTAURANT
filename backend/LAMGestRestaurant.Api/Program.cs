@@ -99,6 +99,7 @@ try
     });
 
     builder.Services.AddSingleton<IAuthorizationPolicyProvider, ProvedorPoliticasPermissao>();
+    builder.Services.AddScoped<Microsoft.AspNetCore.Authentication.IClaimsTransformation, ModulosLicencaClaims>();
     builder.Services.AddAuthorization(o =>
     {
         // Por omissão todos os endpoints exigem sessão; os públicos usam [AllowAnonymous].

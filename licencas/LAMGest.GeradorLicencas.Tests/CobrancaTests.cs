@@ -113,6 +113,26 @@ public sealed class BaseLicencasTests : IDisposable
     }
 
     [Fact]
+    public void Modulos_do_cliente_vao_assinados_em_todas_as_licencas_dele()
+    {
+        var id = db.CriarCliente("Sol", "400123456", null, Plano.Mensal, 2500m, null, [ModulosLicenca.Reservas, ModulosLicenca.Cartoes]);
+        Assert.Equal(["cartoes", "reservas"], db.Cliente(id).ModulosExcluidos);
+        var (_, licenca) = db.RegistarPagamento(armazem, id, Hoje, 2500m, 1, null, Hoje);
+        using var chave = ChavesLicenca.Publica(publica);
+        Assert.Equal(["cartoes", "reservas"], FormatoLicenca.Ler(licenca!.Texto, chave, out _)!.ModulosExcluidos);
+
+        // Volta a incluir todos: a licença seguinte não leva a lista (igual às antigas); a mudança fica no histórico.
+        db.AlterarCliente(id, "Sol", null, Plano.Mensal, 2500m, null, []);
+        Assert.Null(db.Cliente(id).ModulosExcluidos);
+        var semPag = db.EmitirSemPagamento(armazem, id, Hoje.AddMonths(2), "teste", Hoje);
+        Assert.Null(FormatoLicenca.Ler(semPag.Texto, chave, out _)!.ModulosExcluidos);
+        Assert.Contains(db.Historico(id), h => h.Accao == "cliente.alterar" && h.Detalhe.Contains("sem Cartões Evento, Reservas → todos os módulos"));
+
+        Assert.Throws<ArgumentException>(() => db.AlterarCliente(id, "Sol", null, Plano.Mensal, 2500m, null, ["inventado"]));
+        Assert.Throws<ArgumentException>(() => db.AlterarCliente(id, "Sol", null, Plano.Mensal, 2500m, null, [.. ModulosLicenca.Todos.Select(m => m.Codigo)]));
+    }
+
+    [Fact]
     public void Cliente_suspenso_nao_recebe_licencas_ate_ser_reactivado()
     {
         var id = db.CriarCliente("Bar Maré", "400765432", null, Plano.Mensal, 2000m, null);

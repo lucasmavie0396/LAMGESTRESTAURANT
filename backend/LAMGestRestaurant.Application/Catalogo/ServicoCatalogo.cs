@@ -365,6 +365,7 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         produto.UnidadeMedidaId = unidadeId;
         produto.ArmazemId = dados.ArmazemId;
         produto.PedeQuantidade = dados.PedeQuantidade;
+        produto.PedePreco = dados.PedePreco;
         produto.CodigoBalanca = dados.CodigoBalanca;
     }
 
@@ -376,7 +377,8 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         db.Receitas.Where(r => r.ProdutoId == p.Id && r.Activa && r.Itens.Count == 1).Select(r => (int?)r.Itens.First().ArtigoId).FirstOrDefault(),
         p.UnidadeMedidaId, p.UnidadeMedida != null ? p.UnidadeMedida.Codigo : "un", p.ArmazemId, p.Armazem != null ? p.Armazem.Nome : null, p.PedeQuantidade, p.CodigoBalanca,
         db.ProdutosGruposAcompanhamentos.Any(pg => pg.ProdutoId == p.Id && pg.Grupo.Activo && pg.Grupo.Opcoes.Any(o => o.Activo)),
-        db.PrecosProdutos.Where(pp => pp.ProdutoId == p.Id && pp.TabelaPreco.Activo).Select(pp => new PrecoTabelaDto(pp.TabelaPrecoId, pp.Preco)).ToList()));
+        db.PrecosProdutos.Where(pp => pp.ProdutoId == p.Id && pp.TabelaPreco.Activo).Select(pp => new PrecoTabelaDto(pp.TabelaPrecoId, pp.Preco)).ToList(),
+        p.PedePreco));
 
     // ---------- Referências ----------
 

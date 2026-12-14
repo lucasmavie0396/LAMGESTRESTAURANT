@@ -37,7 +37,8 @@ export type Dialogo =
   | { tipo: 'cliente' }
   | { tipo: 'reservada'; mesa: Mesa }
   | { tipo: 'quantidade'; produto: Produto }
-  | { tipo: 'acompanhamentos'; produto: Produto; quantidade: number }
+  | { tipo: 'acompanhamentos'; produto: Produto; quantidade: number; preco?: number }
+  | { tipo: 'preco'; produto: Produto; quantidade: number }
   | null
 
 /** Tipos de consumo interno (pedido fechado sem pagamento). */

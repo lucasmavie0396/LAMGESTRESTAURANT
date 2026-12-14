@@ -219,6 +219,15 @@ public partial class ServicoPedidos
                 throw new RegraNegocioException($"{produto.Nome} está esgotado.");
             if (!CalculoPedido.QuantidadeValida(n.Quantidade))
                 throw new RegraNegocioException($"Quantidade inválida para {produto.Nome}.");
+            if (n.Preco is decimal indicado)
+            {
+                if (!produto.PedePreco)
+                    throw new RegraNegocioException($"{produto.Nome} não é de preço livre: vende-se ao preço da ficha.");
+                if (!actual.TemPermissao(Permissoes.PosPrecoLivre))
+                    throw new AcessoNegadoException($"Não tem permissão para indicar o preço de {produto.Nome}.");
+                if (indicado < 0.01m || indicado > 9_999_999.99m)
+                    throw new RegraNegocioException($"Preço inválido para {produto.Nome}.");
+            }
             var item = new PedidoItem
             {
                 ProdutoId = produto.Id,
@@ -230,7 +239,16 @@ public partial class ServicoPedidos
                 Observacoes = Limpar(n.Observacoes),
                 EnviaCozinha = produto.EnviaCozinha,
             };
-            if (regras.Count > 0 && Catalogo.ServicoPromocoes.Melhor(regras, produto.Id, produto.CategoriaId, produto.Categoria.CategoriaPaiId, item.PrecoUnitario) is { } promocao)
+            if (n.Preco is decimal preco)
+            {
+                // Preço livre: substitui o da ficha/tabela, sem promoções; fica na auditoria (o pedido pode ainda não ter Id).
+                var anterior = item.PrecoUnitario;
+                item.PrecoUnitario = CalculoPedido.Arredondar(preco);
+                item.PrecoIndicado = true;
+                auditoria.Registar("pedido.preco-indicado", "Produto", produto.Id,
+                    new { Produto = produto.Nome, PrecoFicha = anterior, PrecoIndicado = item.PrecoUnitario, n.Quantidade, Pedido = pedido.Numero });
+            }
+            else if (regras.Count > 0 && Catalogo.ServicoPromocoes.Melhor(regras, produto.Id, produto.CategoriaId, produto.Categoria.CategoriaPaiId, item.PrecoUnitario) is { } promocao)
             {
                 item.PromocaoId = promocao.Id;
                 item.PromocaoTipo = promocao.Tipo;
@@ -274,7 +292,7 @@ public partial class ServicoPedidos
             var daTabela = nova is int t
                 ? await db.PrecosProdutos.AsNoTracking().Where(p => p.TabelaPrecoId == t && ids.Contains(p.ProdutoId)).ToDictionaryAsync(p => p.ProdutoId, p => p.Preco)
                 : [];
-            foreach (var item in pedido.Itens.Where(i => !i.Cancelado))
+            foreach (var item in pedido.Itens.Where(i => !i.Cancelado && !i.PrecoIndicado))
                 item.PrecoUnitario = daTabela.TryGetValue(item.ProdutoId, out var p) ? p : normais.GetValueOrDefault(item.ProdutoId, item.PrecoUnitario);
             CalculoPedido.Recalcular(pedido);
             pedido.AlteradoEmUtc = Agora;
