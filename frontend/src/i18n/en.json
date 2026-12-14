@@ -1,4 +1,6 @@
 {"textos":{
+"Notificações":"Notifications",
+"Sem notificações.":"No notifications.",
 "Baixar a app (APK)":"Download the app (APK)",
 "Ligue os tablets a um ou mais postos: cada posto tem o seu código de emparelhamento e QR code, e o tablet fica no posto cujo código leu. Os pedidos feitos nesse tablet usam o caixa e as impressoras desse posto e só mostram as zonas de mesas desse posto (ou as escolhidas no próprio tablet).":"Link tablets to one or more stations: each station has its own pairing code and QR code, and the tablet stays at the station whose code it read. Orders placed on that tablet use that station's till and printers and only show that station's table zones (or the ones chosen on the tablet itself).",
 "Escolha uma categoria (ou pesquise) para ver os produtos.":"Choose a category (or search) to see the products.",

@@ -20,6 +20,7 @@ import { REGIONAL_PADRAO } from '../utils/formatar'
 import { lerLoginTactil, lerPostoLocal } from '../utils/terminalLocal'
 import { VisualizadorPdf } from '../components/VisualizadorPdf'
 import { SeletorLoja } from '../components/SeletorLoja'
+import { SinoNotificacoes, type Notificacao } from '../components/SinoNotificacoes'
 import { P } from '../utils/permissoes'
 import { guardarModoTeclado, lerModoTeclado, NOMES_MODO_TECLADO, type ModoTeclado } from '../utils/teclado'
 import { api } from '../api/cliente'
@@ -123,6 +124,24 @@ export function LayoutPrincipal() {
     const t = window.setTimeout(() => PaginaPos.preparar(), 1500)
     return () => window.clearTimeout(t)
   }, [podeVender])
+
+  // Avisos que não impedem de trabalhar: no sino do topo, em vez de faixas em todos os ecrãs.
+  const gereConfiguracoes = tem('configuracoes.gerir')
+  const licencaBloqueia = !!licenca && licenca.estado !== 'Valida' && (licenca.bloqueada || licenca.estado === 'Tolerancia')
+  const notificacoes: Notificacao[] = [
+    ...(sistema.dados?.avisos ?? []).map((a): Notificacao => ({
+      chave: `sistema:${a.titulo}`, nivel: a.nivel, texto: `${a.titulo}: ${a.texto}`,
+      ligacao: { para: '/configuracoes?aba=sistema', rotulo: 'Ver estado do servidor' },
+    })),
+    ...(licenca && licenca.estado !== 'Valida' && !licencaBloqueia ? [{
+      chave: 'licenca', nivel: 'aviso' as const, texto: licenca.mensagem,
+      ligacao: gereConfiguracoes ? { para: '/configuracoes?aba=licenca', rotulo: 'Activar licença' } : undefined,
+    }] : []),
+    ...(producao.dados && !producao.dados.emProducao ? [{
+      chave: 'producao', nivel: 'aviso' as const, texto: 'Modo de testes: as vendas e os documentos podem ser apagados antes de iniciar a produção.',
+      ligacao: gereConfiguracoes ? { para: '/configuracoes?aba=sistema', rotulo: 'Iniciar produção' } : undefined,
+    }] : []),
+  ]
 
   const grupos = GRUPOS.map((g) => ({
     ...g,
@@ -231,6 +250,7 @@ export function LayoutPrincipal() {
             </div>
             <SeletorLoja variante="topo" podeMudar={tem(P.lojasMudar)} />
             {!noPda && <ModoTecladoEcra />}
+            <SinoNotificacoes notificacoes={notificacoes} />
             <SeletorIdioma />
             <BotaoTema />
             <NavLink to="/alterar-palavra-passe" className="btn-icone" title="Alterar palavra-passe" aria-label="Alterar palavra-passe">
@@ -254,27 +274,15 @@ export function LayoutPrincipal() {
             {DESCRICAO_LIGACAO[estado]}. As operações que gravam dados estão bloqueadas até a ligação ser restabelecida.
           </div>
         )}
-        {producao.dados && !producao.dados.emProducao && (
-          <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 bg-amber-100 px-4 py-1.5 text-center text-sm font-medium text-amber-900">
-            <span>Modo de testes: as vendas e os documentos podem ser apagados antes de iniciar a produção.</span>
-            {tem('configuracoes.gerir') && <NavLink to="/configuracoes?aba=sistema" className="underline">Iniciar produção</NavLink>}
-          </div>
-        )}
-        {licenca && licenca.estado !== 'Valida' && (
-          <div role="alert" className={`flex flex-wrap items-center justify-center gap-x-3 px-4 py-2 text-center text-sm font-medium ${licenca.bloqueada || licenca.estado === 'Tolerancia' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
+        {/* Licença bloqueada ou em tolerância: continua em faixa (impede ou vai impedir de gravar). Os outros avisos estão no sino. */}
+        {licencaBloqueia && (
+          <div role="alert" className="flex flex-wrap items-center justify-center gap-x-3 bg-red-600 px-4 py-2 text-center text-sm font-medium text-white">
             <span>{licenca.mensagem}</span>
-            {tem('configuracoes.gerir') && (
+            {gereConfiguracoes && (
               <NavLink to="/configuracoes?aba=licenca" className="underline">Activar licença</NavLink>
             )}
           </div>
         )}
-
-        {sistema.dados?.avisos.map((a) => (
-          <div key={a.titulo} role="alert" className={`flex flex-wrap items-center justify-center gap-x-3 px-4 py-1.5 text-center text-sm font-medium ${a.nivel === 'critico' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>
-            <span>{a.titulo}: {a.texto}</span>
-            <NavLink to="/configuracoes?aba=sistema" className="underline">Ver estado do servidor</NavLink>
-          </div>
-        ))}
 
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
           {/* Um erro num ecrã não deixa a aplicação em branco; mudar de página limpa-o. */}

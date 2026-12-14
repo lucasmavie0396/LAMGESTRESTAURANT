@@ -907,3 +907,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Migration `TabletsVariosPostos`: retira o índice único `UX_Terminais_LigacaoTablets` e cria `UX_Terminais_TabletsCodigoHash` (só índices, sem tocar em dados; aprovada pelo utilizador)
 - [x] Configurações → Postos → «Instalar a app de venda»: botão «Baixar a app (APK)» (descarga directa de `/api/app-venda/LAMGest-Venda.apk`), além do QR
 - [x] Testes xUnit (`Varios_postos_ligam_tablets_cada_um_com_codigo_de_emparelhamento_guardado_em_hash`) e Vitest (`InstalarAppVenda.test.tsx`)
+
+## Sino de notificações (14/12/2026)
+- [x] Os avisos que não impedem de trabalhar saem das faixas do topo para um sino na barra de cima (`SinoNotificacoes`): modo de testes, avisos do servidor (cópias de segurança, espaço, certificado/endereço) e licença a expirar; o número fica vermelho com um aviso crítico, amarelo sem ele, e o sino fica cinzento sem avisos; a lista abre ao carregar, com os mesmos links, e fecha ao carregar fora ou com Esc
+- [x] Continuam em faixa só a falta de ligação ao servidor e a licença bloqueada ou em tolerância; quem vê cada aviso não muda
+- [x] Teste Vitest (`SinoNotificacoes.test.tsx`); E2E `99-producao.spec.ts` abre o sino antes de procurar o aviso do modo de testes
+- [ ] E2E por correr; ver no browser

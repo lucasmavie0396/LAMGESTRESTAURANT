@@ -6,7 +6,10 @@ import { credenciais, entrar } from './ajudas'
 test('modo de testes: apagar os dados de teste e iniciar a produção', async ({ page }) => {
   test.setTimeout(180_000)
   await entrar(page)
-  await expect(page.getByText('Modo de testes: as vendas e os documentos podem ser apagados')).toBeVisible({ timeout: 60_000 })
+  // O aviso do modo de testes está no sino de notificações do topo.
+  await expect(page.getByRole('button', { name: /^Notificações \([1-9]/ })).toBeVisible({ timeout: 60_000 })
+  await page.getByRole('button', { name: /^Notificações/ }).click()
+  await expect(page.getByText('Modo de testes: as vendas e os documentos podem ser apagados')).toBeVisible()
   await page.getByRole('link', { name: 'Iniciar produção' }).click()
   await expect(page.getByText('O sistema está em modo de testes')).toBeVisible()
   await expect(page.getByRole('row', { name: /Pedidos \(vendas\)/ })).not.toContainText(/^Pedidos \(vendas\)0$/)
@@ -22,6 +25,7 @@ test('modo de testes: apagar os dados de teste e iniciar a produção', async ({
   await expect(page.getByText('Dados de teste apagados')).toBeVisible({ timeout: 120_000 })
   await expect(page.getByRole('heading', { name: 'Sistema em produção' })).toBeVisible()
   await page.reload()
+  await page.getByRole('button', { name: /^Notificações/ }).click()
   await expect(page.getByText('Modo de testes: as vendas e os documentos podem ser apagados')).toHaveCount(0)
   const pedidos = await (await page.request.get('/api/pedidos?tamanho=5')).json() as { total: number }
   expect(pedidos.total).toBe(0)
