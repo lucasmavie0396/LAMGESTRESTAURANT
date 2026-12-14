@@ -879,3 +879,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Nunca usada: sai da base (`mesa.apagar` / `zona.apagar`); já usada (pedidos, reservas, mesas antigas, promoções): fica retirada só para o histórico, não aparece em lado nenhum (`mesa.retirar` / `zona.retirar`); a zona sai também das zonas escolhidas nos aparelhos
 - [x] Nome único só entre mesas e zonas não retiradas: o nome de uma apagada pode voltar a ser usado (migração aditiva `MesasZonasRetiradas`: colunas `Retirada` e índices filtrados)
 - [x] Testes xUnit (`ApagarMesasZonasTests`) e Vitest (`GestaoMesas.test.tsx`)
+
+## Inventário em branco (14/12/2026)
+- [x] Stock → Inventários → Novo inventário: a lista abre vazia por omissão; «Trazer todos os artigos activos» abre a folha completa como antes (o inventário a zero continua com tudo)
+- [x] Na folha aberta: «Acrescentar artigo» (nome ou código, quantidade contada, Enter acrescenta e volta à pesquisa), com o saldo do sistema desse momento; artigo repetido recusado (o cursor vai à linha dele); botão para retirar da lista, com confirmação; auditoria `inventario.acrescentar` / `inventario.retirar`
+- [x] Ao confirmar, só os artigos da lista são acertados; lista vazia não se confirma
+- [x] Testes xUnit (`Inventario_em_branco_so_acerta_os_artigos_acrescentados`) e Vitest (`Inventarios.test.tsx`); E2E da folha de contagem ajustado (marca «Trazer todos os artigos activos»)

@@ -153,7 +153,13 @@ public record InventarioResumo(int Id, string Armazem, EstadoInventario Estado, 
 
 /// <summary><see cref="Zerar"/>: inventário a zero (todas as contagens começam em 0; ao confirmar, o stock do armazém fica a zero).</summary>
 public record NovoInventario([Range(1, int.MaxValue, ErrorMessage = "Seleccione o armazém.")] int ArmazemId, [StringLength(1000)] string? Observacoes,
-    bool Zerar = false);
+    bool Zerar = false, bool Vazio = false);
+
+/// <summary>Acrescenta um artigo a um inventário aberto, com a quantidade contada.</summary>
+public record AcrescentarLinhaInventario([Range(1, int.MaxValue, ErrorMessage = "Escolha o artigo.")] int ArtigoId,
+    [Range(typeof(decimal), "0", "99999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "A quantidade contada tem de ser zero ou positiva.")] decimal QuantidadeContada,
+    byte[]? RowVersion);
 
 public record ContagemLinha(int LinhaId,
     [Range(typeof(decimal), "0", "99999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,

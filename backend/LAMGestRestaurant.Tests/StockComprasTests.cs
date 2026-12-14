@@ -178,6 +178,57 @@ public class StockComprasTests(AplicacaoTeste app)
     }
 
     [Fact]
+    public async Task Inventario_em_branco_so_acerta_os_artigos_acrescentados()
+    {
+        var c = await PrepararAsync();
+        var contado = await CriarArtigoAsync(c);
+        var outro = await CriarArtigoAsync(c);
+        var engano = await CriarArtigoAsync(c);
+        var armazem = await (await c.Gerente.Post("/api/stock/armazens", new GuardarArmazem(Unico("Arm ", 14))).Esperar(HttpStatusCode.OK)).Ler<ArmazemDto>();
+        await c.Gerente.Post("/api/stock/ajustes", new AjustarStock(contado.Id, armazem.Id, TipoMovimentoStock.Ajuste, 10, "Inicial")).Esperar(HttpStatusCode.OK);
+        await c.Gerente.Post("/api/stock/ajustes", new AjustarStock(outro.Id, armazem.Id, TipoMovimentoStock.Ajuste, 5, "Inicial")).Esperar(HttpStatusCode.OK);
+
+        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Vazio: true)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        Assert.Empty(inv.Linhas);
+        // Lista vazia não se confirma.
+        await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/confirmar", new ComVersaoSimples(inv.RowVersion)).Esperar(HttpStatusCode.UnprocessableEntity);
+
+        inv = await (await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/linhas", new AcrescentarLinhaInventario(contado.Id, 7.5m, inv.RowVersion))
+            .Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        var linha = Assert.Single(inv.Linhas);
+        Assert.Equal(10m, linha.QuantidadeSistema);
+        Assert.Equal(7.5m, linha.QuantidadeContada);
+        // Repetido: recusado. Versão antiga: 409.
+        await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/linhas", new AcrescentarLinhaInventario(contado.Id, 1, inv.RowVersion)).Esperar(HttpStatusCode.UnprocessableEntity);
+        var antiga = inv.RowVersion;
+        inv = await (await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/linhas", new AcrescentarLinhaInventario(engano.Id, 3, inv.RowVersion))
+            .Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/linhas", new AcrescentarLinhaInventario(outro.Id, 1, antiga)).Esperar(HttpStatusCode.Conflict);
+        Assert.Equal(2, inv.Linhas.Count);
+
+        // Retirar o acrescentado por engano.
+        var linhaEngano = inv.Linhas.Single(l => l.ArtigoId == engano.Id);
+        inv = await (await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/linhas/{linhaEngano.Id}/retirar", new ComVersaoSimples(inv.RowVersion))
+            .Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        Assert.Equal(contado.Id, Assert.Single(inv.Linhas).ArtigoId);
+
+        // O garçom não pode acrescentar.
+        var (garcom, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Garcom);
+        await garcom.Post($"/api/stock/inventarios/{inv.Id}/linhas", new AcrescentarLinhaInventario(outro.Id, 1, inv.RowVersion)).Esperar(HttpStatusCode.Forbidden);
+
+        await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/confirmar", new ComVersaoSimples(inv.RowVersion)).Esperar(HttpStatusCode.OK);
+        var saldos = async (int artigoId) => (await c.Gerente.Obter<ArtigoDto>($"/api/stock/artigos/{artigoId}")).PorArmazem.Single(a => a.ArmazemId == armazem.Id).Quantidade;
+        Assert.Equal(7.5m, await saldos(contado.Id));
+        // O artigo que não foi acrescentado fica como estava.
+        Assert.Equal(5m, await saldos(outro.Id));
+
+        await using var db = app.CriarContexto();
+        var accoes = await db.RegistosAuditoria.Where(r => r.Entidade == "Inventario" && r.EntidadeId == inv.Id.ToString()).Select(r => r.Accao).ToListAsync();
+        Assert.Equal(2, accoes.Count(x => x == "inventario.acrescentar"));
+        Assert.Contains("inventario.retirar", accoes);
+    }
+
+    [Fact]
     public async Task Inventario_a_zero_zera_todo_o_stock_do_armazem_incluindo_artigos_inactivos()
     {
         var c = await PrepararAsync();

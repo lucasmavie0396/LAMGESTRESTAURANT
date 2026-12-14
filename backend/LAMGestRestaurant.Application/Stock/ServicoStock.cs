@@ -411,6 +411,8 @@ public class ServicoStock(
     /// Inventário a zero (<see cref="NovoInventario.Zerar"/>): todas as contagens começam em 0 e entram também os artigos
     /// inactivos que ainda têm saldo; ao confirmar, o stock do armazém fica todo a zero (com movimentos de inventário e
     /// auditoria, como qualquer inventário: nada é apagado).
+    /// Inventário em branco (<see cref="NovoInventario.Vazio"/>): abre sem linhas e os artigos são acrescentados um a um
+    /// durante a contagem; ao confirmar, só os artigos da lista são acertados.
     /// </summary>
     public async Task<InventarioDto> CriarInventarioAsync(NovoInventario dados)
     {
@@ -419,10 +421,11 @@ public class ServicoStock(
         if (await db.Inventarios.AnyAsync(i => i.ArmazemId == dados.ArmazemId && i.Estado == EstadoInventario.Aberto))
             throw new ConflitoException("Já existe um inventário aberto neste armazém.");
         var saldos = await db.StockSaldos.AsNoTracking().Where(s => s.ArmazemId == dados.ArmazemId).ToDictionaryAsync(s => s.ArtigoId, s => s.Quantidade);
-        var artigos = await db.Artigos.AsNoTracking().Where(a => a.Activo).Select(a => a.Id).ToListAsync();
+        var vazio = dados.Vazio && !dados.Zerar;
+        var artigos = vazio ? [] : await db.Artigos.AsNoTracking().Where(a => a.Activo).Select(a => a.Id).ToListAsync();
         if (dados.Zerar)
             artigos = [.. artigos.Union(saldos.Where(s => s.Value != 0).Select(s => s.Key))];
-        if (artigos.Count == 0)
+        if (artigos.Count == 0 && !vazio)
             throw new RegraNegocioException("Não há artigos activos para inventariar.");
         var observacoes = string.IsNullOrWhiteSpace(dados.Observacoes) ? null : dados.Observacoes.Trim();
         var inventario = new Inventario
@@ -438,7 +441,7 @@ public class ServicoStock(
         };
         db.Inventarios.Add(inventario);
         await db.SaveChangesAsync();
-        auditoria.Registar("inventario.criar", "Inventario", inventario.Id, new { dados.ArmazemId, Artigos = artigos.Count, dados.Zerar });
+        auditoria.Registar("inventario.criar", "Inventario", inventario.Id, new { dados.ArmazemId, Artigos = artigos.Count, dados.Zerar, Vazio = vazio });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         return await ObterInventarioAsync(inventario.Id);
@@ -457,6 +460,42 @@ public class ServicoStock(
         return await ObterInventarioAsync(id);
     }
 
+    /// <summary>Acrescenta um artigo activo ao inventário aberto, com o saldo actual do armazém e a quantidade contada.</summary>
+    public async Task<InventarioDto> AcrescentarLinhaInventarioAsync(int id, AcrescentarLinhaInventario dados)
+    {
+        var inventario = await CarregarInventarioAbertoAsync(id, dados.RowVersion);
+        var artigo = await db.Artigos.AsNoTracking().FirstOrDefaultAsync(a => a.Id == dados.ArtigoId)
+            ?? throw new NaoEncontradoException("Artigo não encontrado.");
+        if (!artigo.Activo)
+            throw new RegraNegocioException($"O artigo «{artigo.Nome}» está inactivo.");
+        if (inventario.Linhas.Any(l => l.ArtigoId == artigo.Id))
+            throw new RegraNegocioException($"O artigo «{artigo.Nome}» já está neste inventário.");
+        var saldo = await db.StockSaldos.AsNoTracking().Where(x => x.ArmazemId == inventario.ArmazemId && x.ArtigoId == artigo.Id)
+            .Select(x => (decimal?)x.Quantidade).FirstOrDefaultAsync() ?? 0;
+        var linha = new InventarioLinha
+        {
+            ArtigoId = artigo.Id,
+            QuantidadeSistema = saldo,
+            QuantidadeContada = decimal.Round(dados.QuantidadeContada, 3, MidpointRounding.AwayFromZero),
+        };
+        inventario.Linhas.Add(linha);
+        auditoria.Registar("inventario.acrescentar", "Inventario", id, new { artigo.Id, artigo.Nome, linha.QuantidadeContada });
+        await db.SaveChangesAsync();
+        return await ObterInventarioAsync(id);
+    }
+
+    /// <summary>Retira um artigo da lista de um inventário aberto (por exemplo, acrescentado por engano).</summary>
+    public async Task<InventarioDto> RetirarLinhaInventarioAsync(int id, int linhaId, byte[]? versao)
+    {
+        var inventario = await CarregarInventarioAbertoAsync(id, versao);
+        var linha = inventario.Linhas.FirstOrDefault(l => l.Id == linhaId) ?? throw new NaoEncontradoException("Linha de inventário não encontrada.");
+        inventario.Linhas.Remove(linha);
+        db.InventarioLinhas.Remove(linha);
+        auditoria.Registar("inventario.retirar", "Inventario", id, new { linha.ArtigoId, linha.QuantidadeContada });
+        await db.SaveChangesAsync();
+        return await ObterInventarioAsync(id);
+    }
+
     /// <summary>
     /// Confirma: o stock de cada artigo passa a ser a quantidade contada. A diferença é calculada contra o saldo
     /// no momento da confirmação (vendas feitas depois de abrir o inventário são tidas em conta).
@@ -465,6 +504,8 @@ public class ServicoStock(
     {
         await using var transacao = await db.Database.BeginTransactionAsync();
         var inventario = await CarregarInventarioAbertoAsync(id, versao);
+        if (inventario.Linhas.Count == 0)
+            throw new RegraNegocioException("Acrescente pelo menos um artigo antes de confirmar o inventário.");
         var artigos = await db.Artigos.Where(a => inventario.Linhas.Select(l => l.ArtigoId).Contains(a.Id)).ToDictionaryAsync(a => a.Id);
         var ajustados = 0;
         foreach (var linha in inventario.Linhas)

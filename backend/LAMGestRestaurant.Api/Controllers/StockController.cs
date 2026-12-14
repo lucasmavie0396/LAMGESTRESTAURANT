@@ -136,6 +136,14 @@ public class StockController(ServicoStock stock) : ControllerBase
     [ExigePermissao(Permissoes.StockAjustar)]
     public Task<InventarioDto> Contagem(int id, GuardarContagem dados) => stock.GuardarContagemAsync(id, dados);
 
+    [HttpPost("inventarios/{id:int}/linhas")]
+    [ExigePermissao(Permissoes.StockAjustar)]
+    public Task<InventarioDto> AcrescentarLinhaInventario(int id, AcrescentarLinhaInventario dados) => stock.AcrescentarLinhaInventarioAsync(id, dados);
+
+    [HttpPost("inventarios/{id:int}/linhas/{linhaId:int}/retirar")]
+    [ExigePermissao(Permissoes.StockAjustar)]
+    public Task<InventarioDto> RetirarLinhaInventario(int id, int linhaId, ComVersaoSimples dados) => stock.RetirarLinhaInventarioAsync(id, linhaId, dados.RowVersion);
+
     [HttpPost("inventarios/{id:int}/confirmar")]
     [ExigePermissao(Permissoes.StockAjustar)]
     public Task<InventarioDto> ConfirmarInventario(int id, ComVersaoSimples dados) => stock.ConfirmarInventarioAsync(id, dados.RowVersion);

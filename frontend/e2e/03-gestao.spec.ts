@@ -262,6 +262,8 @@ test('inventário: folha de contagem para imprimir, cega por omissão, com a ord
   await page.getByRole('tab', { name: 'Inventários' }).click()
   await page.getByRole('button', { name: 'Novo inventário' }).click()
   await page.getByLabel('Armazém').selectOption({ label: nome })
+  // A lista abre vazia por omissão; para a folha completa em papel, trazer todos os artigos.
+  await page.getByLabel('Trazer todos os artigos activos').check()
   await page.getByRole('button', { name: 'Abrir inventário' }).click()
   const inventario = page.getByRole('dialog', { name: new RegExp(`^Inventário n\\.º \\d+ · ${nome}`) })
   await expect(inventario).toBeVisible({ timeout: 60_000 })
