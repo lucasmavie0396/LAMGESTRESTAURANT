@@ -1,5 +1,6 @@
 using System.Net;
 using LAMGestRestaurant.Api.Controllers;
+using LAMGestRestaurant.Api.Seguranca;
 using LAMGestRestaurant.Application.Caixa;
 using LAMGestRestaurant.Application.Cartoes;
 using LAMGestRestaurant.Application.Comum;
@@ -83,7 +84,7 @@ public class PostosTests(AplicacaoTeste app)
     }
 
     [Fact]
-    public async Task So_um_posto_liga_os_tablets_com_codigo_de_emparelhamento_guardado_em_hash()
+    public async Task Varios_postos_ligam_tablets_cada_um_com_codigo_de_emparelhamento_guardado_em_hash()
     {
         var c = await CenarioVenda.CriarAsync(app);
         var a = await (await c.Gerente.Post("/api/terminais", new GuardarTerminal(Unico("Tablets A "), null)).Esperar(HttpStatusCode.Created)).Ler<TerminalDto>();
@@ -110,25 +111,49 @@ public class PostosTests(AplicacaoTeste app)
             await using (var db = app.CriarContexto())
                 Assert.DoesNotContain(codigoA.Codigo.Replace("-", ""), (await db.Terminais.SingleAsync(t => t.Id == a.Id)).TabletsCodigoHash!); // só o hash
 
-            // Escolher B retira A; o código de A deixa de valer.
+            // Ligar B não retira A: cada posto tem o seu código e o tablet fica no posto cujo código leu.
             var codigoB = await (await c.Gerente.Post($"{Postos}/{b.Id}/tablets", new DefinirTablets(true)).Esperar(HttpStatusCode.OK)).Ler<CodigoTablets>();
+            Assert.NotEqual(codigoA.Codigo, codigoB.Codigo);
             var lista = await c.Gerente.Obter<List<PostoEstadoDto>>(Postos);
-            Assert.Equal([b.Id], lista.Where(p => p.LigacaoTablets).Select(p => p.Id));
+            Assert.Equal([a.Id, b.Id], lista.Where(p => p.LigacaoTablets && (p.Id == a.Id || p.Id == b.Id)).Select(p => p.Id).Order());
+            var emparelhadoB = await (await anonimo.Post("/api/tablets/emparelhar", new Emparelhar(codigoB.Codigo, "Tablet Esplanada", "Sunmi V2", "1.9")).Esperar(HttpStatusCode.OK)).Ler<PostoEmparelhado>();
+            Assert.Equal(b.Id, emparelhadoB.TerminalId);
+            Assert.Equal(a.Id, (await (await anonimo.Post("/api/tablets/emparelhar", new Emparelhar(codigoA.Codigo, "Tablet Sala 2", "Sunmi V2", "1.9")).Esperar(HttpStatusCode.OK)).Ler<PostoEmparelhado>()).TerminalId);
+
+            // Zonas por posto: o tablet de A só vê a zona de A; o de B só a de B.
+            var zonaA = await (await c.Gerente.Post("/api/zonas", new GuardarZona(Unico("Sala A "), 0, null, [a.Id])).Esperar(HttpStatusCode.Created)).Ler<ZonaDto>();
+            var zonaB = await (await c.Gerente.Post("/api/zonas", new GuardarZona(Unico("Esplanada B "), 0, null, [b.Id])).Esperar(HttpStatusCode.Created)).Ler<ZonaDto>();
+            var (tabletA, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Caixa);
+            tabletA.DefaultRequestHeaders.Add(AparelhosHttp.Cabecalho, emparelhado.Token);
+            var (tabletB, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Caixa);
+            tabletB.DefaultRequestHeaders.Add(AparelhosHttp.Cabecalho, emparelhadoB.Token);
+            var zonasA = (await tabletA.Obter<List<ZonaDto>>("/api/zonas")).Select(z => z.Id).ToList();
+            var zonasB = (await tabletB.Obter<List<ZonaDto>>("/api/zonas")).Select(z => z.Id).ToList();
+            Assert.Contains(zonaA.Id, zonasA);
+            Assert.DoesNotContain(zonaB.Id, zonasA);
+            Assert.Contains(zonaB.Id, zonasB);
+            Assert.DoesNotContain(zonaA.Id, zonasB);
+
             await using (var scope = app.Services.CreateAsyncScope())
             {
                 var servico = scope.ServiceProvider.GetRequiredService<ServicoPostos>();
-                Assert.False(await servico.CodigoValidoAsync(codigoA.Codigo));
+                Assert.True(await servico.CodigoValidoAsync(codigoA.Codigo));
                 Assert.True(await servico.CodigoValidoAsync(codigoB.Codigo));
                 // Código novo: o anterior deixa de valer.
                 var novo = await (await c.Gerente.PostAsync($"{Postos}/{b.Id}/tablets/codigo", null).Esperar(HttpStatusCode.OK)).Ler<CodigoTablets>();
                 Assert.False(await servico.CodigoValidoAsync(codigoB.Codigo));
                 Assert.True(await servico.CodigoValidoAsync(novo.Codigo));
+                Assert.True(await servico.CodigoValidoAsync(codigoA.Codigo)); // o de A não muda
             }
+            // Retirar A não mexe em B; A deixa de gerar códigos.
+            await c.Gerente.Post($"{Postos}/{a.Id}/tablets", new DefinirTablets(false)).Esperar(HttpStatusCode.NoContent);
             await c.Gerente.PostAsync($"{Postos}/{a.Id}/tablets/codigo", null).Esperar(HttpStatusCode.UnprocessableEntity);
+            Assert.Contains(await c.Gerente.Obter<List<PostoEstadoDto>>(Postos), p => p.Id == b.Id && p.LigacaoTablets);
             await (await app.ClienteComPermissoesAsync(Permissoes.CaixaOperar)).Post($"{Postos}/{a.Id}/tablets", new DefinirTablets(true)).Esperar(HttpStatusCode.Forbidden);
         }
         finally
         {
+            await c.Gerente.Post($"{Postos}/{a.Id}/tablets", new DefinirTablets(false)).Esperar(HttpStatusCode.NoContent);
             await c.Gerente.Post($"{Postos}/{b.Id}/tablets", new DefinirTablets(false)).Esperar(HttpStatusCode.NoContent);
         }
         Assert.DoesNotContain(await c.Gerente.Obter<List<PostoEstadoDto>>(Postos), p => p.LigacaoTablets && (p.Id == a.Id || p.Id == b.Id));

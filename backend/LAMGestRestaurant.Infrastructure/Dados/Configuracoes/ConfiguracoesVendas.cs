@@ -283,8 +283,8 @@ public class TerminalConfig : IEntityTypeConfiguration<Terminal>
         e.Property(x => x.BalancaPorta).HasMaxLength(20);
         e.Property(x => x.AgentePortas).HasMaxLength(4000);
         e.Property(x => x.AgenteEcras).HasMaxLength(4000);
-        // No máximo um posto de ligação dos tablets.
-        e.HasIndex(x => x.LigacaoTablets).IsUnique().HasFilter("[LigacaoTablets] = 1").HasDatabaseName("UX_Terminais_LigacaoTablets");
+        // Vários postos ligam tablets, cada um com o seu código: o código de emparelhamento indica um só posto.
+        e.HasIndex(x => x.TabletsCodigoHash).IsUnique().HasFilter("[TabletsCodigoHash] IS NOT NULL").HasDatabaseName("UX_Terminais_TabletsCodigoHash");
     }
 }
 

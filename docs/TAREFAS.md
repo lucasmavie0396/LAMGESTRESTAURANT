@@ -901,3 +901,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 ## POS abre com a grelha vazia (14/12/2026)
 - [x] Ao abrir o POS nenhuma categoria está escolhida e a grelha fica vazia («Escolha uma categoria (ou pesquise) para ver os produtos.»); os produtos aparecem ao escolher uma categoria, «Todas» ou ao pesquisar; o leitor de códigos continua a funcionar
 - [ ] E2E: `mostrarTodosProdutos` antes do primeiro produto em `02-vendas.spec.ts` (por correr)
+
+## Tablets em vários postos e botão para baixar a app (14/12/2026)
+- [x] Vários postos podem ligar tablets ao mesmo tempo, cada um com o seu código e QR (ligar um posto já não retira o outro); o tablet fica no posto cujo código leu e vê as zonas de mesas desse posto (ou as escolhidas no próprio tablet); códigos nunca repetidos entre postos
+- [x] Migration `TabletsVariosPostos`: retira o índice único `UX_Terminais_LigacaoTablets` e cria `UX_Terminais_TabletsCodigoHash` (só índices, sem tocar em dados; aprovada pelo utilizador)
+- [x] Configurações → Postos → «Instalar a app de venda»: botão «Baixar a app (APK)» (descarga directa de `/api/app-venda/LAMGest-Venda.apk`), além do QR
+- [x] Testes xUnit (`Varios_postos_ligam_tablets_cada_um_com_codigo_de_emparelhamento_guardado_em_hash`) e Vitest (`InstalarAppVenda.test.tsx`)

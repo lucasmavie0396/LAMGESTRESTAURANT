@@ -1,4 +1,6 @@
 {"textos":{
+"Baixar a app (APK)":"Download the app (APK)",
+"Ligue os tablets a um ou mais postos: cada posto tem o seu código de emparelhamento e QR code, e o tablet fica no posto cujo código leu. Os pedidos feitos nesse tablet usam o caixa e as impressoras desse posto e só mostram as zonas de mesas desse posto (ou as escolhidas no próprio tablet).":"Link tablets to one or more stations: each station has its own pairing code and QR code, and the tablet stays at the station whose code it read. Orders placed on that tablet use that station's till and printers and only show that station's table zones (or the ones chosen on the tablet itself).",
 "Escolha uma categoria (ou pesquise) para ver os produtos.":"Choose a category (or search) to see the products.",
 "Só em:":"Only at:",
 "Postos onde aparece no POS":"Stations where it shows in the POS",
@@ -985,7 +987,6 @@
 "Escolha o método.":"Choose the method.",
 "Escolha o novo responsável.":"Choose the new person in charge.",
 "Escolha o papel: 80 mm, 58 mm ou A4.":"Choose the paper: 80 mm, 58 mm or A4.",
-"Escolha o posto a que os tablets ficam ligados: os pedidos feitos nos tablets vão usar o caixa e as impressoras desse posto. O sistema gera um código de emparelhamento e mostra o endereço do servidor na rede; a app de venda dos tablets lê-os pelo QR code.":"Choose the station the tablets are linked to: orders made on the tablets will use that station's register and printers. The system generates a pairing code and shows the server address on the network; the tablets' sales app reads them via the QR code.",
 "Escolha o tipo de venda para começar a lançar produtos.":"Choose the sale type to start entering products.",
 "Escolha ou crie o cliente da factura.":"Choose or create the invoice customer.",
 "Escolha pelo menos um cartão.":"Choose at least one card.",

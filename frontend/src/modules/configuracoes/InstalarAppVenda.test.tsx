@@ -22,6 +22,9 @@ describe('instalar a app de venda pelo servidor', () => {
 
     expect(await screen.findByAltText('QR code para descarregar a app de venda')).toBeInTheDocument()
     expect(screen.getByText(/^Ficheiro de 2\.1 MB, versão de/)).toBeInTheDocument()
+    const baixar = screen.getByRole('link', { name: 'Baixar a app (APK)' })
+    expect(baixar).toHaveAttribute('href', '/api/app-venda/LAMGest-Venda.apk')
+    expect(baixar).toHaveAttribute('download', 'LAMGest-Venda.apk')
     const qrs = () => pedidos.filter((p) => p.metodo === 'POST').map((p) => (p.corpo as { texto: string }).texto)
     expect(qrs()).toEqual([URL1])
 
@@ -37,6 +40,7 @@ describe('instalar a app de venda pelo servidor', () => {
 
     expect(await screen.findByText(/ainda não tem a app de venda/)).toBeInTheDocument()
     expect(screen.queryByAltText('QR code para descarregar a app de venda')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Baixar a app (APK)' })).not.toBeInTheDocument()
     expect(pedidos.some((p) => p.metodo === 'POST')).toBe(false)
   })
 })

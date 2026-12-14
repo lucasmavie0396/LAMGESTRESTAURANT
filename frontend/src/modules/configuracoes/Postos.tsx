@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Monitor, MonitorSmartphone, Scale, Pencil, Plus, Power, Printer, RefreshCw, Server, Tablet, Unplug, Wallet } from 'lucide-react'
+import { Download, Loader2, Monitor, MonitorSmartphone, Scale, Pencil, Plus, Power, Printer, RefreshCw, Server, Tablet, Unplug, Wallet } from 'lucide-react'
 import { api } from '../../api/cliente'
 import { Alerta, Carregando, Etiqueta, Modal } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -48,7 +48,7 @@ export function Postos() {
   }
 
   const ligarTablets = async (p: PostoEstado, novo: boolean) => {
-    if (!novo && !window.confirm(`Escolher «${p.nome}» para a ligação dos tablets? Se outro posto estava escolhido, deixa de estar e os tablets terão de ser emparelhados de novo.`)) return
+    if (!novo && !window.confirm(`Ligar tablets ao posto «${p.nome}»? Gera-se um código só deste posto; os outros postos com tablets continuam como estão.`)) return
     if (novo && !window.confirm('Gerar um código novo? O código actual deixa de servir para emparelhar tablets.')) return
     try {
       const c = novo
@@ -193,8 +193,8 @@ export function Postos() {
       <InstalarAppVenda />
 
       <Alerta tipo="info" titulo="Ligação dos tablets (Android)">
-        Escolha o posto a que os tablets ficam ligados: os pedidos feitos nos tablets vão usar o caixa e as impressoras desse posto. O sistema gera um código de
-        emparelhamento e mostra o endereço do servidor na rede; a app de venda dos tablets lê-os pelo QR code.
+        Ligue os tablets a um ou mais postos: cada posto tem o seu código de emparelhamento e QR code, e o tablet fica no posto cujo código leu. Os pedidos feitos
+        nesse tablet usam o caixa e as impressoras desse posto e só mostram as zonas de mesas desse posto (ou as escolhidas no próprio tablet).
       </Alerta>
 
       {editar && <EditarPosto posto={editar === 'novo' ? null : editar} aoFechar={(gravado) => { setEditar(null); if (gravado) void postos.recarregar() }} />}
@@ -296,6 +296,9 @@ function CodigoTabletsModal({ posto, codigo, aoFechar }: { posto: PostoEstado; c
  * Instalação da app de venda a partir deste servidor: o telemóvel ou tablet no Wi-Fi do restaurante lê o QR com a câmara
  * e descarrega a APK directamente (sem WhatsApp nem internet). A descarga é sempre em HTTP: um telemóvel novo ainda não confia no certificado local.
  */
+/** Descarga directa da APK servida por este servidor (para copiar por cabo ou guardar). */
+const APK_VENDA = '/api/app-venda/LAMGest-Venda.apk'
+
 export function InstalarAppVenda() {
   const app = useDados(() => api.get<AppVendaServidor>('/api/configuracoes/postos/app-venda'), [])
   const [endereco, setEndereco] = useState<string | null>(null)
@@ -310,6 +313,11 @@ export function InstalarAppVenda() {
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold">Instalar a app de venda (Android)</h3>
         {app.dados && (app.dados.disponivel ? <Etiqueta cor="verde">Disponível neste servidor</Etiqueta> : <Etiqueta cor="cinza">Não disponível</Etiqueta>)}
+        {app.dados?.disponivel && (
+          <a className="btn-secundario ml-auto" href={APK_VENDA} download="LAMGest-Venda.apk">
+            <Download className="h-4 w-4" aria-hidden /> Baixar a app (APK)
+          </a>
+        )}
       </div>
       {app.erro && <Alerta tipo="erro">{app.erro}</Alerta>}
       {!app.dados && !app.erro && <Carregando />}

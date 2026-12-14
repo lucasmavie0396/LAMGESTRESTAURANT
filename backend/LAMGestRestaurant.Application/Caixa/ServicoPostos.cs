@@ -122,8 +122,8 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
     }
 
     /// <summary>
-    /// Escolhe (ou retira) o posto de ligação dos tablets. Escolher um posto retira a ligação do anterior e gera um código novo,
-    /// devolvido só desta vez.
+    /// Liga (ou desliga) os tablets a este posto. Vários postos podem ligar tablets ao mesmo tempo, cada um com o seu código
+    /// (gerado aqui e devolvido só desta vez): o tablet fica no posto cujo código leu.
     /// </summary>
     public async Task<CodigoTablets?> DefinirTabletsAsync(int terminalId, bool activo, CancellationToken ct = default)
     {
@@ -141,21 +141,10 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
         if (!t.Activo)
             throw new RegraNegocioException($"O posto {t.Nome} está desactivado.");
 
-        await using var transacao = await db.Database.BeginTransactionAsync(ct);
-        var anteriores = await db.Terminais.Where(x => x.LigacaoTablets && x.Id != terminalId).ToListAsync(ct);
-        foreach (var anterior in anteriores)
-        {
-            anterior.LigacaoTablets = false;
-            anterior.TabletsCodigoHash = null;
-            anterior.TabletsCodigoGeradoEmUtc = null;
-        }
-        if (anteriores.Count > 0)
-            await db.SaveChangesAsync(ct); // primeiro libertar o índice único
         t.LigacaoTablets = true;
-        var codigo = NovoCodigo(t);
-        auditoria.Registar("posto.tablets-escolher", "Terminal", t.Id, new { t.Nome, t.Numero, Anteriores = anteriores.Select(a => a.Nome).ToList() });
+        var codigo = await NovoCodigoUnicoAsync(t, ct);
+        auditoria.Registar("posto.tablets-escolher", "Terminal", t.Id, new { t.Nome, t.Numero });
         await db.SaveChangesAsync(ct);
-        await transacao.CommitAsync(ct);
         return codigo;
     }
 
@@ -165,7 +154,7 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
         var t = await db.Terminais.FirstOrDefaultAsync(x => x.Id == terminalId, ct) ?? throw new NaoEncontradoException("Posto não encontrado.");
         if (!t.LigacaoTablets)
             throw new RegraNegocioException("Este posto não é o da ligação dos tablets.");
-        var codigo = NovoCodigo(t);
+        var codigo = await NovoCodigoUnicoAsync(t, ct);
         auditoria.Registar("posto.tablets-codigo", "Terminal", t.Id, new { t.Nome, t.Numero });
         await db.SaveChangesAsync(ct);
         return codigo;
@@ -194,6 +183,17 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
         var hash = ServicoAgentes.Hash(normalizado);
         return await db.Terminais.AsNoTracking().Where(t => t.Activo && t.LigacaoTablets && t.TabletsCodigoHash == hash)
             .Select(t => new PostoEmparelhado(t.Id, t.Numero, t.Nome, t.VistoEndereco, null, null)).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>Código novo que não coincide com o de outro posto (vários postos ligam tablets ao mesmo tempo).</summary>
+    private async Task<CodigoTablets> NovoCodigoUnicoAsync(Domain.Caixa.Terminal t, CancellationToken ct)
+    {
+        while (true)
+        {
+            var codigo = NovoCodigo(t);
+            if (!await db.Terminais.AnyAsync(x => x.Id != t.Id && x.TabletsCodigoHash == t.TabletsCodigoHash, ct))
+                return codigo;
+        }
     }
 
     private CodigoTablets NovoCodigo(Domain.Caixa.Terminal t)

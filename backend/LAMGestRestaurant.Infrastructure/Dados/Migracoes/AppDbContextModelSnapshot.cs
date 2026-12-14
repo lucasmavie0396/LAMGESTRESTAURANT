@@ -748,17 +748,17 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LigacaoTablets")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Terminais_LigacaoTablets")
-                        .HasFilter("[LigacaoTablets] = 1");
-
                     b.HasIndex("Nome")
                         .IsUnique();
 
                     b.HasIndex("Numero")
                         .IsUnique()
                         .HasFilter("[Numero] IS NOT NULL");
+
+                    b.HasIndex("TabletsCodigoHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Terminais_TabletsCodigoHash")
+                        .HasFilter("[TabletsCodigoHash] IS NOT NULL");
 
                     b.ToTable("Terminais");
                 });

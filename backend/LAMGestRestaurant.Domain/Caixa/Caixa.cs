@@ -24,7 +24,7 @@ public class Terminal : Entidade, IDesactivavel
     /// <summary>Endereço IP de onde veio o último sinal.</summary>
     public string? VistoEndereco { get; set; }
 
-    /// <summary>Posto escolhido para a ligação dos tablets (app Android) pela rede. No máximo um.</summary>
+    /// <summary>Posto escolhido para a ligação dos tablets (app Android) pela rede. Vários postos podem tê-la, cada um com o seu código.</summary>
     public bool LigacaoTablets { get; set; }
     /// <summary>Hash SHA-256 do código de emparelhamento dos tablets (o código só se mostra ao gerá-lo).</summary>
     public string? TabletsCodigoHash { get; set; }
