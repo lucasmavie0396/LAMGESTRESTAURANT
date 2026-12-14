@@ -138,7 +138,7 @@ export interface ImpressoraRelatorio { id: number; nome: string; funcao: FuncaoI
 
 // ---------- Limpeza de dados técnicos (Configurações → Sistema) ----------
 
-export type TipoLimpeza = 'TrabalhosImpressao' | 'Logs' | 'Copias' | 'RegistoTransaccoes'
+export type TipoLimpeza = 'TrabalhosImpressao' | 'Logs' | 'Copias' | 'RegistoTransaccoes' | 'ImagensSemUso'
 /** valor: dias (trabalhos e logs) ou cópias a manter; minimo: o mínimo aceite. */
 export interface ItemLimpeza { tipo: TipoLimpeza; titulo: string; descricao: string; quantidade: number; mb: number; disponivel: boolean; motivo: string | null; minimo: number; valor: number; local: string | null }
 export interface EstadoLimpeza { baseMb: number; limiteMb: number | null; registoTransaccoesMb: number | null; tabelas: { nome: string; linhas: number; mb: number }[]; itens: ItemLimpeza[] }

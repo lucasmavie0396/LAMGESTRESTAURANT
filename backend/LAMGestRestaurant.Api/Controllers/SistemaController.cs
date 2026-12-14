@@ -29,10 +29,10 @@ public class SistemaController(ILogger<SistemaController> log) : ControllerBase
     /// <summary>Espaço da base (tabelas que mais ocupam) e o que se pode limpar com as regras indicadas (dias ou cópias a manter).</summary>
     [HttpGet("limpeza")]
     [ExigePermissao(Permissoes.ConfiguracoesGerir)]
-    public Task<EstadoLimpeza> Limpeza([FromServices] ServicoLimpeza limpeza, CancellationToken ct, int diasTrabalhos = 30, int diasLogs = 30, int manterCopias = 14) =>
-        limpeza.EstadoAsync(diasTrabalhos, diasLogs, manterCopias, ct);
+    public Task<EstadoLimpeza> Limpeza([FromServices] ServicoLimpeza limpeza, CancellationToken ct, int diasTrabalhos = 30, int diasLogs = 30, int manterCopias = 14, int diasImagens = 30) =>
+        limpeza.EstadoAsync(diasTrabalhos, diasLogs, manterCopias, diasImagens, ct);
 
-    /// <summary>Limpa dados técnicos (trabalhos de impressão, logs, cópias antigas, registo de transacções). Fica na auditoria.</summary>
+    /// <summary>Limpa dados técnicos (trabalhos de impressão, logs, cópias antigas, registo de transacções, fotos sem uso). Fica na auditoria.</summary>
     [HttpPost("limpeza")]
     [ExigePermissao(Permissoes.ConfiguracoesGerir)]
     public Task<ResultadoLimpeza> Limpar(PedidoLimpeza pedido, [FromServices] ServicoLimpeza limpeza, CancellationToken ct) => limpeza.LimparAsync(pedido, ct);

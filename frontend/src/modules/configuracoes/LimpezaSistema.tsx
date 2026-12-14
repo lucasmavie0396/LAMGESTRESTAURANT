@@ -14,7 +14,11 @@ const REGRA: Partial<Record<TipoLimpeza, { rotulo: string; opcoes: number[] }>> 
   TrabalhosImpressao: { rotulo: 'Apagar os impressos há mais de', opcoes: [7, 15, 30, 60, 90] },
   Logs: { rotulo: 'Apagar os ficheiros com mais de', opcoes: [7, 15, 30, 60, 90] },
   Copias: { rotulo: 'Manter as cópias mais recentes:', opcoes: [7, 14, 30, 60] },
+  ImagensSemUso: { rotulo: 'Apagar as guardadas há mais de', opcoes: [7, 15, 30, 60, 90] },
 }
+
+/** Campo da consulta de cada limpeza com regra. */
+const CAMPO = { TrabalhosImpressao: 'diasTrabalhos', Logs: 'diasLogs', Copias: 'manterCopias', ImagensSemUso: 'diasImagens' } as const
 
 /**
  * Configurações → Sistema → Limpeza e espaço: o que ocupa a base e o que se pode apagar sem prejudicar o sistema (dados
@@ -23,16 +27,18 @@ const REGRA: Partial<Record<TipoLimpeza, { rotulo: string; opcoes: number[] }>> 
 export function LimpezaSistema() {
   const avisos = useAvisos()
   const { podeGravar } = useLigacao()
-  const [regras, setRegras] = useState({ diasTrabalhos: 30, diasLogs: 30, manterCopias: 14 })
-  const estado = useDados(() => api.get<EstadoLimpeza>('/api/sistema/limpeza' + query(regras)), [regras.diasTrabalhos, regras.diasLogs, regras.manterCopias])
+  const [regras, setRegras] = useState({ diasTrabalhos: 30, diasLogs: 30, manterCopias: 14, diasImagens: 30 })
+  const estado = useDados(() => api.get<EstadoLimpeza>('/api/sistema/limpeza' + query(regras)),
+    [regras.diasTrabalhos, regras.diasLogs, regras.manterCopias, regras.diasImagens])
   const [aLimpar, setALimpar] = useState<TipoLimpeza | null>(null)
 
-  const valorDe = (t: TipoLimpeza) => (t === 'TrabalhosImpressao' ? regras.diasTrabalhos : t === 'Logs' ? regras.diasLogs : t === 'Copias' ? regras.manterCopias : 0)
-  const mudar = (t: TipoLimpeza, v: number) =>
-    setRegras((r) => (t === 'TrabalhosImpressao' ? { ...r, diasTrabalhos: v } : t === 'Logs' ? { ...r, diasLogs: v } : { ...r, manterCopias: v }))
+  const valorDe = (t: TipoLimpeza) => (t === 'RegistoTransaccoes' ? 0 : regras[CAMPO[t]])
+  const mudar = (t: TipoLimpeza, v: number) => {
+    if (t !== 'RegistoTransaccoes') setRegras((r) => ({ ...r, [CAMPO[t]]: v }))
+  }
 
   const limpar = async (item: ItemLimpeza) => {
-    if (!window.confirm(`${item.titulo}: apagar ${item.quantidade} ${item.tipo === 'RegistoTransaccoes' ? 'ficheiro (reduzir)' : 'elementos'} e libertar cerca de ${mb(item.mb)}? Não se pode desfazer.`)) return
+    if (!window.confirm(`${item.titulo}: apagar ${item.quantidade} ${item.tipo === 'RegistoTransaccoes' ? 'ficheiro (reduzir)' : item.tipo === 'ImagensSemUso' ? 'fotos' : 'elementos'} e libertar cerca de ${mb(item.mb)}? Não se pode desfazer.`)) return
     setALimpar(item.tipo)
     try {
       const r = await api.post<ResultadoLimpeza>('/api/sistema/limpeza', { tipo: item.tipo, valor: valorDe(item.tipo) })

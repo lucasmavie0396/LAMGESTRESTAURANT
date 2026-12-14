@@ -1,5 +1,6 @@
 using System.Net;
 using LAMGestRestaurant.Application.Seguranca;
+using LAMGestRestaurant.Domain.Catalogo;
 using LAMGestRestaurant.Domain.Sistema;
 using LAMGestRestaurant.Infrastructure.Dados;
 using LAMGestRestaurant.Infrastructure.Sistema;
@@ -53,6 +54,40 @@ public class LimpezaTests(AplicacaoTeste app)
         var (caixa, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Caixa);
         Assert.Equal(HttpStatusCode.Forbidden, (await caixa.GetAsync("/api/sistema/limpeza")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await caixa.Post("/api/sistema/limpeza", new PedidoLimpeza(TipoLimpeza.TrabalhosImpressao, 30))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Apaga_so_as_fotos_antigas_que_nada_usa()
+    {
+        var c = await CenarioVenda.CriarAsync(app);
+        var usada = Guid.NewGuid();
+        var semUso = Guid.NewGuid();
+        var recente = Guid.NewGuid();
+        await app.ComServicos(async s =>
+        {
+            var db = s.GetRequiredService<AppDbContext>();
+            ImagemProduto Foto(Guid id, int dias) => new() { Id = id, Dados = new byte[20_000], Largura = 10, Altura = 10, CriadoEmUtc = DateTime.UtcNow.AddDays(-dias) };
+            db.ImagensProduto.AddRange(Foto(usada, 60), Foto(semUso, 60), Foto(recente, 2));
+            var prato = await db.Produtos.FirstAsync(p => p.Id == c.Prato.Id);
+            prato.ImagemUrl = $"/api/imagens/{usada:N}";
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var estado = await c.Gerente.Obter<EstadoLimpeza>("/api/sistema/limpeza?diasImagens=30");
+        var fotos = Assert.Single(estado.Itens, i => i.Tipo == TipoLimpeza.ImagensSemUso);
+        Assert.True(fotos.Quantidade >= 1 && fotos.Mb > 0 && fotos.Disponivel);
+        await c.Gerente.Post("/api/sistema/limpeza", new PedidoLimpeza(TipoLimpeza.ImagensSemUso, 3)).Esperar(HttpStatusCode.UnprocessableEntity); // mínimo 7 dias
+
+        var r = await (await c.Gerente.Post("/api/sistema/limpeza", new PedidoLimpeza(TipoLimpeza.ImagensSemUso, 30)).Esperar(HttpStatusCode.OK)).Ler<ResultadoLimpeza>();
+        Assert.True(r.Apagados >= 1);
+        var restam = await app.ComServicos(async s => await s.GetRequiredService<AppDbContext>().ImagensProduto
+            .Where(i => i.Id == usada || i.Id == semUso || i.Id == recente).Select(i => i.Id).ToListAsync());
+        Assert.Contains(usada, restam);      // usada por um produto
+        Assert.Contains(recente, restam);    // carregada há poucos dias (pode estar num formulário por gravar)
+        Assert.DoesNotContain(semUso, restam);
+        // A foto do produto continua a abrir.
+        Assert.Equal(HttpStatusCode.OK, (await c.Gerente.GetAsync($"/api/imagens/{usada:N}")).StatusCode);
     }
 
     [Fact]
