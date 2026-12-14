@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ErroApi, query } from '../../api/cliente'
 import { mensagemErro } from '../../hooks/useDados'
 import type { Pagina, Produto, ProdutoEtiqueta } from '../../types/api'
+import { lerTerminalLocal } from '../../utils/terminalLocal'
 
 /** Entre teclas do leitor de código de barras: margem para computadores lentos; à mão não se escreve um código com Enter fora de um campo. */
 const INTERVALO_LEITOR_MS = 200
@@ -44,7 +45,7 @@ export function useLeitorCodigos({ activo, ocupado, comDialogo, aoEncontrar, aoL
     const { codigo, daPesquisa } = filaCodigos.current.shift()!
     const { aoEncontrar: encontrar, aoLimparPesquisa: limpar, aoErro: erro } = accoes.current
     aProcurar.current = true
-    api.get<Pagina<Produto>>('/api/produtos' + query({ activo: true, pos: true, pesquisa: codigo, tamanho: 20 }))
+    api.get<Pagina<Produto>>('/api/produtos' + query({ activo: true, pos: true, terminalId: lerTerminalLocal(), pesquisa: codigo, tamanho: 20 }))
       .then(async (r) => {
         const produto = r.itens.find((x) => x.codigoBarras === codigo || x.codigo === codigo)
         if (produto) {

@@ -122,7 +122,7 @@ public partial class ServicoPedidos(
         pedido.GarcomId = await ResolverGarcomAsync(dados.GarcomId);
 
         pedido.Numero = await numeracao.ProximoAsync(ServicoNumeracao.SeriePedidos);
-        await AdicionarItensInterno(pedido, dados.Itens ?? []);
+        await AdicionarItensInterno(pedido, dados.Itens ?? [], dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId);
         CalculoPedido.Recalcular(pedido);
         db.Pedidos.Add(pedido);
         try

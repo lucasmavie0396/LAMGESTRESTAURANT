@@ -25,7 +25,7 @@ export const NOMES_ACCAO: Record<string, string> = {
   'lista.exportar': 'Exportou uma lista (Excel, CSV ou PDF)', 'sistema.limpeza': 'Limpou dados técnicos (Configurações → Sistema)',
   'produto.criar': 'Criou um produto', 'produto.editar': 'Editou um produto', 'produto.alterar-preco': 'Alterou o preço', 'produto.importar': 'Importou produtos do Excel',
   'produto.alterar-preco-tabela': 'Alterou o preço numa tabela de preço', 'tabela-precos.criar': 'Criou uma tabela de preço',
-  'tabela-precos.editar': 'Editou uma tabela de preço', 'tabela-precos.desactivar': 'Desactivou uma tabela de preço', 'zona.tabela-precos': 'Mudou a tabela de preço da zona',
+  'tabela-precos.editar': 'Editou uma tabela de preço', 'tabela-precos.desactivar': 'Desactivou uma tabela de preço', 'zona.tabela-precos': 'Mudou a tabela de preço da zona', 'categoria.postos': 'Mudou os postos onde a categoria aparece',
   'pedido.tabela-precos': 'Mudou o balcão entre preço normal e retalho',
   'promocao.criar': 'Criou uma promoção', 'promocao.editar': 'Editou uma promoção', 'promocao.activar': 'Activou uma promoção', 'promocao.desactivar': 'Desactivou uma promoção',
   'assiduidade.leitor-novo': 'Novo leitor de impressão digital ligou-se', 'assiduidade.leitor-editar': 'Editou um leitor de impressão digital',

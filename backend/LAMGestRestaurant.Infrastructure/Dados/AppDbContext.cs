@@ -28,6 +28,7 @@ public class AppDbContext(
     // Catálogo
     public DbSet<EstacaoPreparacao> EstacoesPreparacao => Set<EstacaoPreparacao>();
     public DbSet<Categoria> Categorias => Set<Categoria>();
+    public DbSet<CategoriaPosto> CategoriasPostos => Set<CategoriaPosto>();
     public DbSet<TaxaImposto> TaxasImposto => Set<TaxaImposto>();
     public DbSet<Produto> Produtos => Set<Produto>();
     public DbSet<TabelaPreco> TabelasPreco => Set<TabelaPreco>();

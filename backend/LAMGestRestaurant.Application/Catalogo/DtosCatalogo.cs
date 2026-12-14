@@ -18,7 +18,9 @@ public record CategoriaDto(
     int? ImpressoraId,
     string? ImpressoraNome,
     /// <summary>Só para o stock: não aparece no POS (as subcategorias de uma categoria oculta também não aparecem).</summary>
-    bool OcultaNoPos = false);
+    bool OcultaNoPos = false,
+    /// <summary>Postos onde a categoria aparece no POS (vazio = todos).</summary>
+    IReadOnlyList<int>? Postos = null);
 
 public record GuardarCategoria(
     [Required(ErrorMessage = "Indique o nome da categoria.")]
@@ -32,7 +34,9 @@ public record GuardarCategoria(
     /// <summary>Impressora dos talões (Bar/Cozinha). Vazio = herda da categoria principal.</summary>
     int? ImpressoraId = null,
     /// <summary>Só para o stock (matérias-primas): não aparece no POS.</summary>
-    bool OcultaNoPos = false);
+    bool OcultaNoPos = false,
+    /// <summary>Postos onde a categoria aparece no POS (vazio = todos). Null na edição mantém os actuais.</summary>
+    IReadOnlyList<int>? Postos = null);
 
 /// <summary>Impressoras que podem receber talões (para escolher na categoria e no produto).</summary>
 public record ImpressoraTalao(int Id, string Nome, FuncaoImpressora Funcao, bool Activo);
@@ -135,7 +139,9 @@ public record FiltroProdutos(
     int Pagina = 1,
     int Tamanho = 25,
     /// <summary>Só os produtos que se vendem no POS (sem os das categorias só de stock).</summary>
-    bool Pos = false);
+    bool Pos = false,
+    /// <summary>Com <see cref="Pos"/>: o posto que pede; só os produtos das categorias que aparecem nesse posto.</summary>
+    int? TerminalId = null);
 
 public record TaxaImpostoDto(int Id, string Nome, decimal Percentagem, bool Activo);
 

@@ -30,6 +30,15 @@ public class Categoria : EntidadeAuditavel, IDesactivavel
     /// <summary>Só para o stock (ex.: matérias-primas): não aparece no POS, nem ela nem as subcategorias e os produtos dela.</summary>
     public bool OcultaNoPos { get; set; }
     public bool Activo { get; set; } = true;
+    /// <summary>Postos onde a categoria aparece no POS (sem postos = em todos). As subcategorias também respeitam os da categoria principal.</summary>
+    public List<CategoriaPosto> Postos { get; set; } = [];
+}
+
+/// <summary>Posto (terminal) onde uma categoria aparece no POS.</summary>
+public class CategoriaPosto : Entidade
+{
+    public int CategoriaId { get; set; }
+    public int TerminalId { get; set; }
 }
 
 /// <summary>Imagem de produto guardada na base (entra nas cópias de segurança; os postos não precisam de internet).</summary>

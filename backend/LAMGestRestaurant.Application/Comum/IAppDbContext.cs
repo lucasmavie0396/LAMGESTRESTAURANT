@@ -19,6 +19,7 @@ public interface IAppDbContext
 {
     DbSet<EstacaoPreparacao> EstacoesPreparacao { get; }
     DbSet<Categoria> Categorias { get; }
+    DbSet<CategoriaPosto> CategoriasPostos { get; }
     DbSet<TaxaImposto> TaxasImposto { get; }
     DbSet<Produto> Produtos { get; }
     DbSet<TabelaPreco> TabelasPreco { get; }

@@ -27,6 +27,16 @@ public class CategoriaConfig : IEntityTypeConfiguration<Categoria>
     }
 }
 
+public class CategoriaPostoConfig : IEntityTypeConfiguration<CategoriaPosto>
+{
+    public void Configure(EntityTypeBuilder<CategoriaPosto> e)
+    {
+        e.ToTable("CategoriasPostos");
+        e.HasOne<Terminal>().WithMany().HasForeignKey(x => x.TerminalId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.CategoriaId, x.TerminalId }).IsUnique();
+    }
+}
+
 public class TaxaImpostoConfig : IEntityTypeConfiguration<TaxaImposto>
 {
     public void Configure(EntityTypeBuilder<TaxaImposto> e)

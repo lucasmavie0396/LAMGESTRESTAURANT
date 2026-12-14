@@ -1038,6 +1038,30 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.ToTable("Categorias");
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.CategoriaPosto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CategoriaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TerminalId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TerminalId");
+
+                    b.HasIndex("CategoriaId", "TerminalId")
+                        .IsUnique();
+
+                    b.ToTable("CategoriasPostos", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.EstacaoPreparacao", b =>
                 {
                     b.Property<int>("Id")
@@ -4978,6 +5002,21 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Navigation("Impressora");
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.CategoriaPosto", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Categoria", null)
+                        .WithMany("Postos")
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Caixa.Terminal", null)
+                        .WithMany()
+                        .HasForeignKey("TerminalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.EstacaoPreparacao", b =>
                 {
                     b.HasOne("LAMGestRestaurant.Domain.Stock.Armazem", "Armazem")
@@ -6165,6 +6204,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.Categoria", b =>
                 {
+                    b.Navigation("Postos");
+
                     b.Navigation("Subcategorias");
                 });
 

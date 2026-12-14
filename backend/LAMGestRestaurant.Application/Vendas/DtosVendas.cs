@@ -127,7 +127,8 @@ public record NovoPedido(
 /// <summary>Balcão: muda entre o preço normal e o de retalho; os itens do pedido são recalculados (só sem pagamentos).</summary>
 public record MudarTabelaPreco(bool Retalho, byte[]? RowVersion);
 
-public record AdicionarItens([Required, MinLength(1, ErrorMessage = "Indique pelo menos um item.")] IReadOnlyList<NovoItem> Itens, byte[]? RowVersion);
+/// <summary><see cref="TerminalId"/>: posto onde se acrescentam os itens; os produtos têm de ser de categorias que aparecem nesse posto (vazio = o posto do tablet, ou sem verificação).</summary>
+public record AdicionarItens([Required, MinLength(1, ErrorMessage = "Indique pelo menos um item.")] IReadOnlyList<NovoItem> Itens, byte[]? RowVersion, int? TerminalId = null);
 
 public record AlterarItem(
     [Range(typeof(decimal), "0.001", "999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,

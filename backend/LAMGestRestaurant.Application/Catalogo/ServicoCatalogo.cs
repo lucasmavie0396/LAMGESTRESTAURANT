@@ -18,11 +18,15 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
 
     // ---------- Categorias ----------
 
-    public async Task<IReadOnlyList<CategoriaDto>> ListarCategoriasAsync(bool incluirInactivas, CancellationToken ct)
+    /// <summary>Categorias; com <paramref name="terminalId"/> (o posto que pede no POS), só as que aparecem nesse posto.</summary>
+    public async Task<IReadOnlyList<CategoriaDto>> ListarCategoriasAsync(bool incluirInactivas, CancellationToken ct, int? terminalId = null)
     {
         var consulta = db.Categorias.AsNoTracking();
         if (!incluirInactivas)
             consulta = consulta.Where(c => c.Activo);
+        if (terminalId is int t)
+            consulta = consulta.Where(c => (!c.Postos.Any() || c.Postos.Any(p => p.TerminalId == t))
+                && (c.CategoriaPai == null || !c.CategoriaPai.Postos.Any() || c.CategoriaPai.Postos.Any(p => p.TerminalId == t)));
         return await consulta
             .OrderBy(c => c.Ordem).ThenBy(c => c.Nome)
             .Select(c => new CategoriaDto(
@@ -31,7 +35,8 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
                 c.Cor, c.Ordem, c.Activo,
                 db.Produtos.Count(p => p.CategoriaId == c.Id && p.Activo),
                 c.ImpressoraId, c.Impressora != null ? c.Impressora.Nome : null,
-                c.OcultaNoPos))
+                c.OcultaNoPos,
+                c.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList()))
             .ToListAsync(ct);
     }
 
@@ -52,9 +57,11 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         await using var transacao = await db.Database.BeginTransactionAsync();
         var categoria = new Categoria();
         await AplicarCategoria(categoria, dados);
+        var postos = await ValidarPostosAsync(dados.Postos ?? []);
+        categoria.Postos = [.. postos.Select(p => new CategoriaPosto { TerminalId = p })];
         db.Categorias.Add(categoria);
         await db.SaveChangesAsync();
-        auditoria.Registar("categoria.criar", "Categoria", categoria.Id, new { categoria.Nome });
+        auditoria.Registar("categoria.criar", "Categoria", categoria.Id, new { categoria.Nome, Postos = postos });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         return await ObterCategoria(categoria.Id);
@@ -62,8 +69,19 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
 
     public async Task<CategoriaDto> EditarCategoriaAsync(int id, GuardarCategoria dados)
     {
-        var categoria = await db.Categorias.FindAsync(id) ?? throw new NaoEncontradoException("Categoria não encontrada.");
+        var categoria = await db.Categorias.Include(c => c.Postos).FirstOrDefaultAsync(c => c.Id == id) ?? throw new NaoEncontradoException("Categoria não encontrada.");
         await AplicarCategoria(categoria, dados);
+        if (dados.Postos is not null)
+        {
+            var postos = await ValidarPostosAsync(dados.Postos);
+            var actuais = categoria.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList();
+            if (!actuais.SequenceEqual(postos.Order()))
+            {
+                db.CategoriasPostos.RemoveRange(categoria.Postos.Where(p => !postos.Contains(p.TerminalId)));
+                categoria.Postos.AddRange(postos.Where(p => !actuais.Contains(p)).Select(p => new CategoriaPosto { TerminalId = p }));
+                auditoria.Registar("categoria.postos", "Categoria", id, new { categoria.Nome, Anteriores = actuais, Novos = postos });
+            }
+        }
         auditoria.Registar("categoria.editar", "Categoria", id, new { categoria.Nome });
         await db.SaveChangesAsync();
         return await ObterCategoria(id);
@@ -126,6 +144,23 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         categoria.OcultaNoPos = dados.OcultaNoPos;
     }
 
+    private async Task<List<int>> ValidarPostosAsync(IReadOnlyList<int> postos)
+    {
+        var ids = postos.Distinct().ToList();
+        if (ids.Count > 0 && await db.Terminais.CountAsync(t => ids.Contains(t.Id)) != ids.Count)
+            throw new RegraNegocioException("Posto inexistente.");
+        return ids;
+    }
+
+    /// <summary>Nomes dos produtos que não se vendem neste posto (a categoria ou a principal tem postos escolhidos e este não é um deles). Sem posto conhecido: nenhum.</summary>
+    public static async Task<List<string>> ProdutosForaDoPostoAsync(IAppDbContext db, IReadOnlyCollection<int> produtoIds, int? terminalId) =>
+        terminalId is not int t || produtoIds.Count == 0 ? []
+            : await db.Produtos.AsNoTracking()
+                .Where(p => produtoIds.Contains(p.Id)
+                    && ((p.Categoria.Postos.Any() && !p.Categoria.Postos.Any(x => x.TerminalId == t))
+                        || (p.Categoria.CategoriaPai != null && p.Categoria.CategoriaPai.Postos.Any() && !p.Categoria.CategoriaPai.Postos.Any(x => x.TerminalId == t))))
+                .Select(p => p.Nome).ToListAsync();
+
     private async Task<CategoriaDto> ObterCategoria(int id) =>
         (await ListarCategoriasAsync(true, default)).Single(c => c.Id == id);
 
@@ -145,6 +180,9 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         if (f.Activo is bool activo) consulta = consulta.Where(x => x.Activo == activo);
         if (f.Disponivel is bool disp) consulta = consulta.Where(x => x.Disponivel == disp);
         if (f.Pos) consulta = consulta.Where(x => !x.Categoria.OcultaNoPos && (x.Categoria.CategoriaPai == null || !x.Categoria.CategoriaPai.OcultaNoPos));
+        if (f.Pos && f.TerminalId is int posto)
+            consulta = consulta.Where(x => (!x.Categoria.Postos.Any() || x.Categoria.Postos.Any(p => p.TerminalId == posto))
+                && (x.Categoria.CategoriaPai == null || !x.Categoria.CategoriaPai.Postos.Any() || x.Categoria.CategoriaPai.Postos.Any(p => p.TerminalId == posto)));
 
         var total = await consulta.CountAsync(ct);
         var ordenada = (f.Ordenar?.ToLowerInvariant(), f.Descendente) switch

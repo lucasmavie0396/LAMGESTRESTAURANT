@@ -890,3 +890,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Configurações → Sistema → Limpeza e espaço → «Fotos que já não são usadas»: apaga as fotos guardadas na base há mais de N dias (mínimo 7, por omissão 30) que nenhum registo usa (produto, logótipo, fundo do ecrã de entrada, planta, menus…); mostra quantas e o espaço antes de confirmar; auditoria `sistema.limpeza`
 - [x] O uso procura «/api/imagens/{id}» em todas as colunas de texto de todas as tabelas, excepto a das fotos e a auditoria; os dias de margem protegem uma foto acabada de carregar num formulário ainda por gravar
 - [x] Testes xUnit (`Apaga_so_as_fotos_antigas_que_nada_usa`) e Vitest (`LimpezaSistema.test.tsx`)
+
+## Categorias por posto (14/12/2026)
+- [x] Ficha da categoria (Catálogo → Categorias): «Postos onde aparece no POS»; sem nenhum marcado aparece em todos (como antes); a lista mostra «Só em: …»; as subcategorias respeitam os postos da principal; auditoria `categoria.postos`
+- [x] POS: categorias e produtos (grelha, pesquisa e leitor de códigos) filtrados pelo posto (`pos=true&terminalId`, ou o posto do tablet); a gestão continua a ver tudo
+- [x] Servidor recusa (422) abrir um pedido ou acrescentar itens com produtos de categorias escondidas nesse posto; a conta que já os tem paga-se em qualquer posto
+- [x] Migration aditiva `CategoriasPorPosto` (tabela `CategoriasPostos`); `GET /api/terminais` também com a permissão de gerir produtos
+- [x] Testes xUnit (`Categoria_so_aparece_e_so_se_vende_nos_postos_escolhidos`) e Vitest (`Categorias.test.tsx`)

@@ -15,7 +15,7 @@ public partial class ServicoPedidos
         await Caixa.DiaVenda.VerificarAsync(db, config, relogio, aparelhoActual.Aparelho?.TerminalId);
         await using var transacao = await db.Database.BeginTransactionAsync();
         var pedido = await CarregarAbertoAsync(id, dados.RowVersion);
-        var novos = await AdicionarItensInterno(pedido, dados.Itens);
+        var novos = await AdicionarItensInterno(pedido, dados.Itens, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId);
         CalculoPedido.Recalcular(pedido);
         await db.SaveChangesAsync();
         foreach (var i in novos)
@@ -191,10 +191,15 @@ public partial class ServicoPedidos
         return await ObterAsync(id);
     }
 
-    private async Task<List<PedidoItem>> AdicionarItensInterno(Pedido pedido, IReadOnlyList<NovoItem> itens)
+    /// <param name="terminalId">Posto onde se vende: os produtos de categorias escondidas nesse posto são recusados (null = sem verificação).</param>
+    private async Task<List<PedidoItem>> AdicionarItensInterno(Pedido pedido, IReadOnlyList<NovoItem> itens, int? terminalId = null)
     {
         if (itens.Count == 0) return [];
         var ids = itens.Select(i => i.ProdutoId).Distinct().ToList();
+        if (await Catalogo.ServicoCatalogo.ProdutosForaDoPostoAsync(db, ids, terminalId) is [var primeiro, ..] foraDoPosto)
+            throw new RegraNegocioException(foraDoPosto.Count == 1
+                ? $"{primeiro} não se vende neste posto."
+                : $"Estes produtos não se vendem neste posto: {string.Join(", ", foraDoPosto)}.");
         var produtos = await db.Produtos.AsNoTracking().Include(p => p.TaxaImposto).Include(p => p.Categoria).Include(p => p.UnidadeMedida)
             .Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         var grupos = await acompanhamentos.DosProdutosAsync(ids);

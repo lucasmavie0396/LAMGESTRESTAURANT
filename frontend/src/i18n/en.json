@@ -1,4 +1,9 @@
 {"textos":{
+"Só em:":"Only at:",
+"Postos onde aparece no POS":"Stations where it shows in the POS",
+") só aparece em":") only shows at",
+": esta subcategoria também fica limitada a esses postos.":": this subcategory is also limited to those stations.",
+"Sem nenhum marcado, aparece em todos os postos. Nos outros postos a categoria e os produtos dela não aparecem nem se vendem; uma conta que já os tenha pode ser paga em qualquer posto.":"With none ticked, it shows at every station. At other stations the category and its products neither show nor sell; a bill that already has them can be paid at any station.",
 "Só pode haver um inventário aberto por armazém.":"Only one stock count can be open per warehouse.",
 "Trazer todos os artigos activos":"Bring all active items",
 "A folha abre já com todos os artigos e o saldo actual (útil para imprimir a folha e contar em papel).":"The sheet opens with all items and the current balance (useful to print the sheet and count on paper).",

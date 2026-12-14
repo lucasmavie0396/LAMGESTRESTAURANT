@@ -5,7 +5,7 @@ import { Alerta, Carregando, Etiqueta, Modal, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { Categoria, EstacaoPreparacao, ImpressoraTalao } from '../../types/api'
+import type { Categoria, EstacaoPreparacao, ImpressoraTalao, Terminal } from '../../types/api'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista } from '../../utils/exportarLista'
 import { COLUNAS_CATEGORIAS } from '../../utils/colunasListas'
@@ -25,6 +25,12 @@ export function Categorias({ podeGerir }: { podeGerir: boolean }) {
   const { dados: categorias, erro, recarregar } = useDados(() => api.get<Categoria[]>('/api/categorias?incluirInactivas=true'), [])
   const { dados: estacoes, recarregar: recarregarEstacoes } = useDados(() => api.get<EstacaoPreparacao[]>('/api/catalogo/estacoes'), [])
   const { dados: impressoras } = useDados(() => api.get<ImpressoraTalao[]>('/api/catalogo/impressoras'), [])
+  // Postos (para escolher onde cada categoria aparece no POS); só para quem gere.
+  const { dados: terminais } = useDados(() => (podeGerir ? api.get<Terminal[]>('/api/terminais?incluirInactivos=true') : Promise.resolve([] as Terminal[])), [podeGerir])
+  const nomesPostos = (ids: number[]) => {
+    const nomes = ids.map((id) => terminais?.find((t) => t.id === id)?.nome ?? `#${id}`)
+    return nomes.length <= 2 ? nomes.join(', ') : `${nomes.length} postos`
+  }
   const [editar, setEditar] = useState<Edicao | null>(null)
 
   const principais = categorias?.filter((c) => !c.categoriaPaiId) ?? []
@@ -59,6 +65,7 @@ export function Categorias({ podeGerir }: { podeGerir: boolean }) {
           </p>
         </div>
         {c.ocultaNoPos && <Etiqueta cor="amarelo">Só stock · não aparece no POS</Etiqueta>}
+        {!c.ocultaNoPos && !!c.postos?.length && <Etiqueta cor="azul">Só em: {nomesPostos(c.postos)}</Etiqueta>}
         {!c.activo && <Etiqueta cor="cinza">Inactiva</Etiqueta>}
         {podeGerir && (
           <>
@@ -114,6 +121,7 @@ export function Categorias({ podeGerir }: { podeGerir: boolean }) {
           temSubcategorias={!!editar.categoria && filhas(editar.categoria.id).length > 0}
           estacoes={estacoes ?? []}
           impressoras={impressoras ?? []}
+          terminais={terminais ?? null}
           aoCriarEstacao={recarregarEstacoes}
           aoFechar={() => setEditar(null)}
           aoGuardar={async () => {
@@ -133,6 +141,7 @@ function EditorCategoria({
   temSubcategorias,
   estacoes,
   impressoras,
+  terminais,
   aoCriarEstacao,
   aoFechar,
   aoGuardar,
@@ -143,6 +152,8 @@ function EditorCategoria({
   temSubcategorias: boolean
   estacoes: EstacaoPreparacao[]
   impressoras: ImpressoraTalao[]
+  /** Null enquanto carrega (ou sem acesso): os postos da categoria não se alteram. */
+  terminais: Terminal[] | null
   aoCriarEstacao: () => Promise<void>
   aoFechar: () => void
   aoGuardar: () => void
@@ -158,6 +169,8 @@ function EditorCategoria({
   const [cor, setCor] = useState(categoria?.cor ?? paiDaNova?.cor ?? '#2563EB')
   const [ordem, setOrdem] = useState(categoria?.ordem ?? 0)
   const [ocultaNoPos, setOcultaNoPos] = useState(categoria?.ocultaNoPos ?? false)
+  const [postos, setPostos] = useState<number[]>(categoria?.postos ?? [])
+  const alternarPosto = (id: number) => setPostos((e) => (e.includes(id) ? e.filter((x) => x !== id) : [...e, id]))
   const [erro, setErro] = useState<string | null>(null)
   const [aGuardar, setAGuardar] = useState(false)
 
@@ -191,6 +204,7 @@ function EditorCategoria({
       ordem,
       impressoraId: impressoraId ? Number(impressoraId) : null,
       ocultaNoPos,
+      postos: terminais ? postos : null,
     }
     try {
       if (categoria) await api.put(`/api/categorias/${categoria.id}`, corpo)
@@ -246,6 +260,28 @@ function EditorCategoria({
           )}
           <p className="text-xs text-slate-500">Para agrupar matérias-primas (ex.: Carnes, Legumes) em Stock → Artigos, nas compras, nas fichas técnicas e na folha de contagem, sem aparecer na tela de vendas.</p>
         </div>
+        {!ocultaNoPos && !pai?.ocultaNoPos && terminais && terminais.length > 0 && (
+          <fieldset>
+            <legend className="rotulo">Postos onde aparece no POS</legend>
+            {pai?.postos?.length ? (
+              <p className="mb-2 text-xs text-slate-500">
+                A categoria principal ({pai.nome}) só aparece em {pai.postos.map((id) => terminais.find((t) => t.id === id)?.nome ?? `#${id}`).join(', ')}: esta subcategoria também fica limitada a esses postos.
+              </p>
+            ) : null}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {terminais.filter((t) => t.activo || postos.includes(t.id)).map((t) => (
+                <label key={t.id} className="flex min-h-11 items-center gap-3 rounded-lg px-2 ring-1 ring-slate-200">
+                  <input type="checkbox" className="h-5 w-5" checked={postos.includes(t.id)} onChange={() => alternarPosto(t.id)} />
+                  <span>{t.nome}{t.numero ? ` (posto ${t.numero})` : ''}{!t.activo && ' — inactivo'}</span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Sem nenhum marcado, aparece em todos os postos. Nos outros postos a categoria e os produtos dela não aparecem nem se vendem;
+              uma conta que já os tenha pode ser paga em qualquer posto.
+            </p>
+          </fieldset>
+        )}
         <div>
           <label htmlFor="impressoraCategoria" className="rotulo">Impressora dos pedidos</label>
           <select id="impressoraCategoria" className="campo" value={impressoraId} onChange={(e) => setImpressoraId(e.target.value)}>

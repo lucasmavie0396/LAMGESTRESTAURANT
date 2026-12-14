@@ -18,8 +18,9 @@ public class CategoriasController(ServicoCatalogo servico) : ControllerBase
 {
     [HttpGet]
     [ExigeAlgumaPermissao(Permissoes.ProdutosVer, Permissoes.PosUsar, Permissoes.StockVer)] // stock: categoria dos artigos e folha de contagem
-    public Task<IReadOnlyList<CategoriaDto>> Listar(bool incluirInactivas = false, CancellationToken ct = default) =>
-        servico.ListarCategoriasAsync(incluirInactivas, ct);
+    /// <param name="pos">Para o POS: só as categorias que aparecem no posto (<paramref name="terminalId"/> ou o do tablet).</param>
+    public Task<IReadOnlyList<CategoriaDto>> Listar([FromServices] IAparelhoActual aparelho, bool incluirInactivas = false, bool pos = false, int? terminalId = null, CancellationToken ct = default) =>
+        servico.ListarCategoriasAsync(incluirInactivas, ct, pos ? terminalId ?? aparelho.Aparelho?.TerminalId : null);
 
     [HttpPost]
     [ExigePermissao(Permissoes.ProdutosGerir)]
@@ -50,8 +51,8 @@ public class ProdutosController(ServicoCatalogo servico) : ControllerBase
     [ExigeAlgumaPermissao(Permissoes.ProdutosVer, Permissoes.PosUsar)]
     public Task<Pagina<ProdutoDto>> Listar(
         string? pesquisa, int? categoriaId, TipoProduto? tipo, bool? activo, bool? disponivel,
-        string? ordenar, bool descendente = false, int pagina = 1, int tamanho = 25, bool pos = false, CancellationToken ct = default) =>
-        servico.ListarProdutosAsync(new FiltroProdutos(pesquisa, categoriaId, tipo, activo, disponivel, ordenar, descendente, pagina, tamanho, pos), ct);
+        string? ordenar, [FromServices] IAparelhoActual aparelho, bool descendente = false, int pagina = 1, int tamanho = 25, bool pos = false, int? terminalId = null, CancellationToken ct = default) =>
+        servico.ListarProdutosAsync(new FiltroProdutos(pesquisa, categoriaId, tipo, activo, disponivel, ordenar, descendente, pagina, tamanho, pos, terminalId ?? aparelho.Aparelho?.TerminalId), ct);
 
     [HttpGet("{id:int}")]
     [ExigeAlgumaPermissao(Permissoes.ProdutosVer, Permissoes.PosUsar)]

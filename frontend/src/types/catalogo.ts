@@ -21,6 +21,8 @@ export interface Categoria {
   impressoraNome: string | null
   /** Só para o stock (matérias-primas): não aparece no POS; as subcategorias de uma categoria oculta também não. */
   ocultaNoPos?: boolean
+  /** Postos onde a categoria aparece no POS (vazio = todos); as subcategorias respeitam os da principal. */
+  postos?: number[]
 }
 
 export interface Produto {

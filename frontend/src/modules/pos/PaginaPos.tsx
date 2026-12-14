@@ -57,10 +57,11 @@ export function PaginaPos() {
     dialogo?.tipo === 'pagamento' ? gorjetaVisor : 0)
   const pesquisaAtrasada = useAtraso(pesquisa, 250)
 
-  const categorias = useDados(() => api.get<Categoria[]>('/api/categorias'), [])
+  // Só as categorias que aparecem neste posto (as escolhidas para outros postos não aparecem aqui).
+  const categorias = useDados(() => api.get<Categoria[]>('/api/categorias' + query({ pos: true, terminalId: lerTerminalLocal() })), [])
   const publicas = useDados(() => api.get<ConfiguracoesPublicas>('/api/configuracoes/publicas'), [])
   const produtos = useDados(
-    () => api.get<Pagina<Produto>>('/api/produtos' + query({ activo: true, pos: true, categoriaId, pesquisa: pesquisaAtrasada, tamanho: 200 })),
+    () => api.get<Pagina<Produto>>('/api/produtos' + query({ activo: true, pos: true, terminalId: lerTerminalLocal(), categoriaId, pesquisa: pesquisaAtrasada, tamanho: 200 })),
     [categoriaId, pesquisaAtrasada],
   )
   const mesas = useDados(() => api.get<Mesa[]>('/api/mesas'), [])
@@ -261,7 +262,7 @@ export function PaginaPos() {
         : pedido.itens.find((i) => i.produtoId === produto.id && !i.cancelado && i.estadoCozinha === 'NaoEnviado' && !i.observacoes && !i.acompanhamentos)
       if (linha && linha.quantidade + quantidade <= 999)
         return void executar(() => api.put<Pedido>(`/api/pedidos/${pedido.id}/itens/${linha.id}`, { quantidade: linha.quantidade + quantidade, observacoes: null, rowVersion: pedido.rowVersion }))
-      return void executar(() => api.post<Pedido>(`/api/pedidos/${pedido.id}/itens`, { itens: [item], rowVersion: pedido.rowVersion }))
+      return void executar(() => api.post<Pedido>(`/api/pedidos/${pedido.id}/itens`, { itens: [item], rowVersion: pedido.rowVersion, terminalId: lerTerminalLocal() }))
     }
     // Passar um produto no leitor sem venda iniciada começa uma venda ao balcão.
     const novo = rascunho ?? (opcoes.balcao ? novaVendaBalcao() : null)
