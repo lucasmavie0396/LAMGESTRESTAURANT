@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ConfiguracoesPublicas, DocumentoImpressao, LinhaImpressao } from '../types/api'
-import { htmlDocumento, imprimirNoNavegador } from './impressaoDocumento'
+import { htmlDocumento, imprimirNoNavegador, margensHorizontais } from './impressaoDocumento'
 
 const linha = (texto: string, direita: string | null = null): LinhaImpressao => ({ texto, direita, alinhamento: 'Esquerda', negrito: false, grande: false, separador: false })
 const tabela = (celulas: string[], cabecalho = false): LinhaImpressao => ({ ...linha(celulas[0]), celulas, cabecalho, negrito: cabecalho })
@@ -18,6 +18,17 @@ describe('documentos impressos pelo navegador', () => {
       linha('<script>'),
     ],
   }
+
+  it('margens afinadas: nos talões a partir da área que a térmica imprime; no A4 da borda da folha', () => {
+    expect(margensHorizontais(recibo, 80)).toBeNull()
+    expect(margensHorizontais({ ...recibo, margemEsquerdaMm: 3, margemDireitaMm: 2 }, 80)).toEqual({ esquerda: 7, direita: 6, util: 67 })
+    expect(margensHorizontais({ ...recibo, margemDireitaMm: 0 }, 58)).toEqual({ esquerda: 6, direita: 5, util: 47 })
+    expect(margensHorizontais({ ...recibo, margemEsquerdaMm: 20, margemDireitaMm: 20 }, 58)).toBeNull() // menos de 20 mm de texto
+    expect(margensHorizontais({ ...recibo, margemEsquerdaMm: 20, margemDireitaMm: 10 }, 210)).toEqual({ esquerda: 20, direita: 10, util: 180 })
+    const talao = htmlDocumento({ ...recibo, margemEsquerdaMm: 3, margemDireitaMm: 2 }, 80, null)
+    expect(talao).toContain('width: 67mm; margin: 0 0 0 7mm')
+    expect(htmlDocumento({ ...recibo, margemEsquerdaMm: 20, margemDireitaMm: 10 }, 210, null)).toContain('margin: 15mm 10mm 15mm 20mm')
+  })
 
   it('gera o papel pedido, escapa o texto e põe o logótipo em todos os papéis', () => {
     const talao = htmlDocumento(recibo, 80, '/api/imagens/abc')

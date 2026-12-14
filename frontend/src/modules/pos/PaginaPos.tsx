@@ -216,6 +216,8 @@ export function PaginaPos() {
   // Tabela de preço activa: a do pedido; antes de o criar, a do retalho (balcão) ou a da zona da mesa escolhida.
   const tabelaRetalhoId = publicas.dados?.tabelaRetalhoId ?? null
   const podeRetalho = tabelaRetalhoId !== null && tem('pos.tabela-precos')
+  // Com a permissão mas sem tabela escolhida: o botão aparece desligado, a dizer onde se configura.
+  const retalhoPorConfigurar = tabelaRetalhoId === null && tem('pos.tabela-precos') && !!publicas.dados
   const tabelaActiva = pedido?.estado === 'Aberto'
     ? pedido.tabelaPrecoId ?? null
     : rascunho?.tipo === 'Balcao' ? (retalho && podeRetalho ? tabelaRetalhoId : null)
@@ -446,6 +448,14 @@ export function PaginaPos() {
           {opcoes.balcao && (
             <button type="button" className={classeModo('Balcao')} aria-pressed={modo === 'Balcao'} onClick={() => void iniciarBalcao()} disabled={!podeGravar}>
               <Store className="h-4 w-4" aria-hidden /> Balcão
+            </button>
+          )}
+          {modo === 'Balcao' && retalhoPorConfigurar && (
+            <button type="button" role="switch" aria-checked={false}
+              onClick={() => avisos.erro('O preço de retalho ainda não está configurado: escolha a tabela em Configurações → Documentos e POS.')}
+              className="min-h-11 rounded-lg bg-superficie px-3 text-sm font-semibold text-slate-400 ring-1 ring-slate-300"
+              title="Escolha a tabela de retalho em Configurações → Documentos e POS">
+              <Tags className="mr-1 inline h-4 w-4" aria-hidden /> Normal
             </button>
           )}
           {modo === 'Balcao' && podeRetalho && (

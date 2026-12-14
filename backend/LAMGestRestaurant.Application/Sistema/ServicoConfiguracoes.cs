@@ -24,7 +24,10 @@ public record ConfiguracoesPublicas(string NomeEstabelecimento, string Moeda, st
     /// <summary>Impressora e papel escolhidos para cada documento (conta, factura, fecho…), para as janelas de impressão e a impressão pelo navegador.</summary>
     IReadOnlyDictionary<string, DestinoConfigurado>? Destinos = null,
     /// <summary>O ecrã de pagamento pergunta se o troco é gorjeta e aceita gorjetas nos outros métodos.</summary>
-    bool Gorjetas = false);
+    bool Gorjetas = false,
+    /// <summary>Margens esquerda/direita (mm) da impressão pelo navegador; null = as do sistema.</summary>
+    decimal? MargemEsquerdaNavegador = null,
+    decimal? MargemDireitaNavegador = null);
 
 /// <summary>Impressora (null = automática: a de caixa do terminal) e papel (58, 80, 210; null = o da impressora) de um documento.</summary>
 public record DestinoConfigurado(int? ImpressoraId, int? Papel);
@@ -90,6 +93,9 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         validadores[ChavesConfiguracao.QrTamanho] = v => int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var mm)
             && mm >= Impressao.DocumentoImpressao.LadoQrMinimo && mm <= Impressao.DocumentoImpressao.LadoQrMaximo
             ? null : $"O tamanho dos QR codes é de {(int)Impressao.DocumentoImpressao.LadoQrMinimo} a {(int)Impressao.DocumentoImpressao.LadoQrMaximo} mm.";
+        foreach (var margem in new[] { ChavesConfiguracao.NavegadorMargemEsquerda, ChavesConfiguracao.NavegadorMargemDireita })
+            validadores[margem] = v => v.Length == 0 || MargemNavegador(v) is not null ? null
+                : $"A margem é de 0 a {Domain.Sistema.Impressora.MargemMaximaMm} mm (ex.: 1.5).";
         foreach (var legenda in new[] { ChavesConfiguracao.QrMpesaLegenda, ChavesConfiguracao.QrEmolaLegenda })
             validadores[legenda] = v => Texto(v, 60);
         return validadores;
@@ -153,8 +159,14 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
             ChavesConfiguracao.DocumentosComDestino.ToDictionary(d => d, d => new DestinoConfigurado(
                 int.TryParse(Ler(ChavesConfiguracao.PrefixoImpressora + d, ""), NumberStyles.None, CultureInfo.InvariantCulture, out var impressora) ? impressora : null,
                 Impressao.ServicoImpressao.Papel(Ler(ChavesConfiguracao.PrefixoPapel + d, "")))),
-            Ler(ChavesConfiguracao.Gorjetas, "false") == "true");
+            Ler(ChavesConfiguracao.Gorjetas, "false") == "true",
+            MargemNavegador(Ler(ChavesConfiguracao.NavegadorMargemEsquerda, "")), MargemNavegador(Ler(ChavesConfiguracao.NavegadorMargemDireita, "")));
     }
+
+    /// <summary>Margem da impressão pelo navegador (mm, ponto ou vírgula decimal); null se vazia ou fora de 0 a 20.</summary>
+    private static decimal? MargemNavegador(string texto) =>
+        decimal.TryParse(texto.Trim().Replace(',', '.'), ConfiguracoesSistema.EstiloDecimal, CultureInfo.InvariantCulture, out var v)
+            && v >= 0 && v <= Domain.Sistema.Impressora.MargemMaximaMm ? Math.Round(v, 1, MidpointRounding.AwayFromZero) : null;
 
     public async Task<IReadOnlyList<ConfiguracaoDto>> GuardarAsync(IReadOnlyDictionary<string, string> valores)
     {

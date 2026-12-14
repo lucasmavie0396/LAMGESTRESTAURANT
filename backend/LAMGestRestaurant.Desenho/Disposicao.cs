@@ -103,8 +103,8 @@ public static class Disposicao
         var imprimivel = !a4 && larguraImprimivelMm is double li && li > 2 * MargemImpressora ? li : (double?)null;
         var largura = a4 ? 210 : imprimivel ?? larguraPapelMm;
         var margem = a4 ? MargemA4 : imprimivel is null ? MargemTalao(larguraPapelMm) : MargemImpressora;
-        var util = largura - 2 * margem;
-        var corpo = new Corpo(m, a4, margem, util);
+        var (esq, util) = Horizontal(documento, a4, larguraPapelMm, largura, imprimivel is not null, margem);
+        var corpo = new Corpo(m, a4, esq, util);
 
         // ---- topo: logótipo + identificação do estabelecimento
         var topo = new List<Operacao>();
@@ -116,11 +116,11 @@ public static class Disposicao
             if (proporcaoLogotipo is double p)
             {
                 (larguraLogo, alturaLogo) = Ajustar(p, 55, 28);
-                topo.Add(new OpLogotipo(margem, y, larguraLogo, alturaLogo));
+                topo.Add(new OpLogotipo(esq, y, larguraLogo, alturaLogo));
             }
             // Com logótipo, a identificação fica à direita (alinhada à direita); sem ele, à esquerda.
-            var xTexto = larguraLogo > 0 ? margem + larguraLogo + 6 : margem;
-            var larguraTexto = margem + util - xTexto;
+            var xTexto = larguraLogo > 0 ? esq + larguraLogo + 6 : esq;
+            var larguraTexto = esq + util - xTexto;
             var yTexto = y;
             foreach (var linha in cabecalho)
                 yTexto = corpo.Paragrafo(topo, linha.Texto, Estilo(linha), xTexto, yTexto, larguraTexto, larguraLogo > 0 ? Alinhamento.Direita : Alinhamento.Esquerda);
@@ -128,7 +128,7 @@ public static class Disposicao
             if (alturaLogo > 0 || cabecalho.Count > 0)
             {
                 y += 2;
-                topo.Add(new OpLinha(margem, margem + util, y, Tracejada: false, Forte: true));
+                topo.Add(new OpLinha(esq, esq + util, y, Tracejada: false, Forte: true));
                 y += 4;
             }
         }
@@ -138,15 +138,15 @@ public static class Disposicao
             {
                 // Logótipo discreto nos talões (metade da largura, até 12/15 mm de altura): o papel é para o conteúdo.
                 var (l, a) = Ajustar(p, util * 0.5, larguraPapelMm <= Largura58 ? AlturaLogoTalao58 : AlturaLogoTalao80);
-                topo.Add(new OpLogotipo(margem + (util - l) / 2, y, l, a));
+                topo.Add(new OpLogotipo(esq + (util - l) / 2, y, l, a));
                 y += a + 2;
             }
             foreach (var linha in cabecalho)
-                y = corpo.Paragrafo(topo, linha.Texto, Estilo(linha), margem, y, util, Alinhamento.Centro);
+                y = corpo.Paragrafo(topo, linha.Texto, Estilo(linha), esq, y, util, Alinhamento.Centro);
             if (cabecalho.Count > 0)
             {
                 y += 0.8;
-                topo.Add(new OpLinha(margem, margem + util, y, Tracejada: true));
+                topo.Add(new OpLinha(esq, esq + util, y, Tracejada: true));
                 y += 1.6;
             }
         }
@@ -198,11 +198,30 @@ public static class Disposicao
         return [.. paginas.Select((ops, i) =>
         {
             var yRodape = AlturaA4 - margem - RodapeA4 + 3;
-            ops.Add(new OpLinha(margem, margem + util, yRodape, Tracejada: false, Clara: true));
-            ops.Add(new OpTexto(documento.Titulo, EstiloTexto.Normal, margem, yRodape + 1, util * 0.7, Alinhamento.Esquerda, Cinzento: true));
-            ops.Add(new OpTexto($"Página {i + 1} de {total}", EstiloTexto.Normal, margem, yRodape + 1, util, Alinhamento.Direita, Cinzento: true));
+            ops.Add(new OpLinha(esq, esq + util, yRodape, Tracejada: false, Clara: true));
+            ops.Add(new OpTexto(documento.Titulo, EstiloTexto.Normal, esq, yRodape + 1, util * 0.7, Alinhamento.Esquerda, Cinzento: true));
+            ops.Add(new OpTexto($"Página {i + 1} de {total}", EstiloTexto.Normal, esq, yRodape + 1, util, Alinhamento.Direita, Cinzento: true));
             return new PaginaDisposta(largura, AlturaA4, ops);
         })];
+    }
+
+    /// <summary>
+    /// Início (x) e largura útil do texto. Sem margens afinadas: as do sistema (iguais dos dois lados). Com elas: nos talões contam
+    /// a partir da área que a impressora imprime (no PDF/pré-visualização, essa área fica centrada no papel); no A4, da borda da folha.
+    /// Nunca deixa menos de 20 mm de largura útil.
+    /// </summary>
+    private static (double Esquerda, double Util) Horizontal(DocumentoImpressao documento, bool a4, int larguraPapelMm, double largura, bool naAreaImprimivel, double margem)
+    {
+        if (documento.MargemEsquerdaMm is null && documento.MargemDireitaMm is null)
+            return (margem, largura - 2 * margem);
+        var origem = a4 || naAreaImprimivel ? 0 : (larguraPapelMm - ImprimivelPadrao(larguraPapelMm)) / 2;
+        var fim = a4 || naAreaImprimivel ? largura : origem + ImprimivelPadrao(larguraPapelMm);
+        var padrao = a4 ? MargemA4 : naAreaImprimivel ? MargemImpressora : 1;
+        var esquerda = origem + Math.Clamp(documento.MargemEsquerdaMm ?? padrao, 0, 20);
+        var direita = fim - Math.Clamp(documento.MargemDireitaMm ?? padrao, 0, 20);
+        if (direita - esquerda < 20)
+            return (margem, largura - 2 * margem);
+        return (esquerda, direita - esquerda);
     }
 
     private static (double Largura, double Altura) Ajustar(double proporcao, double maxLargura, double maxAltura)

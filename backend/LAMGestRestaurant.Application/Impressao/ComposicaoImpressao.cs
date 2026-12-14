@@ -181,7 +181,9 @@ public static class ComposicaoImpressao
         return new DocumentoImpressao($"{prefixo}{t.Destino} {t.PedidoNumero}", l);
     }
 
-    public static DocumentoImpressao Teste(string impressora, string nomeWindows, int larguraMm, DateTime agoraLocal) => new(
+    /// <summary>Página de teste; os extremos «|<» e «>|» e os traços mostram onde ficam as margens esquerda e direita.</summary>
+    public static DocumentoImpressao Teste(string impressora, string nomeWindows, int larguraMm, DateTime agoraLocal,
+        decimal? margemEsquerdaMm = null, decimal? margemDireitaMm = null) => new(
         "Teste LAMGest",
         [
             new("LAMGest Restaurant", Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true),
@@ -191,12 +193,19 @@ public static class ComposicaoImpressao
             new("Windows", nomeWindows),
             new("Papel", DescreverPapel(larguraMm)),
             new("Data", agoraLocal.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)),
+            new("Margens", margemEsquerdaMm is null && margemDireitaMm is null ? "as do sistema"
+                : $"esq. {DescreverMargem(margemEsquerdaMm)} / dir. {DescreverMargem(margemDireitaMm)}"),
+            LinhaImpressao.Traco,
+            new("|< esquerda", "direita >|"),
             LinhaImpressao.Traco,
             new("1 x Produto com um nome bastante comprido para testar a quebra de linha", Valor(1234.5m, "MT")),
             new("TOTAL", Valor(1234.5m, "MT"), Negrito: true, Grande: true),
             LinhaImpressao.Traco,
             new("Se lê este texto, a impressora está bem configurada.", Alinhamento: Alinhamento.Centro),
         ]);
+
+    private static string DescreverMargem(decimal? mm) =>
+        mm is decimal v ? v.ToString("0.#", CultureInfo.GetCultureInfo("pt-PT")) + " mm" : "sistema";
 
     public static string DescreverPapel(int larguraMm) => larguraMm >= Domain.Sistema.Impressora.LarguraA4 ? "A4" : $"{larguraMm} mm";
 

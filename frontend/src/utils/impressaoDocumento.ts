@@ -268,11 +268,34 @@ export function papelConfigurado(publicas: ConfiguracoesPublicas | null | undefi
  * à direita, e os relatórios saem em grelhas (faixa com o título, colunas, subtotal, quadros de resumo e total); nos talões
  * fica tudo centrado e compacto.
  */
+/**
+ * Margens esquerda/direita afinadas (Configurações → Documentos e POS, impressão pelo navegador), ou null = as do sistema.
+ * Talões: contam a partir da área que a térmica imprime (72 mm no rolo de 80, 48 mm no de 58, centrada no papel), como no servidor.
+ * A4: da borda da folha. Nunca deixa menos de 20 mm de largura útil.
+ */
+export function margensHorizontais(documento: DocumentoImpressao, largura: LarguraPapel): { esquerda: number; direita: number; util: number } | null {
+  if (documento.margemEsquerdaMm == null && documento.margemDireitaMm == null) return null
+  const limitar = (v: number) => Math.min(Math.max(v, 0), 20)
+  if (largura >= 210) {
+    const esquerda = limitar(documento.margemEsquerdaMm ?? 15), direita = limitar(documento.margemDireitaMm ?? 15)
+    return { esquerda, direita, util: 210 - esquerda - direita }
+  }
+  const imprimivel = largura === 58 ? 48 : 72
+  const origem = (largura - imprimivel) / 2
+  const esquerda = origem + limitar(documento.margemEsquerdaMm ?? 1)
+  const direita = origem + limitar(documento.margemDireitaMm ?? 1)
+  const util = largura - esquerda - direita
+  return util < 20 ? null : { esquerda: arred(esquerda), direita: arred(direita), util: arred(util) }
+}
+
+const arred = (v: number) => Math.round(v * 10) / 10
+
 export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPapel, logotipo: string | null, copias = 1, imprimirAoCarregar = true) {
   const a4 = largura >= 210
   // Talões: as térmicas só imprimem 72 mm (rolo de 80) ou 48 mm (rolo de 58), centrados no papel; o texto fica nessa
   // área com 1 mm de folga de cada lado, centrado, para nada ser cortado nas laterais (antes usava 76/54 mm e cortava).
   const util = a4 ? `${UTIL_A4}mm` : largura === 58 ? '46mm' : '70mm'
+  const margens = margensHorizontais(documento, largura)
   const fonte = a4 ? '10pt' : largura === 58 ? '7.5pt' : '9pt'
   const logo = logotipo ? `<img class="logo" src="${esc(logotipo)}" alt="">` : ''
   const cabecalho = (documento.cabecalho ?? []).map((l) => `<div class="${classes({ ...l, alinhamento: 'Esquerda' })}">${esc(l.texto)}</div>`).join('')
@@ -283,9 +306,9 @@ export function htmlDocumento(documento: DocumentoImpressao, largura: LarguraPap
 
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(documento.titulo)}</title>
 <style>
-  @page { size: ${a4 ? 'A4' : `${largura}mm auto`}; margin: ${a4 ? '15mm' : '2mm 0'}; }
+  @page { size: ${a4 ? 'A4' : `${largura}mm auto`}; margin: ${a4 ? (margens ? `15mm ${margens.direita}mm 15mm ${margens.esquerda}mm` : '15mm') : '2mm 0'}; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { font-family: Arial, Helvetica, sans-serif; font-size: ${fonte}; width: ${util}; margin: 0 auto; color: #000; background: #fff; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: ${fonte}; width: ${margens ? `${margens.util}mm` : util}; margin: ${margens && !a4 ? `0 0 0 ${margens.esquerda}mm` : '0 auto'}; color: #000; background: #fff; }
   div { padding: 0.5px 0; line-height: 1.25; white-space: pre-wrap; } /* pre-wrap: mantém os recuos («   Ref.») */
   .n { font-weight: bold; } .g { font-size: 1.35em; font-weight: bold; }
   .c { text-align: center; } .d { text-align: right; }
@@ -380,6 +403,8 @@ function imprimirNoPrograma(motor: MotorJanela, html: string, largura: LarguraPa
 export function imprimirNoNavegador(documento: DocumentoImpressao, largura: LarguraPapel, publicas: ConfiguracoesPublicas | null | undefined, chaveCopias: string) {
   const logotipo = largura === 80 && publicas?.logotipo80mm === false ? null : publicas?.logotipo ?? null
   const copias = publicas?.copias?.[chaveCopias] ?? 1
+  if (publicas?.margemEsquerdaNavegador != null || publicas?.margemDireitaNavegador != null)
+    documento = { ...documento, margemEsquerdaMm: publicas.margemEsquerdaNavegador, margemDireitaMm: publicas.margemDireitaNavegador }
   const programa = janelaPosto()
   if (programa) {
     void imprimirNoPrograma(programa.motor, htmlDocumento(documento, largura, logotipo, copias, false), largura)

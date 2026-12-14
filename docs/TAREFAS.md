@@ -913,3 +913,13 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Continuam em faixa só a falta de ligação ao servidor e a licença bloqueada ou em tolerância; quem vê cada aviso não muda
 - [x] Teste Vitest (`SinoNotificacoes.test.tsx`); E2E `99-producao.spec.ts` abre o sino antes de procurar o aviso do modo de testes
 - [ ] E2E por correr; ver no browser
+
+## Margens da impressão e botão Retalho por configurar (14/12/2026)
+- [x] Ficha da impressora (Configurações → Impressoras): «Margem esquerda (mm)» e «Margem direita (mm)», de 0 a 20 (juntas até 20), uma casa decimal; vazio = automática; não nas etiquetas; auditoria em `impressora.criar`/`impressora.editar`
+- [x] As margens vão dentro do documento (`DocumentoImpressao.MargemEsquerdaMm/MargemDireitaMm`): aplicadas pelo servidor, pelo agente dos postos (depois de actualizado com o Setup) e no PDF; nos talões contam a partir da área que a impressora imprime, no A4 da borda da folha; nunca menos de 20 mm de texto
+- [x] Página de teste («Testar») mostra as margens e as marcas «|< esquerda» / «direita >|»
+- [x] Documentos e POS: margens da impressão pelo navegador (`impressao.navegador-margem-esquerda/direita`, nas configurações públicas)
+- [x] Migration aditiva `MargensImpressora` (duas colunas `decimal(5,1)` em `Impressoras`)
+- [x] POS: com a permissão de retalho mas sem tabela escolhida, o botão aparece no Balcão (cinzento) e ao carregar diz onde se configura
+- [x] Testes xUnit (`MargensImpressaoTests`) e Vitest (`impressaoDocumento.test.ts`)
+- [ ] Afinar numa impressora real (térmica e A4) e ver no browser

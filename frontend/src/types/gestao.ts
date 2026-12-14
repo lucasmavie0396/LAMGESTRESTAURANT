@@ -100,6 +100,9 @@ export interface ConfiguracoesPublicas {
   fimDiaComercial?: number
   /** Tabela de preço do botão «Retalho» no balcão (null = sem botão). */
   tabelaRetalhoId?: number | null
+  /** Margens esquerda/direita (mm) da impressão pelo navegador; null = as do sistema. */
+  margemEsquerdaNavegador?: number | null
+  margemDireitaNavegador?: number | null
   nomeEstabelecimento: string
   moeda: string
   simboloMoeda: string
@@ -128,7 +131,11 @@ export interface LinhaImpressao { texto: string; direita: string | null; alinham
 /** `cabecalho`: identificação do estabelecimento (ao lado do logótipo em A4; centrada nos talões). */
 /** `qr`: QR codes de pagamento (M-Pesa, e-Mola) no rodapé, antes das linhas finais só de talão (provedor do sistema). */
 /** `ladoQr`: lado de cada QR nos talões, em mm (Configurações → Documentos e POS); sem valor, 22 mm. */
-export interface DocumentoImpressao { titulo: string; linhas: LinhaImpressao[]; cabecalho?: LinhaImpressao[] | null; qr?: QrPagamento[] | null; ladoQr?: number | null }
+export interface DocumentoImpressao {
+  titulo: string; linhas: LinhaImpressao[]; cabecalho?: LinhaImpressao[] | null; qr?: QrPagamento[] | null; ladoQr?: number | null
+  /** Margens esquerda/direita (mm) afinadas; sem valor, as do sistema. */
+  margemEsquerdaMm?: number | null; margemDireitaMm?: number | null
+}
 export interface QrPagamento { nome: string; conteudo: string; legenda?: string | null }
 export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Despesas' | 'Financeiro' | 'Stock' | 'FechoCaixa'
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'

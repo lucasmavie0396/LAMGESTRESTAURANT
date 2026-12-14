@@ -84,6 +84,8 @@ public class ImpressoraConfig : IEntityTypeConfiguration<Impressora>
         e.HasOne(x => x.Posto).WithMany().HasForeignKey(x => x.PostoId).OnDelete(DeleteBehavior.Restrict);
         e.Property(x => x.CortarPapel).HasDefaultValue(true);
         e.Property(x => x.VezesBip).HasDefaultValue(Impressora.VezesBipPadrao);
+        e.Property(x => x.MargemEsquerdaMm).HasPrecision(5, 1);
+        e.Property(x => x.MargemDireitaMm).HasPrecision(5, 1);
     }
 }
 

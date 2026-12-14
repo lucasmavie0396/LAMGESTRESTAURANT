@@ -183,6 +183,9 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
   const [bip, setBip] = useState(impressora?.bipPedido ?? false)
   const [tipoBip, setTipoBip] = useState<TipoBip>(impressora?.tipoBip ?? 'Interno')
   const [vezesBip, setVezesBip] = useState(impressora?.vezesBip ?? 3)
+  const [margemEsquerda, setMargemEsquerda] = useState(textoMargem(impressora?.margemEsquerdaMm))
+  const [margemDireita, setMargemDireita] = useState(textoMargem(impressora?.margemDireitaMm))
+  const margensValidas = margemValida(margemEsquerda) && margemValida(margemDireita)
   const [aTestarBip, setATestarBip] = useState(false)
   // Só as impressoras de pedidos (cozinha, bar, outro centro) em impressão directa apitam.
   const bipPedido = bip && funcao !== 'Caixa' && modo === 'Directo' && largura < 210
@@ -204,7 +207,7 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
     if (novo !== null && funcao === 'Caixa' && terminalId === null) setTerminalId(novo)
   }
   // Em PDF a impressora do Windows é opcional.
-  const valido = !!nome.trim() && (modo === 'Pdf' || !!nomeWindows)
+  const valido = !!nome.trim() && (modo === 'Pdf' || !!nomeWindows) && margensValidas
 
   const guardar = async () => {
     setAGuardar(true)
@@ -216,6 +219,8 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
         estacaoPreparacaoId: funcao === 'Caixa' ? null : estacaoId,
         cortarPapel: cortar, abrirGaveta,
         bipPedido, tipoBip, vezesBip,
+        margemEsquerdaMm: funcao === 'Etiquetas' ? null : lerMargem(margemEsquerda),
+        margemDireitaMm: funcao === 'Etiquetas' ? null : lerMargem(margemDireita),
       }
       if (impressora) await api.put(`/api/configuracoes/impressoras/${impressora.id}`, corpo)
       else await api.post('/api/configuracoes/impressoras', corpo)
@@ -330,6 +335,31 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
           </div>
         </fieldset>
 
+        {funcao !== 'Etiquetas' && (
+          <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium">Margens</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="impMargemEsquerda" className="rotulo">Margem esquerda (mm)</label>
+                <input id="impMargemEsquerda" className="campo" inputMode="decimal" placeholder="Automática" value={margemEsquerda}
+                  onChange={(e) => setMargemEsquerda(e.target.value)} aria-invalid={!margemValida(margemEsquerda)} />
+              </div>
+              <div>
+                <label htmlFor="impMargemDireita" className="rotulo">Margem direita (mm)</label>
+                <input id="impMargemDireita" className="campo" inputMode="decimal" placeholder="Automática" value={margemDireita}
+                  onChange={(e) => setMargemDireita(e.target.value)} aria-invalid={!margemValida(margemDireita)} />
+              </div>
+            </div>
+            {!margensValidas && <p className="text-xs text-red-700">Cada margem é de 0 a 20 mm (ex.: 1,5); deixe vazio para a automática.</p>}
+            <p className="text-xs text-slate-500">
+              {largura < 210
+                ? 'Se o texto sair cortado ou encostado de um lado, aumente a margem desse lado. Conta a partir do início da área que a impressora imprime. Vazio = automática.'
+                : 'Distância à borda da folha. Vazio = automática (15 mm).'}
+              {' '}Depois de guardar, use «Testar»: a página de teste mostra as marcas {'«|<» e «>|»'} nos extremos.
+            </p>
+          </fieldset>
+        )}
+
         {modo === 'Directo' && largura < 210 && funcao !== 'Etiquetas' && (
           <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
             <legend className="px-1 text-sm font-medium">Comandos da impressora térmica</legend>
@@ -401,4 +431,21 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
       </div>
     </Modal>
   )
+}
+
+/** Margem em texto para o campo (vírgula decimal); vazio = automática. */
+function textoMargem(v: number | null | undefined) {
+  return v == null ? '' : String(v).replace('.', ',')
+}
+
+/** Lê a margem escrita (vírgula ou ponto): null = automática; NaN = inválida. */
+function lerMargem(texto: string): number | null {
+  const t = texto.trim().replace(',', '.')
+  if (t === '') return null
+  return /^\d{1,2}(\.\d+)?$/.test(t) ? Number(t) : NaN
+}
+
+function margemValida(texto: string) {
+  const v = lerMargem(texto)
+  return v === null || (!Number.isNaN(v) && v >= 0 && v <= 20)
 }

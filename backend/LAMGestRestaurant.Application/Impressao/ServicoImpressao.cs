@@ -167,12 +167,20 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
             semLogotipo ? null : await LogotipoAsync(ct), impressora.Modo, impressora.Nome, impressora.PostoId, await CopiasAsync(chaveCopias));
     }
 
-    /// <summary>Talões de 58/80 mm em impressão directa: corte do papel no fim, se a impressora o tiver ligado.</summary>
-    internal static DocumentoImpressao ComCorte(Impressora impressora, DocumentoImpressao documento, int? larguraPapelMm = null) =>
-        impressora.CortarPapel && impressora.Modo == ModoImpressora.Directo && impressora.Funcao != FuncaoImpressora.Etiquetas
+    /// <summary>
+    /// Talões de 58/80 mm em impressão directa: corte do papel no fim, se a impressora o tiver ligado. Também leva as margens
+    /// esquerda/direita afinadas na impressora (todos os documentos menos etiquetas).
+    /// </summary>
+    internal static DocumentoImpressao ComCorte(Impressora impressora, DocumentoImpressao documento, int? larguraPapelMm = null)
+    {
+        var d = impressora.CortarPapel && impressora.Modo == ModoImpressora.Directo && impressora.Funcao != FuncaoImpressora.Etiquetas
             && (larguraPapelMm ?? impressora.LarguraPapelMm) < Impressora.LarguraA4 && documento.Etiquetas is null
             ? documento with { Cortar = true }
             : documento;
+        return documento.Etiquetas is null && (impressora.MargemEsquerdaMm is not null || impressora.MargemDireitaMm is not null)
+            ? d with { MargemEsquerdaMm = (double?)impressora.MargemEsquerdaMm, MargemDireitaMm = (double?)impressora.MargemDireitaMm }
+            : d;
+    }
 
     /// <summary>
     /// Abrir a gaveta do dinheiro: na impressora de pagamentos (caixa) do terminal — o indicado ou o da sessão de caixa —
@@ -321,7 +329,7 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
         if (i is null)
             return null;
         var agora = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, await config.FusoAsync());
-        return new TrabalhoImpressao(i.Id, i.NomeWindows, i.LarguraPapelMm, ComCorte(i, ComposicaoImpressao.Teste(i.Nome, i.NomeWindows, i.LarguraPapelMm, agora)),
+        return new TrabalhoImpressao(i.Id, i.NomeWindows, i.LarguraPapelMm, ComCorte(i, ComposicaoImpressao.Teste(i.Nome, i.NomeWindows, i.LarguraPapelMm, agora, i.MargemEsquerdaMm, i.MargemDireitaMm)),
             null, i.Modo, i.Nome, i.PostoId);
     }
 }
@@ -349,7 +357,9 @@ public record ImpressoraDto(
     bool AbrirGaveta = false,
     bool BipPedido = false,
     TipoBip TipoBip = TipoBip.Interno,
-    int VezesBip = Impressora.VezesBipPadrao);
+    int VezesBip = Impressora.VezesBipPadrao,
+    decimal? MargemEsquerdaMm = null,
+    decimal? MargemDireitaMm = null);
 
 /// <summary>Modo omitido (clientes antigos) = Directo. Em modo PDF a impressora do Windows é opcional.</summary>
 public record GuardarImpressora(
@@ -365,7 +375,10 @@ public record GuardarImpressora(
     bool AbrirGaveta = false,
     bool BipPedido = false,
     TipoBip TipoBip = TipoBip.Interno,
-    int VezesBip = Impressora.VezesBipPadrao);
+    int VezesBip = Impressora.VezesBipPadrao,
+    /// <summary>Margens esquerda/direita em mm (0 a 20, uma casa decimal); vazio = as do sistema.</summary>
+    decimal? MargemEsquerdaMm = null,
+    decimal? MargemDireitaMm = null);
 
 /// <summary>Testar o bip com o tipo e o número de bips escolhidos (ainda por guardar).</summary>
 public record TestarBip(TipoBip Tipo, int Vezes);
@@ -382,13 +395,14 @@ public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDisposi
             .OrderBy(i => i.Funcao).ThenBy(i => i.Nome)
             .Select(i => new { i.Id, i.Nome, i.Funcao, i.NomeWindows, i.LarguraPapelMm, i.EstacaoPreparacaoId,
                 Estacao = i.EstacaoPreparacao != null ? i.EstacaoPreparacao.Nome : null, i.TerminalId, Terminal = i.Terminal != null ? i.Terminal.Nome : null, i.Activo, i.Modo,
-                i.PostoId, Posto = i.Posto != null ? i.Posto.Nome : null, i.CortarPapel, i.AbrirGaveta, i.BipPedido, i.TipoBip, i.VezesBip })
+                i.PostoId, Posto = i.Posto != null ? i.Posto.Nome : null, i.CortarPapel, i.AbrirGaveta, i.BipPedido, i.TipoBip, i.VezesBip, i.MargemEsquerdaMm, i.MargemDireitaMm })
             .ToListAsync(ct);
         return [.. lista.Select(i =>
         {
             var estado = estados.Obter(i.Id);
             return new ImpressoraDto(i.Id, i.Nome, i.Funcao, i.NomeWindows, i.LarguraPapelMm, i.EstacaoPreparacaoId, i.Estacao, i.TerminalId, i.Terminal, i.Activo,
-                estado?.EmUtc, estado?.Erro, i.Modo, i.PostoId, i.Posto, i.CortarPapel, i.AbrirGaveta, i.BipPedido, i.TipoBip, i.VezesBip);
+                estado?.EmUtc, estado?.Erro, i.Modo, i.PostoId, i.Posto, i.CortarPapel, i.AbrirGaveta, i.BipPedido, i.TipoBip, i.VezesBip,
+                i.MargemEsquerdaMm, i.MargemDireitaMm);
         })];
     }
 
@@ -408,6 +422,10 @@ public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDisposi
         if (dados.Funcao == FuncaoImpressora.Etiquetas && dados.Modo != ModoImpressora.Directo)
             throw new RegraNegocioException("A impressora de etiquetas imprime directo (sem PDF).");
         ValidarBip(dados.TipoBip, dados.VezesBip);
+        var margemEsquerda = Margem(dados.MargemEsquerdaMm, "esquerda");
+        var margemDireita = Margem(dados.MargemDireitaMm, "direita");
+        if ((margemEsquerda ?? 0) + (margemDireita ?? 0) > Impressora.MargemMaximaMm)
+            throw new RegraNegocioException($"As margens esquerda e direita juntas não podem passar de {Impressora.MargemMaximaMm} mm.");
         // Directo: tem de ser uma impressora instalada no Windows do servidor ou do posto escolhido. PDF: dispensa-a
         // (fica guardada se for indicada) e é sempre o servidor que gera o PDF.
         var posto = dados.Modo == ModoImpressora.Pdf ? null : dados.PostoId;
@@ -452,6 +470,8 @@ public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDisposi
         impressora.AbrirGaveta = dados.Funcao == FuncaoImpressora.Caixa && dados.AbrirGaveta;
         impressora.TipoBip = dados.TipoBip;
         impressora.VezesBip = dados.VezesBip;
+        impressora.MargemEsquerdaMm = margemEsquerda;
+        impressora.MargemDireitaMm = margemDireita;
         impressora.Modo = dados.Modo;
         impressora.EstacaoPreparacaoId = estacao;
         impressora.TerminalId = terminal;
@@ -460,11 +480,19 @@ public class ServicoImpressoras(IAppDbContext db, IAuditoria auditoria, IDisposi
         await db.SaveChangesAsync();
         auditoria.Registar(id is null ? "impressora.criar" : "impressora.editar", "Impressora", impressora.Id,
             new { impressora.Nome, impressora.Funcao, impressora.NomeWindows, impressora.LarguraPapelMm, impressora.Modo, impressora.EstacaoPreparacaoId, impressora.TerminalId, impressora.PostoId,
-                impressora.BipPedido, impressora.TipoBip, impressora.VezesBip });
+                impressora.BipPedido, impressora.TipoBip, impressora.VezesBip, impressora.MargemEsquerdaMm, impressora.MargemDireitaMm });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         return (await ListarAsync(default)).Single(i => i.Id == impressora.Id);
     }
+
+    /// <summary>Margem em mm: vazio = a do sistema; de 0 a 20, arredondada a uma casa decimal.</summary>
+    private static decimal? Margem(decimal? valor, string lado) => valor switch
+    {
+        null => null,
+        < 0 or > Impressora.MargemMaximaMm => throw new RegraNegocioException($"A margem {lado} tem de estar entre 0 e {Impressora.MargemMaximaMm} mm."),
+        decimal v => Math.Round(v, 1, MidpointRounding.AwayFromZero),
+    };
 
     public async Task DefinirActivaAsync(int id, bool activa)
     {

@@ -124,6 +124,9 @@ public static class ChavesConfiguracao
     public const string QrFactura = "impressao.qr.factura";
     /// <summary>Lado dos QR codes de pagamento nos talões de 58/80 mm, em mm (15 a 32; em A4 têm sempre 35 mm).</summary>
     public const string QrTamanho = "impressao.qr-tamanho";
+    /// <summary>Margens esquerda/direita (mm) da impressão pelo navegador (postos sem impressora configurada); vazio = as do sistema.</summary>
+    public const string NavegadorMargemEsquerda = "impressao.navegador-margem-esquerda";
+    public const string NavegadorMargemDireita = "impressao.navegador-margem-direita";
 
     /// <summary>Data (UTC, ISO 8601) em que o sistema entrou em produção; sem ela está em modo de testes. Não se altera pelas Configurações.</summary>
     public const string ProducaoDesde = "sistema.producao-desde";
@@ -202,6 +205,10 @@ public class Impressora : Entidade, IDesactivavel
     public bool Activo { get; set; } = true;
 
     public const int VezesBipPadrao = 3, VezesBipMaximo = 9;
+    /// <summary>Margens esquerda e direita (mm) para afinar a posição do texto; null = as do sistema. Talões: a partir da área que a impressora imprime.</summary>
+    public decimal? MargemEsquerdaMm { get; set; }
+    public decimal? MargemDireitaMm { get; set; }
+    public const int MargemMaximaMm = 20;
 
     /// <summary>Consegue imprimir neste papel? Em PDF, qualquer um; directa, só papel igual ou mais estreito que o seu (A4 só nas de A4).</summary>
     public bool Aceita(int larguraPapelMm) => Modo == ModoImpressora.Pdf || larguraPapelMm <= LarguraPapelMm;

@@ -74,6 +74,15 @@ const QR_DOCUMENTOS: Opcao[] = [
 ]
 /** Lado dos QR nos talões (mm): mais pequeno gasta menos papel; todos se lêem bem com o telemóvel. */
 const QR_TAMANHO = 'impressao.qr-tamanho'
+/** Margens esquerda/direita (mm) da impressão pelo navegador (postos sem impressora configurada); vazio = automáticas. */
+const MARGENS_NAVEGADOR = [
+  { chave: 'impressao.navegador-margem-esquerda', id: 'navMargemEsquerda', rotulo: 'Margem esquerda (mm)' },
+  { chave: 'impressao.navegador-margem-direita', id: 'navMargemDireita', rotulo: 'Margem direita (mm)' },
+]
+const margemValida = (v: string | undefined) => {
+  const t = (v ?? '').trim().replace(',', '.')
+  return t === '' || (/^\d{1,2}(\.\d+)?$/.test(t) && Number(t) <= 20)
+}
 const TAMANHOS_QR = [
   { valor: '18', rotulo: 'Pequeno (18 mm)' },
   { valor: '22', rotulo: 'Médio (22 mm)' },
@@ -130,11 +139,12 @@ export function DocumentosPos() {
 
   const definir = (chave: string, valor: string) => setValores((v) => ({ ...v, [chave]: valor }))
   const comDestino = COPIAS.filter((c) => !SEM_DESTINO.includes(c.documento))
-  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, RETALHO, QR_TAMANHO, ...Object.values(BALANCA),
+  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, RETALHO, QR_TAMANHO, ...MARGENS_NAVEGADOR.map((m) => m.chave), ...Object.values(BALANCA),
     ...QR.flatMap((q) => [q.conteudo, q.legenda]), ...comDestino.flatMap((c) => [impressoraDe(c.documento), papelDe(c.documento)])]
   const alterados = config.dados.filter((c) => nossas.includes(c.chave) && valores[c.chave] !== undefined && valores[c.chave] !== c.valor)
   const semModos = MODOS_POS.every((m) => valores[m.chave] === 'false')
   const copiasErradas = COPIAS.some((c) => !copiasValidas(valores[c.chave]))
+  const margensErradas = MARGENS_NAVEGADOR.some((m) => !margemValida(valores[m.chave]))
   const prefixosErrados = valores[BALANCA.activa] === 'true' && !prefixosValidos(valores[BALANCA.prefixos])
   const exemplo = exemploEtiqueta(valores)
   const impressoraEscolhida = (documento: string) => impressoras.dados?.find((i) => String(i.id) === valores[impressoraDe(documento)])
@@ -291,6 +301,24 @@ export function DocumentosPos() {
       </section>
 
       <section className="cartao p-4">
+        <h2 className="font-semibold">Margens da impressão pelo navegador</h2>
+        <p className="mb-3 text-sm text-slate-600">
+          Para os postos que imprimem pelo navegador (sem impressora configurada). As impressoras configuradas têm as suas margens na ficha da impressora (Configurações → Impressoras).
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {MARGENS_NAVEGADOR.map((m) => (
+            <div key={m.chave}>
+              <label htmlFor={m.id} className="rotulo">{m.rotulo}</label>
+              <input id={m.id} className="campo" inputMode="decimal" placeholder="Automática" value={valores[m.chave] ?? ''}
+                aria-invalid={!margemValida(valores[m.chave])} onChange={(e) => definir(m.chave, e.target.value.replace(',', '.'))} />
+            </div>
+          ))}
+        </div>
+        {margensErradas && <p className="mt-2 text-sm text-red-700">Cada margem é de 0 a 20 mm (ex.: 1.5); deixe vazio para a automática.</p>}
+        <p className="mt-1 text-xs text-slate-500">Talões: conta a partir da área que a impressora imprime (72 mm no rolo de 80, 48 mm no de 58). A4: distância à borda da folha.</p>
+      </section>
+
+      <section className="cartao p-4">
         <h2 className="font-semibold">Ecrã POS</h2>
         <p className="mb-2 text-sm text-slate-600">Botões disponíveis para iniciar uma venda. Os pedidos já abertos continuam a funcionar.</p>
         <div className="grid gap-2 sm:grid-cols-2">{caixas(MODOS_POS)}</div>
@@ -365,7 +393,7 @@ export function DocumentosPos() {
       </section>
 
       <div className="flex justify-end">
-        <button type="button" className="btn-primario" onClick={() => void guardar()} disabled={aGuardar || !podeGravar || alterados.length === 0 || semModos || copiasErradas || prefixosErrados || papeisErrados.length > 0}>
+        <button type="button" className="btn-primario" onClick={() => void guardar()} disabled={aGuardar || !podeGravar || alterados.length === 0 || semModos || copiasErradas || margensErradas || prefixosErrados || papeisErrados.length > 0}>
           {aGuardar && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Guardar {alterados.length > 0 && `(${alterados.length})`}
         </button>
       </div>

@@ -64,6 +64,9 @@ export interface Impressora {
   tipoBip?: TipoBip
   /** 1 a 9. */
   vezesBip?: number
+  /** Margens esquerda/direita (mm, 0 a 20); null = as do sistema. */
+  margemEsquerdaMm?: number | null
+  margemDireitaMm?: number | null
 }
 
 /** Interno: buzzer da impressora (ESC B). Gaveta: campainha ligada na ficha da gaveta. Star: impressoras Star (BEL). */

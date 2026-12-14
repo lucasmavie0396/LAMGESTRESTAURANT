@@ -62,9 +62,11 @@ public sealed record LinhaImpressao(
 /// <see cref="Qr"/>: QR codes de pagamento (M-Pesa, e-Mola) no rodapé, antes das linhas finais só de talão (provedor do sistema).
 /// <see cref="Bip"/>: apitar depois de imprimir (talões de pedido na cozinha/bar), ou null.
 /// <see cref="LadoQr"/>: lado de cada QR nos talões de 58/80 mm, em mm (Configurações → Documentos e POS); null = o padrão.
+/// <see cref="MargemEsquerdaMm"/>/<see cref="MargemDireitaMm"/>: margens afinadas na impressora (mm); null = as do sistema.
+/// Nos talões contam a partir da área que a impressora imprime; no A4, a partir da borda da folha.
 public sealed record DocumentoImpressao(string Titulo, IReadOnlyList<LinhaImpressao> Linhas, IReadOnlyList<LinhaImpressao>? Cabecalho = null,
     IReadOnlyList<EtiquetaImpressao>? Etiquetas = null, FormatoEtiqueta? Formato = null, bool Cortar = false, bool AbrirGaveta = false,
-    IReadOnlyList<QrPagamento>? Qr = null, double? LadoQr = null, SinalBip? Bip = null)
+    IReadOnlyList<QrPagamento>? Qr = null, double? LadoQr = null, SinalBip? Bip = null, double? MargemEsquerdaMm = null, double? MargemDireitaMm = null)
 {
     /// <summary>Lado dos QR de pagamento nos talões: por omissão e limites (mm).</summary>
     public const double LadoQrPadrao = 22, LadoQrMinimo = 15, LadoQrMaximo = 32;
