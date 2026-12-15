@@ -103,6 +103,12 @@ public sealed class Assistente : Form
     // Progresso
     private readonly TextBox registo = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White, Font = new Font("Consolas", 9.5f), Dock = DockStyle.Fill };
     private readonly ProgressBar barra = new() { Style = ProgressBarStyle.Marquee, Dock = DockStyle.Top, Height = 16, MarqueeAnimationSpeed = 30 };
+    // Falha no arranque do serviço: resolver a causa e continuar sem correr o Setup de novo.
+    private readonly Panel painelResolver = new() { Dock = DockStyle.Bottom, Height = 52, Visible = false };
+    private readonly Button resolver = new() { Text = "Resolver e continuar", Width = 180, Height = 32 };
+    private readonly Button tentarDeNovo = new() { Text = "Tentar de novo", Width = 140, Height = 32 };
+    private InstalacaoServidor? instalacaoEmCurso;
+    private Correccao? correccaoProposta;
 
     public Assistente()
     {
@@ -179,6 +185,12 @@ public sealed class Assistente : Form
                 MessageBox.Show(this, "Aguarde o fim da instalação.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         };
+
+        var botoesResolver = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(0, 12, 0, 0) };
+        botoesResolver.Controls.AddRange([resolver, tentarDeNovo]);
+        painelResolver.Controls.Add(botoesResolver);
+        resolver.Click += async (_, _) => await ContinuarServidorAsync(correccaoProposta);
+        tentarDeNovo.Click += async (_, _) => await ContinuarServidorAsync(null);
 
         utilizadorSql.Enabled = palavraPasseSql.Enabled = false;
         ProcurarInstancias();
@@ -622,6 +634,7 @@ public sealed class Assistente : Form
         painel.Controls.Add(registo);
         painel.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10 });
         painel.Controls.Add(barra);
+        painel.Controls.Add(painelResolver);
         return painel;
     }
 
@@ -844,21 +857,56 @@ public sealed class Assistente : Form
         var opcoes = OpcoesServidorActuais();
         await ExecutarComProgressoAsync(async progresso =>
         {
-            var instalacao = new InstalacaoServidor(opcoes, progresso);
-            var enderecos = await instalacao.ExecutarAsync();
-            progresso.Report("");
-            if (instalacao.Certificado is { } c)
-            {
-                progresso.Report("Ligação cifrada (HTTPS). Ao instalar cada posto, confirme que a impressão digital mostrada é esta:");
-                progresso.Report("   " + Certificados.Legivel(c.ImpressaoDigitalCa));
-                progresso.Report("");
-            }
-            progresso.Report("Nos outros postos, use o instalador na opção «Posto de trabalho» com um destes endereços:");
-            foreach (var e in enderecos)
-                progresso.Report("   " + e);
-            if (enderecos.Count == 0)
-                progresso.Report($"   http://<IP do servidor>:{opcoes.Porta}");
+            var instalacao = instalacaoEmCurso = new InstalacaoServidor(opcoes, progresso);
+            RelatarServidor(instalacao, await instalacao.ExecutarAsync(), progresso, opcoes);
         });
+        SincronizarPortas();
+    }
+
+    /// <summary>«Resolver e continuar» (com a correcção proposta) ou «Tentar de novo» (null), sem repetir os passos já feitos.</summary>
+    private async Task ContinuarServidorAsync(Correccao? correccao)
+    {
+        if (instalacaoEmCurso is not { } instalacao || aTrabalhar)
+            return;
+        var antes = instalacao.Opcoes;
+        await ExecutarComProgressoAsync(async progresso =>
+        {
+            progresso.Report("");
+            RelatarServidor(instalacao, await instalacao.ResolverEContinuarAsync(correccao), progresso, antes);
+        }, continuar: true);
+        SincronizarPortas();
+    }
+
+    private static void RelatarServidor(InstalacaoServidor instalacao, IReadOnlyList<string> enderecos, IProgress<string> progresso, OpcoesServidor pedidas)
+    {
+        var o = instalacao.Opcoes;
+        progresso.Report("");
+        if (o.Porta != pedidas.Porta || o.PortaHttps != pedidas.PortaHttps)
+        {
+            progresso.Report($"⚠ O LAMGest ficou na porta {o.Porta}{(o.PortaHttps is int h ? $" (HTTPS {h})" : "")}: use-a nos postos e tablets "
+                             + "(volte a correr o instalador nos postos já instalados e emparelhe de novo os tablets).");
+            progresso.Report("");
+        }
+        if (instalacao.Certificado is { } c)
+        {
+            progresso.Report("Ligação cifrada (HTTPS). Ao instalar cada posto, confirme que a impressão digital mostrada é esta:");
+            progresso.Report("   " + Certificados.Legivel(c.ImpressaoDigitalCa));
+            progresso.Report("");
+        }
+        progresso.Report("Nos outros postos, use o instalador na opção «Posto de trabalho» com um destes endereços:");
+        foreach (var e in enderecos)
+            progresso.Report("   " + e);
+        if (enderecos.Count == 0)
+            progresso.Report($"   http://<IP do servidor>:{o.Porta}");
+    }
+
+    /// <summary>Se a porta mudou ao resolver, o assistente fica com ela (voltar ao resumo e instalar de novo não a desfaz).</summary>
+    private void SincronizarPortas()
+    {
+        if (instalacaoEmCurso?.Opcoes is not { } o) return;
+        porta.Value = o.Porta;
+        if (o.PortaHttps is int ph)
+            portaHttps.Value = ph;
     }
 
     private async Task InstalarPostoAsync()
@@ -883,11 +931,22 @@ public sealed class Assistente : Form
         });
     }
 
-    private async Task ExecutarComProgressoAsync(Func<IProgress<string>, Task> trabalho)
+    private async Task ExecutarComProgressoAsync(Func<IProgress<string>, Task> trabalho, bool continuar = false)
     {
-        registo.Clear();
+        painelResolver.Visible = false;
         concluido = false;
-        IrPara(Etapa.Progresso);
+        if (continuar)
+        {
+            // Continua na mesma página e no mesmo registo, depois de uma falha no arranque.
+            titulo.Text = "A instalar…";
+            seguinte.Enabled = false;
+            voltar.Visible = false;
+        }
+        else
+        {
+            registo.Clear();
+            IrPara(Etapa.Progresso);
+        }
         barra.Style = ProgressBarStyle.Marquee;
         var progresso = new Progress<string>(linha => registo.AppendText(linha + Environment.NewLine));
         aTrabalhar = true;
@@ -904,8 +963,21 @@ public sealed class Assistente : Form
         catch (Exception ex)
         {
             await Task.Delay(100);
-            registo.AppendText(Environment.NewLine + "ERRO: " + ex.Message + Environment.NewLine);
-            registo.AppendText("Corrija o problema e volte a tentar: o instalador pode ser executado de novo sem perder dados." + Environment.NewLine);
+            var nl = Environment.NewLine;
+            registo.AppendText(nl + "ERRO: " + ex.Message + nl);
+            if (ex is ArranqueFalhouException arranque && instalacaoEmCurso is not null && !modoRemover)
+            {
+                // Os passos anteriores ficaram feitos: só falta o arranque (e o que vem depois).
+                correccaoProposta = arranque.Correccao;
+                resolver.Visible = arranque.Correccao is not null;
+                registo.AppendText(arranque.Correccao is { } c
+                    ? $"{nl}SOLUÇÃO PROPOSTA: {c.Descricao}{nl}Carregue em «Resolver e continuar» para o instalador o fazer e continuar, "
+                      + $"ou em «Tentar de novo» depois de corrigir o problema à mão. Os dados não se perdem.{nl}"
+                    : $"{nl}Corrija o problema e carregue em «Tentar de novo»: a instalação continua a partir do arranque do serviço, sem perder dados.{nl}");
+                painelResolver.Visible = true;
+            }
+            else
+                registo.AppendText("Corrija o problema e volte a tentar: o instalador pode ser executado de novo sem perder dados." + nl);
             barra.Style = ProgressBarStyle.Continuous;
             barra.Value = 0;
             titulo.Text = modoRemover ? "A remoção não terminou" : "A instalação não terminou";

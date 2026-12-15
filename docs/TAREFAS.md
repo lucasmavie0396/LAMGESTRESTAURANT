@@ -945,3 +945,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Migration aditiva `EnvioEscPos` (`Impressoras.Envio` = «Driver» nas existentes, `Impressoras.Colunas`); auditoria na criação/edição
 - [x] Testes xUnit (`EnvioEscPosTests`), Vitest e traduções
 - [ ] Experimentar numa impressora real com «Generic / Text Only» (imagem e texto)
+
+## Instalador: causa e «Resolver e continuar» quando o serviço não responde (15/12/2026)
+- [x] A mensagem diz a causa: sem ligação à base (com o SQL Server parado ou não), porta HTTP/HTTPS ocupada por outro programa (com o nome), serviço que parou, ou ainda a arrancar; junta o último erro do log escrito desde o arranque (ou manda ao Visualizador de Eventos se não houver log)
+- [x] «Resolver e continuar»: arrancar o SQL Server local (arranque automático) e voltar a dar acesso; voltar a dar acesso à base; passar para a primeira porta livre (8090…/8453…) com serviço, configuração e firewall (fecha a regra da porta antiga; nunca mexe no outro programa); esperar mais. «Tentar de novo» sem correcção
+- [x] Continua a partir de «A iniciar o serviço…», sem repetir os passos anteriores; o assistente fica com a porta nova e avisa os postos/tablets
+- [x] Testes (`DiagnosticoArranqueTests`)
+- [ ] Ver o ecrã numa falha real (SQL parado, porta ocupada)

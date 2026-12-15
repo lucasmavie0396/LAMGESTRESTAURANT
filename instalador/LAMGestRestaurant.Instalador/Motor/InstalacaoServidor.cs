@@ -51,6 +51,9 @@ public sealed record PostoCriado(int Numero, int TerminalId, bool Criado, string
 /// </summary>
 public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progresso)
 {
+    // Campo (não só o parâmetro): «Resolver e continuar» pode mudar a porta.
+    private OpcoesServidor o = o;
+
     public const string NomeServico = "LAMGestRestaurant";
     public const string NomeTarefaBackup = "LAMGest Restaurant - Backup SQL";
     public static readonly string PastaDados = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "LAMGestRestaurant");
@@ -103,19 +106,7 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
         Passo("A configurar o serviço Windows…");
         await ConfigurarServicoAsync();
 
-        Passo("A dar acesso do serviço à base de dados…");
-        string? palavraPasseServico = null;
-        if (o.Sql.AutenticacaoWindows)
-            await ServicoSql.GarantirLoginWindowsAsync(o.Sql, ServicoSql.ContaServico, ct);
-        else
-        {
-            palavraPasseServico = Segredos.GerarPalavraPasse();
-            await ServicoSql.GarantirLoginSqlAsync(o.Sql, ServicoSql.LoginSqlServico, palavraPasseServico, ct);
-            Info($"Login SQL «{ServicoSql.LoginSqlServico}» com palavra-passe aleatória (guardada só no ficheiro protegido do serviço).");
-        }
-
-        Passo("A preparar as pastas de dados e a configuração…");
-        await PrepararPastasAsync(ServicoSql.LigacaoServico(o.Sql, palavraPasseServico));
+        await DarAcessoEConfigurarAsync(ct);
 
         if (o.AbrirFirewall)
         {
@@ -135,8 +126,94 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
             await AgendarBackupAsync();
         }
 
+        return await ConcluirAsync(Tentativas, ct);
+    }
+
+    /// <summary>
+    /// Depois de uma falha no arranque: faz a correcção proposta (null = só tentar de novo) e continua a instalação a partir
+    /// de «A iniciar o serviço…». Os passos anteriores já ficaram feitos e não se repetem.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ResolverEContinuarAsync(Correccao? correccao, CancellationToken ct = default)
+    {
+        var tentativas = Tentativas;
+        switch (correccao?.Tipo)
+        {
+            case TipoCorreccao.ArrancarSql:
+                Passo($"A arrancar o SQL Server (serviço {correccao.ServicoSql})…");
+                await Processos.ExigirAsync("sc.exe", "config", correccao.ServicoSql!, "start=", "auto");
+                using (var sql = new ServiceController(correccao.ServicoSql!))
+                {
+                    if (sql.Status != ServiceControllerStatus.Running)
+                        sql.Start();
+                    sql.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(90));
+                }
+                Info("SQL Server em execução, com arranque automático.");
+                PararServico();
+                await DarAcessoEConfigurarAsync(ct);
+                break;
+            case TipoCorreccao.DarAcessoBase:
+                PararServico();
+                await DarAcessoEConfigurarAsync(ct);
+                break;
+            case TipoCorreccao.MudarPorta:
+                await MudarPortaAsync(correccao.NovaPorta!.Value, correccao.Https, ct);
+                break;
+            case TipoCorreccao.EsperarMais:
+                Passo("A esperar mais tempo pelo arranque…");
+                tentativas = TentativasLongas;
+                break;
+            default:
+                Passo("A tentar de novo…");
+                break;
+        }
+        return await ConcluirAsync(tentativas, ct);
+    }
+
+    /// <summary>Opções actuais (a porta pode ter mudado com «Resolver e continuar»).</summary>
+    public OpcoesServidor Opcoes => o;
+
+    private const int Tentativas = 30, TentativasLongas = 90;
+
+    private async Task MudarPortaAsync(int nova, bool https, CancellationToken ct)
+    {
+        var antiga = https ? o.PortaHttps!.Value : o.Porta;
+        Passo($"A passar o LAMGest da porta {antiga} para a porta {nova}{(https ? " (HTTPS)" : "")}…");
+        PararServico();
+        o = https ? o with { PortaHttps = nova } : o with { Porta = nova };
+        await ConfigurarServicoAsync();
+        if (https)
+            await DarAcessoEConfigurarAsync(ct); // a porta HTTPS também está na configuração do serviço
+        if (o.AbrirFirewall)
+        {
+            // A regra da porta antiga deixaria aberta a porta do outro programa.
+            await Processos.CorrerAsync("netsh", ["advfirewall", "firewall", "delete", "rule", $"name={PrefixoRegraFirewall}{antiga})"]);
+            Passo($"A abrir a porta {nova} na firewall…");
+            await ConfigurarFirewallAsync(nova);
+        }
+        Info($"Porta {nova}: os postos e tablets passam a usar esta porta.");
+    }
+
+    private async Task DarAcessoEConfigurarAsync(CancellationToken ct)
+    {
+        Passo("A dar acesso do serviço à base de dados…");
+        string? palavraPasseServico = null;
+        if (o.Sql.AutenticacaoWindows)
+            await ServicoSql.GarantirLoginWindowsAsync(o.Sql, ServicoSql.ContaServico, ct);
+        else
+        {
+            palavraPasseServico = Segredos.GerarPalavraPasse();
+            await ServicoSql.GarantirLoginSqlAsync(o.Sql, ServicoSql.LoginSqlServico, palavraPasseServico, ct);
+            Info($"Login SQL «{ServicoSql.LoginSqlServico}» com palavra-passe aleatória (guardada só no ficheiro protegido do serviço).");
+        }
+
+        Passo("A preparar as pastas de dados e a configuração…");
+        await PrepararPastasAsync(ServicoSql.LigacaoServico(o.Sql, palavraPasseServico));
+    }
+
+    private async Task<IReadOnlyList<string>> ConcluirAsync(int tentativas, CancellationToken ct)
+    {
         Passo("A iniciar o serviço…");
-        await IniciarEVerificarAsync(ct);
+        await IniciarEVerificarAsync(tentativas, ct);
 
         Configurador.CriarAtalho(Path.Combine(o.PastaInstalacao, Configurador.NomeExecutavel),
             Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), progresso);
@@ -397,8 +474,9 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
         Info($"Tarefa «{NomeTarefaBackup}»; log em {Path.Combine(PastaDados, "logs")}");
     }
 
-    private async Task IniciarEVerificarAsync(CancellationToken ct)
+    private async Task IniciarEVerificarAsync(int tentativas, CancellationToken ct)
     {
+        var inicio = DateTimeOffset.Now;
         using (var servico = new ServiceController(NomeServico))
         {
             if (servico.Status != ServiceControllerStatus.Running)
@@ -406,11 +484,13 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
             servico.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(60));
         }
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        for (var i = 0; i < 30; i++)
+        var respondeu = false;
+        for (var i = 0; i < tentativas; i++)
         {
             try
             {
                 var saude = await http.GetFromJsonAsync<JsonElement>($"http://localhost:{o.Porta}/api/saude", ct);
+                respondeu = true;
                 if (saude.GetProperty("baseDados").GetBoolean())
                 {
                     Info("O servidor responde e está ligado à base de dados.");
@@ -425,7 +505,55 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
             }
             await Task.Delay(2000, ct);
         }
-        throw new InvalidOperationException($"O serviço arrancou mas não responde em http://localhost:{o.Porta}/api/saude. Veja os logs em {PastaLogs}.");
+        throw DiagnosticarArranque(inicio, respondeu);
+    }
+
+    /// <summary>
+    /// Junta o que se sabe (resposta, estado do serviço e do SQL Server, donos das portas, último erro do log) numa mensagem
+    /// com a causa e, se houver, a correcção que o instalador pode fazer.
+    /// </summary>
+    private ArranqueFalhouException DiagnosticarArranque(DateTimeOffset inicio, bool respondeu)
+    {
+        bool parado;
+        try
+        {
+            using var servico = new ServiceController(NomeServico);
+            parado = servico.Status is ServiceControllerStatus.Stopped or ServiceControllerStatus.StopPending;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            parado = true;
+        }
+        var dono = DonoPorta(o.Porta);
+        var donoHttps = o.PortaHttps is int ph ? DonoPorta(ph) : null;
+        var servicoSql = DiagnosticoArranque.ServicoSqlLocal(o.Sql.Instancia, Environment.MachineName);
+        bool? sqlEmExecucao = null;
+        if (servicoSql is not null)
+            try
+            {
+                using var sql = new ServiceController(servicoSql);
+                sqlEmExecucao = sql.Status == ServiceControllerStatus.Running;
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                servicoSql = null; // não é um serviço deste computador
+            }
+        var (erro, haLog) = DiagnosticoArranque.LerLogs(PastaLogs, inicio);
+        var ob = new DiagnosticoArranque.Observacao(respondeu, parado, dono, erro, haLog, sqlEmExecucao, donoHttps);
+        var correccao = DiagnosticoArranque.Propor(ob, servicoSql, o.Porta, o.PortaHttps, PortaOcupada);
+        return new ArranqueFalhouException(DiagnosticoArranque.Mensagem(ob, o.Porta, o.Sql.Instancia, o.Sql.BaseDados, PastaLogs, o.PortaHttps), correccao);
+    }
+
+    private static string? DonoPorta(int porta)
+    {
+        try { return Requisitos.DonoPorta(porta); }
+        catch (Exception e) when (e is NetworkInformationException or InvalidOperationException) { return null; }
+    }
+
+    private static bool PortaOcupada(int porta)
+    {
+        try { return Requisitos.PortaOcupada(porta); }
+        catch (NetworkInformationException) { return true; }
     }
 
     /// <summary>HTTPS com a confiança normal do Windows (a autoridade local já está instalada neste computador).</summary>

@@ -109,6 +109,7 @@ Execute `LAMGest-Setup.exe` e escolha **Remover o LAMGest deste computador** (pe
 | Setup: «O serviço do SQL Server … está parado» | `services.msc` → *SQL Server (SQLEXPRESS)* → Iniciar (tipo de arranque: Automático). |
 | Setup: «Não consegui ligar a …» | Nome da instância (ex.: `.\SQLEXPRESS`, não `SQLEXPRESS`); serviço em execução; com `sa`, o SQL Server tem de aceitar autenticação mista. |
 | Setup: «A cópia de segurança diária precisa do sqlcmd» | `winget install Microsoft.Sqlcmd` (passo 2.3) e **Seguinte**, ou desligue a cópia diária. |
+| Setup: «O serviço arrancou mas …» / «A porta … está ocupada» | O Setup mostra a causa e a **solução proposta**: carregue em **Resolver e continuar** (arranca o SQL Server, volta a dar acesso à base, muda para uma porta livre ou espera mais) ou corrija à mão e carregue em **Tentar de novo**. Continua a partir do arranque do serviço, sem perder dados. |
 | Postos não abrem a página | `Test-NetConnection IP-DO-SERVIDOR -Port 8080` no posto; rede do servidor marcada como *Privada*; `Get-Service LAMGestRestaurant` em execução. |
 | APK: «Erro de análise do pacote» | Não abra a APK dentro do WhatsApp: descarregue-a pelo QR de Configurações → Postos (secção 5.4) e abra-a em «Os meus ficheiros»; desinstale uma versão antiga; no Samsung, desligue temporariamente o «Bloqueio automático». |
 | «Sem ligação à base de dados» | Serviço do SQL Server em execução; login do serviço existe na instância (volte a correr o Setup). |
