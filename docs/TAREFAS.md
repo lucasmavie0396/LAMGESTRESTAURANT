@@ -936,3 +936,12 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Testes xUnit (`PrecoLivreModulosTests`), gerador (`CobrancaTests`) e Vitest (`DialogoPreco.test.tsx`)
 - [x] Facturação sempre incluída (decisão do utilizador): o POS emite sempre facturas
 - [ ] E2E por correr; ver no browser e emitir uma licença com módulos no gerador
+
+## ESC/POS directo para impressoras «Generic / Text Only» (15/12/2026)
+- [x] Ficha da impressora (talões de 58/80 mm em impressão directa): «Envio» → Pelo driver do Windows (padrão) / ESC/POS directo – imagem / ESC/POS directo – texto, e «Caracteres por linha» (24 a 64; vazio = 32 em 58 mm, 48 em 80 mm)
+- [x] Imagem: o mesmo desenho do driver (acentos, logótipo com pontilhado, QR, margens) em `GS v 0`, em bandas de 240 linhas, enviado em bruto (RAW) ao spooler
+- [x] Texto: a mesma disposição medida em caracteres fixos (fonte A, 1,5 mm), página de código PC850, negrito (`ESC E`), letra grande (`GS ! 0x11`), traços «-»; logótipo e QR como imagem; gaveta, bip e corte no mesmo trabalho
+- [x] Servidor e agente dos postos (o documento leva `Envio`/`Colunas`); A4, PDF e etiquetas vão sempre pelo driver; página de teste mostra o envio
+- [x] Migration aditiva `EnvioEscPos` (`Impressoras.Envio` = «Driver» nas existentes, `Impressoras.Colunas`); auditoria na criação/edição
+- [x] Testes xUnit (`EnvioEscPosTests`), Vitest e traduções
+- [ ] Experimentar numa impressora real com «Generic / Text Only» (imagem e texto)

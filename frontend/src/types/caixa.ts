@@ -38,6 +38,8 @@ export interface MetodoPagamento {
 export type FuncaoImpressora = 'Caixa' | 'Bar' | 'Cozinha' | 'Producao' | 'Etiquetas'
 /** Directo: o servidor imprime sem diálogo. Pdf: o documento abre em PDF no ecrã de quem o pediu. */
 export type ModoImpressora = 'Directo' | 'Pdf'
+/** Talões: pelo driver do Windows ou em ESC/POS directo (imagem ou texto), para impressoras com o driver «Generic / Text Only». */
+export type EnvioImpressora = 'Driver' | 'EscPosImagem' | 'EscPosTexto'
 export interface Impressora {
   id: number
   nome: string
@@ -67,6 +69,9 @@ export interface Impressora {
   /** Margens esquerda/direita (mm, 0 a 20); null = as do sistema. */
   margemEsquerdaMm?: number | null
   margemDireitaMm?: number | null
+  envio?: EnvioImpressora
+  /** ESC/POS directo: caracteres por linha (24 a 64); null = 32 em 58 mm, 48 em 80 mm. */
+  colunas?: number | null
 }
 
 /** Interno: buzzer da impressora (ESC B). Gaveta: campainha ligada na ficha da gaveta. Star: impressoras Star (BEL). */

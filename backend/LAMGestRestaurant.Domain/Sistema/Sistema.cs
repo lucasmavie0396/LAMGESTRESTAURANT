@@ -209,6 +209,11 @@ public class Impressora : Entidade, IDesactivavel
     public decimal? MargemEsquerdaMm { get; set; }
     public decimal? MargemDireitaMm { get; set; }
     public const int MargemMaximaMm = 20;
+    /// <summary>Talões: pelo driver do Windows ou em ESC/POS directo (impressoras com o driver «Generic / Text Only»).</summary>
+    public EnvioImpressora Envio { get; set; } = EnvioImpressora.Driver;
+    /// <summary>ESC/POS directo: caracteres por linha (24 a 64); null = 32 no papel de 58 mm, 48 no de 80 mm.</summary>
+    public int? Colunas { get; set; }
+    public const int ColunasMinimo = 24, ColunasMaximo = 64;
 
     /// <summary>Consegue imprimir neste papel? Em PDF, qualquer um; directa, só papel igual ou mais estreito que o seu (A4 só nas de A4).</summary>
     public bool Aceita(int larguraPapelMm) => Modo == ModoImpressora.Pdf || larguraPapelMm <= LarguraPapelMm;

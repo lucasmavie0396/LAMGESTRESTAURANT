@@ -86,6 +86,8 @@ public class ImpressoraConfig : IEntityTypeConfiguration<Impressora>
         e.Property(x => x.VezesBip).HasDefaultValue(Impressora.VezesBipPadrao);
         e.Property(x => x.MargemEsquerdaMm).HasPrecision(5, 1);
         e.Property(x => x.MargemDireitaMm).HasPrecision(5, 1);
+        // Impressoras já existentes continuam pelo driver do Windows.
+        e.Property(x => x.Envio).HasDefaultValue(Domain.Comum.EnvioImpressora.Driver);
     }
 }
 

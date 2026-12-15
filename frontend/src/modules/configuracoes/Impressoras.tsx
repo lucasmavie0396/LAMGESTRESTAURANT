@@ -5,7 +5,7 @@ import { Alerta, Carregando, Etiqueta, Modal, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { Configuracao, EstacaoPreparacao, FuncaoImpressora, Impressora, LocalImpressoras, ModoImpressora, Terminal, TipoBip } from '../../types/api'
+import type { Configuracao, EnvioImpressora, EstacaoPreparacao, FuncaoImpressora, Impressora, LocalImpressoras, ModoImpressora, Terminal, TipoBip } from '../../types/api'
 import { formatarDataHora } from '../../utils/formatar'
 
 const FUNCOES: { valor: FuncaoImpressora; rotulo: string; ajuda: string }[] = [
@@ -186,6 +186,14 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
   const [margemEsquerda, setMargemEsquerda] = useState(textoMargem(impressora?.margemEsquerdaMm))
   const [margemDireita, setMargemDireita] = useState(textoMargem(impressora?.margemDireitaMm))
   const margensValidas = margemValida(margemEsquerda) && margemValida(margemDireita)
+  const [envio, setEnvio] = useState<EnvioImpressora>(impressora?.envio ?? 'Driver')
+  const [colunas, setColunas] = useState(impressora?.colunas != null ? String(impressora.colunas) : '')
+  // ESC/POS directo só nos talões impressos directo (A4, PDF e etiquetas vão sempre pelo driver).
+  const talaoDirecto = modo === 'Directo' && largura < 210 && funcao !== 'Etiquetas'
+  const envioFinal: EnvioImpressora = talaoDirecto ? envio : 'Driver'
+  const colunasLidas = colunas.trim() === '' ? null : Number(colunas.trim())
+  const colunasValidas = envioFinal === 'Driver' || colunasLidas === null || (Number.isInteger(colunasLidas) && colunasLidas >= 24 && colunasLidas <= 64)
+  const colunasPadrao = largura <= 58 ? 32 : 48
   const [aTestarBip, setATestarBip] = useState(false)
   // Só as impressoras de pedidos (cozinha, bar, outro centro) em impressão directa apitam.
   const bipPedido = bip && funcao !== 'Caixa' && modo === 'Directo' && largura < 210
@@ -207,7 +215,7 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
     if (novo !== null && funcao === 'Caixa' && terminalId === null) setTerminalId(novo)
   }
   // Em PDF a impressora do Windows é opcional.
-  const valido = !!nome.trim() && (modo === 'Pdf' || !!nomeWindows) && margensValidas
+  const valido = !!nome.trim() && (modo === 'Pdf' || !!nomeWindows) && margensValidas && colunasValidas
 
   const guardar = async () => {
     setAGuardar(true)
@@ -221,6 +229,7 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
         bipPedido, tipoBip, vezesBip,
         margemEsquerdaMm: funcao === 'Etiquetas' ? null : lerMargem(margemEsquerda),
         margemDireitaMm: funcao === 'Etiquetas' ? null : lerMargem(margemDireita),
+        envio: envioFinal, colunas: envioFinal === 'Driver' ? null : colunasLidas,
       }
       if (impressora) await api.put(`/api/configuracoes/impressoras/${impressora.id}`, corpo)
       else await api.post('/api/configuracoes/impressoras', corpo)
@@ -360,7 +369,39 @@ function FormImpressora({ impressora, aoFechar }: { impressora: Impressora | nul
           </fieldset>
         )}
 
-        {modo === 'Directo' && largura < 210 && funcao !== 'Etiquetas' && (
+        {talaoDirecto && (
+          <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-medium">Envio para a impressora</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="impEnvio" className="rotulo">Envio</label>
+                <select id="impEnvio" className="campo" value={envio} onChange={(e) => setEnvio(e.target.value as EnvioImpressora)}>
+                  <option value="Driver">Pelo driver do Windows</option>
+                  <option value="EscPosImagem">ESC/POS directo – imagem</option>
+                  <option value="EscPosTexto">ESC/POS directo – texto</option>
+                </select>
+              </div>
+              {envio !== 'Driver' && (
+                <div>
+                  <label htmlFor="impColunas" className="rotulo">Caracteres por linha</label>
+                  <input id="impColunas" className="campo" inputMode="numeric" placeholder={String(colunasPadrao)} value={colunas}
+                    onChange={(e) => setColunas(e.target.value)} aria-invalid={!colunasValidas} />
+                </div>
+              )}
+            </div>
+            {!colunasValidas && <p className="text-xs text-red-700">De 24 a 64 caracteres; deixe vazio para {colunasPadrao}.</p>}
+            <p className="text-xs text-slate-500">
+              {envio === 'Driver'
+                ? 'Use o ESC/POS directo se a impressora só funcionar com o driver «Generic / Text Only» ou se o talão sair desalinhado.'
+                : envio === 'EscPosImagem'
+                  ? 'O talão sai igual ao do driver (acentos, logótipo, QR), enviado como imagem. Funciona com «Generic / Text Only».'
+                  : 'Texto com as letras da impressora (mais rápido): negrito e letra grande; logótipo e QR como imagem. Funciona com «Generic / Text Only».'}
+              {envio !== 'Driver' && ' Caracteres por linha: 32 = 48 mm impressos, 42 = 63 mm, 48 = 72 mm; se o fim das linhas sair cortado, diminua.'}
+            </p>
+          </fieldset>
+        )}
+
+        {talaoDirecto && (
           <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
             <legend className="px-1 text-sm font-medium">Comandos da impressora térmica</legend>
             <label className="flex items-start gap-2 text-sm">

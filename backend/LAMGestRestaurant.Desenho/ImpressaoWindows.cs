@@ -77,6 +77,14 @@ public static class ImpressaoWindows
             return;
         }
 
+        // Impressoras sem driver próprio («Generic / Text Only»): o talão vai já pronto em ESC/POS.
+        if (EscPos.Directo(documento, larguraPapelMm))
+        {
+            using var logoDirecto = CarregarLogotipo(logotipo);
+            EnviarEscPos(nomeWindows, larguraPapelMm, documento, logoDirecto, ficheiro);
+            return;
+        }
+
         var a4 = larguraPapelMm >= Disposicao.LarguraA4;
         using var pd = new PrintDocument { DocumentName = documento.Titulo, PrintController = new StandardPrintController() };
         pd.PrinterSettings.PrinterName = nomeWindows;
@@ -141,10 +149,105 @@ public static class ImpressaoWindows
     }
 
     /// <summary>ESC p 0 25 250: impulso no pino 2 do conector da gaveta (o padrão das gavetas ligadas à impressora).</summary>
-    public static readonly byte[] AbrirGavetaEscPos = [0x1B, 0x70, 0x00, 0x19, 0xFA];
+    public static readonly byte[] AbrirGavetaEscPos = EscPos.AbrirGaveta;
 
     /// <summary>Avança o papel até à lâmina e corta (GS V 66 n: corte com avanço, aceite pelas térmicas compatíveis Epson).</summary>
-    public static readonly byte[] CortarEscPos = [0x1B, 0x64, 0x04, 0x1D, 0x56, 0x42, 0x00];
+    public static readonly byte[] CortarEscPos = EscPos.Cortar;
+
+    /// <summary>
+    /// Talão em ESC/POS directo (imagem ou texto), enviado em bruto: funciona com o driver «Generic / Text Only».
+    /// Com <paramref name="ficheiro"/> grava os bytes nesse ficheiro (diagnóstico).
+    /// </summary>
+    private static void EnviarEscPos(string nomeWindows, int larguraPapelMm, DocumentoImpressao documento, Image? logo, string? ficheiro)
+    {
+        var bytes = documento.Envio == EnvioTalao.EscPosTexto
+            ? EscPos.TalaoTexto(documento, larguraPapelMm, logo is null ? null : (double)logo.Width / logo.Height,
+                logo is null ? null : (l, a) => RasterDe(logo, l, a))
+            : EscPos.TalaoImagem(documento, ImagemTalao(documento, larguraPapelMm, logo));
+        if (ficheiro is not null)
+            File.WriteAllBytes(ficheiro, bytes);
+        else
+            EnviarComandos(nomeWindows, documento.Titulo, bytes);
+    }
+
+    /// <summary>O talão desenhado como na impressão pelo driver, na largura das colunas (8 pontos por mm), a preto e branco.</summary>
+    public static Raster ImagemTalao(DocumentoImpressao documento, int larguraPapelMm, Image? logo)
+    {
+        var colunas = EscPos.Colunas(documento, larguraPapelMm);
+        using var fontes = new Fontes(larguraPapelMm);
+        var pagina = Disposicao.Dispor(documento, larguraPapelMm, logo is null ? null : (double)logo.Width / logo.Height, fontes,
+            EscPos.LarguraImpressa(colunas))[0];
+        var ppp = (float)(EscPos.PontosPorMm * 25.4);
+        using var imagem = new Bitmap((int)Math.Round(EscPos.LarguraImpressa(colunas) * EscPos.PontosPorMm),
+            Math.Max(1, (int)Math.Ceiling(pagina.Altura * EscPos.PontosPorMm)), System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        imagem.SetResolution(ppp, ppp);
+        using (var g = Graphics.FromImage(imagem))
+        {
+            g.Clear(Color.White);
+            g.PageUnit = GraphicsUnit.Millimeter;
+            // Texto sem tons de cinzento: a preto e branco fica nítido; o logótipo é que leva pontilhado.
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit;
+            Desenhar(g, pagina, fontes, logo);
+        }
+        return PretoEBranco(imagem);
+    }
+
+    /// <summary>Logótipo no tamanho pedido (pontos), a preto e branco.</summary>
+    private static Raster RasterDe(Image logo, int largura, int altura)
+    {
+        using var imagem = new Bitmap(Math.Max(1, largura), Math.Max(1, altura), System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(imagem))
+        {
+            g.Clear(Color.White);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(logo, 0, 0, imagem.Width, imagem.Height);
+        }
+        return PretoEBranco(imagem);
+    }
+
+    /// <summary>
+    /// Passa a preto e branco com pontilhado (Floyd–Steinberg): o preto e o branco puros ficam iguais, os cinzentos (logótipo)
+    /// viram pontos. Transparência conta como branco (o bitmap foi limpo a branco antes de desenhar).
+    /// </summary>
+    private static Raster PretoEBranco(Bitmap imagem)
+    {
+        int l = imagem.Width, a = imagem.Height;
+        var dados = imagem.LockBits(new Rectangle(0, 0, l, a), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        var bytes = new byte[dados.Stride * a];
+        try
+        {
+            System.Runtime.InteropServices.Marshal.Copy(dados.Scan0, bytes, 0, bytes.Length);
+        }
+        finally
+        {
+            imagem.UnlockBits(dados);
+        }
+        var cinza = new float[l * a];
+        for (var y = 0; y < a; y++)
+            for (var x = 0; x < l; x++)
+            {
+                var i = y * dados.Stride + x * 3;
+                cinza[y * l + x] = 0.114f * bytes[i] + 0.587f * bytes[i + 1] + 0.299f * bytes[i + 2];
+            }
+        var raster = new Raster(l, a);
+        for (var y = 0; y < a; y++)
+            for (var x = 0; x < l; x++)
+            {
+                var antigo = cinza[y * l + x];
+                var preto = antigo < 128;
+                raster[x, y] = preto;
+                var erro = antigo - (preto ? 0 : 255);
+                if (erro == 0) continue;
+                if (x + 1 < l) cinza[y * l + x + 1] += erro * 7 / 16;
+                if (y + 1 < a)
+                {
+                    if (x > 0) cinza[(y + 1) * l + x - 1] += erro * 3 / 16;
+                    cinza[(y + 1) * l + x] += erro * 5 / 16;
+                    if (x + 1 < l) cinza[(y + 1) * l + x + 1] += erro * 1 / 16;
+                }
+            }
+        return raster;
+    }
 
     /// <summary>Envia bytes tal e qual para a impressora (trabalho RAW no spooler do Windows).</summary>
     public static void EnviarComandos(string nomeWindows, string titulo, byte[] comandos)

@@ -3254,10 +3254,20 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<bool>("BipPedido")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("Colunas")
+                        .HasColumnType("int");
+
                     b.Property<bool>("CortarPapel")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<string>("Envio")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("Driver");
 
                     b.Property<int?>("EstacaoPreparacaoId")
                         .HasColumnType("int");

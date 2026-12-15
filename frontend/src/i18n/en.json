@@ -3591,5 +3591,15 @@
 "Tirar":"Remove",
 "Tirar {0}":"Remove {0}",
 "No máximo":"At most",
-"pratos do dia.":"dishes of the day."}
+"pratos do dia.":"dishes of the day.",
+"Envio para a impressora":"Sending to the printer",
+"Envio":"Sending",
+"Pelo driver do Windows":"Through the Windows driver",
+"ESC/POS directo – imagem":"Direct ESC/POS – image",
+"ESC/POS directo – texto":"Direct ESC/POS – text",
+"De 24 a 64 caracteres; deixe vazio para":"From 24 to 64 characters; leave empty for",
+"Use o ESC/POS directo se a impressora só funcionar com o driver «Generic / Text Only» ou se o talão sair desalinhado.":"Use direct ESC/POS if the printer only works with the «Generic / Text Only» driver or if the receipt comes out misaligned.",
+"O talão sai igual ao do driver (acentos, logótipo, QR), enviado como imagem. Funciona com «Generic / Text Only».":"The receipt looks the same as with the driver (accents, logo, QR), sent as an image. Works with «Generic / Text Only».",
+"Texto com as letras da impressora (mais rápido): negrito e letra grande; logótipo e QR como imagem. Funciona com «Generic / Text Only».":"Text in the printer’s own font (faster): bold and large letters; logo and QR as an image. Works with «Generic / Text Only».",
+" Caracteres por linha: 32 = 48 mm impressos, 42 = 63 mm, 48 = 72 mm; se o fim das linhas sair cortado, diminua.":" Characters per line: 32 = 48 mm printed, 42 = 63 mm, 48 = 72 mm; if the end of the lines is cut off, lower it."}
 }

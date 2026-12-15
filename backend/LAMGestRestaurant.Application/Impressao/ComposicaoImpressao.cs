@@ -183,7 +183,7 @@ public static class ComposicaoImpressao
 
     /// <summary>Página de teste; os extremos «|<» e «>|» e os traços mostram onde ficam as margens esquerda e direita.</summary>
     public static DocumentoImpressao Teste(string impressora, string nomeWindows, int larguraMm, DateTime agoraLocal,
-        decimal? margemEsquerdaMm = null, decimal? margemDireitaMm = null) => new(
+        decimal? margemEsquerdaMm = null, decimal? margemDireitaMm = null, EnvioImpressora envio = EnvioImpressora.Driver, int? colunas = null) => new(
         "Teste LAMGest",
         [
             new("LAMGest Restaurant", Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true),
@@ -195,6 +195,7 @@ public static class ComposicaoImpressao
             new("Data", agoraLocal.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)),
             new("Margens", margemEsquerdaMm is null && margemDireitaMm is null ? "as do sistema"
                 : $"esq. {DescreverMargem(margemEsquerdaMm)} / dir. {DescreverMargem(margemDireitaMm)}"),
+            new("Envio", DescreverEnvio(envio, colunas, larguraMm)),
             LinhaImpressao.Traco,
             new("|< esquerda", "direita >|"),
             LinhaImpressao.Traco,
@@ -206,6 +207,14 @@ public static class ComposicaoImpressao
 
     private static string DescreverMargem(decimal? mm) =>
         mm is decimal v ? v.ToString("0.#", CultureInfo.GetCultureInfo("pt-PT")) + " mm" : "sistema";
+
+    /// <summary>Como o talão chega à impressora (página de teste).</summary>
+    public static string DescreverEnvio(EnvioImpressora envio, int? colunas, int larguraMm) => envio switch
+    {
+        _ when larguraMm >= Domain.Sistema.Impressora.LarguraA4 || envio == EnvioImpressora.Driver => "driver do Windows",
+        EnvioImpressora.EscPosImagem => $"ESC/POS imagem, {colunas ?? Infrastructure.Impressao.EscPos.ColunasPadrao(larguraMm)} car.",
+        _ => $"ESC/POS texto, {colunas ?? Infrastructure.Impressao.EscPos.ColunasPadrao(larguraMm)} car.",
+    };
 
     public static string DescreverPapel(int larguraMm) => larguraMm >= Domain.Sistema.Impressora.LarguraA4 ? "A4" : $"{larguraMm} mm";
 

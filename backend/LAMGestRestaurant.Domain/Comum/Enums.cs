@@ -90,3 +90,9 @@ public enum TipoBip { Interno, Gaveta, Star }
 
 /// <summary>Directo: o servidor imprime sem diálogo. Pdf: o documento abre em PDF no ecrã de quem o pediu (imprimir ou guardar).</summary>
 public enum ModoImpressora { Directo, Pdf }
+
+/// <summary>
+/// Como os talões (58/80 mm) chegam à impressora. Driver: pelo driver do Windows. EscPosImagem: ESC/POS directo, o talão como imagem
+/// (igual ao do driver). EscPosTexto: ESC/POS directo em texto (impressoras simples ou lentas). Os directos funcionam com «Generic / Text Only».
+/// </summary>
+public enum EnvioImpressora { Driver, EscPosImagem, EscPosTexto }

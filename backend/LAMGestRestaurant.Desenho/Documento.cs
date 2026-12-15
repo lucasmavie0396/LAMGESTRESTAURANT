@@ -64,9 +64,12 @@ public sealed record LinhaImpressao(
 /// <see cref="LadoQr"/>: lado de cada QR nos talões de 58/80 mm, em mm (Configurações → Documentos e POS); null = o padrão.
 /// <see cref="MargemEsquerdaMm"/>/<see cref="MargemDireitaMm"/>: margens afinadas na impressora (mm); null = as do sistema.
 /// Nos talões contam a partir da área que a impressora imprime; no A4, a partir da borda da folha.
+/// <see cref="Envio"/>: talões de 58/80 mm pelo driver do Windows (padrão) ou em ESC/POS directo (imagem ou texto), para impressoras
+/// que só funcionam com o driver «Generic / Text Only». <see cref="Colunas"/>: caracteres por linha no ESC/POS directo (null = o padrão do papel).
 public sealed record DocumentoImpressao(string Titulo, IReadOnlyList<LinhaImpressao> Linhas, IReadOnlyList<LinhaImpressao>? Cabecalho = null,
     IReadOnlyList<EtiquetaImpressao>? Etiquetas = null, FormatoEtiqueta? Formato = null, bool Cortar = false, bool AbrirGaveta = false,
-    IReadOnlyList<QrPagamento>? Qr = null, double? LadoQr = null, SinalBip? Bip = null, double? MargemEsquerdaMm = null, double? MargemDireitaMm = null)
+    IReadOnlyList<QrPagamento>? Qr = null, double? LadoQr = null, SinalBip? Bip = null, double? MargemEsquerdaMm = null, double? MargemDireitaMm = null,
+    EnvioTalao Envio = EnvioTalao.Driver, int? Colunas = null)
 {
     /// <summary>Lado dos QR de pagamento nos talões: por omissão e limites (mm).</summary>
     public const double LadoQrPadrao = 22, LadoQrMinimo = 15, LadoQrMaximo = 32;
@@ -92,6 +95,12 @@ public sealed record FormatoEtiqueta(double LarguraMm, double AlturaMm);
 /// <summary>Uma etiqueta: linhas de texto (centradas) e, opcionalmente, o código de barras em baixo com o número legível.</summary>
 /// <summary>Com <see cref="QrCode"/>, o QR code fica à esquerda e o texto e o código de barras à direita.</summary>
 public sealed record EtiquetaImpressao(IReadOnlyList<LinhaImpressao> Linhas, string? CodigoBarras = null, string? QrCode = null);
+
+/// <summary>
+/// Como o talão chega à impressora. Driver: desenhado pelo driver do Windows. EscPosImagem: o mesmo desenho, enviado como imagem
+/// ESC/POS (GS v 0) em bruto. EscPosTexto: texto em colunas fixas com os comandos da impressora (negrito, letra grande, corte).
+/// </summary>
+public enum EnvioTalao { Driver, EscPosImagem, EscPosTexto }
 
 /// <summary>Como apita a impressora: buzzer interno (ESC B), campainha na ficha da gaveta (ESC p) ou Star (BEL).</summary>
 public enum ModoBip { Interno, Gaveta, Star }
