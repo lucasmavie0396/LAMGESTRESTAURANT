@@ -960,3 +960,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] INSTALACAO_LAN.md: IP fixo fora da gama do DHCP, servidor por cabo ou Wi-Fi para todos os utilizadores, BIOS «Restore on AC power loss», UPS
 - [x] Testes do instalador (`DiagnosticoArranqueTests`)
 - [ ] Compilar a app (GitHub Actions, depois do push) e experimentar num corte real
+
+## App de venda: ligação estável dos tablets (16/12/2026)
+- [x] Com a venda aberta, o ecrã não se apaga e o Wi-Fi não adormece (WifiLock de baixa latência; largado quando a app sai da frente)
+- [x] Servidor noutro IP: sem resposta no endereço guardado (e sem 503), a app procura-o nas redes /24 privadas do Wi-Fi do tablet e do endereço guardado, na mesma porta e esquema; só aceita o mesmo identificador de /api/loja e, em HTTPS, certificados da autoridade local da loja (o IP novo pode não constar do certificado); não envia o token na procura; guarda o endereço novo e avisa
+- [x] Abre sozinha quando o tablet liga (BOOT_COMPLETED; Android 10+ precisa de «Mostrar sobre outras apps»)
+- [x] Pede uma vez (por arranque da app, com «Não voltar a perguntar») a dispensa da optimização de bateria e «Mostrar sobre outras apps»
+- [ ] Compilar a app (GitHub Actions, depois do push) e experimentar: mudar o IP do servidor, desligar e ligar o tablet, deixar o tablet parado

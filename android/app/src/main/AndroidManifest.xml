@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- Ligação estável: Wi-Fi acordado com a venda à frente, abrir ao ligar o tablet, sem limites de bateria (pedido uma vez). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Cartões Evento sem contacto: lê o número do chip. Telemóveis sem NFC continuam a instalar a app. -->
     <uses-permission android:name="android.permission.NFC" />
@@ -40,6 +46,12 @@
         </activity>
 
         <activity android:name=".EmparelharActivity" android:exported="false" />
+
+        <receiver android:name=".ArranqueAparelho" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"

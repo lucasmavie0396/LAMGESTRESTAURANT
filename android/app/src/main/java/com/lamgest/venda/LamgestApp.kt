@@ -39,6 +39,12 @@ class LamgestApp : Application() {
         @Volatile private var wifi: Network? = null
         @Volatile private var presoAoWifi = true
 
+        /** Endereço IPv4 deste aparelho no Wi-Fi (para procurar o servidor nesta rede); null sem Wi-Fi. */
+        fun enderecoWifi(): java.net.Inet4Address? {
+            val rede = wifi ?: return null
+            return redes?.getLinkProperties(rede)?.linkAddresses?.map { it.address }?.filterIsInstance<java.net.Inet4Address>()?.firstOrNull()
+        }
+
         /** true: tráfego pelo Wi-Fi (servidor na rede local). false: rede predefinida do Android (dados móveis/VPN). */
         fun prenderAoWifi(prender: Boolean) {
             presoAoWifi = prender

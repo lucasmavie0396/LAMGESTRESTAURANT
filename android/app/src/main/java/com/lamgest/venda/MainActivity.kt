@@ -6,7 +6,9 @@ import androidx.activity.ComponentActivity
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
+import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.graphics.Color
 import android.net.Uri
 import android.net.http.SslError
@@ -15,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
@@ -75,13 +78,23 @@ class MainActivity : ComponentActivity() {
     // Leitura do chip dos cartões sem contacto (NFC) pedida pela página; o número volta no evento «lamgest-nfc».
     private val nfc by lazy { LeitorNfc(this) { uid -> enviar("lamgest-nfc", uid) } }
 
+    // Com a venda à frente, o Wi-Fi não adormece (o Android corta-o para poupar bateria e a ligação ao servidor cai).
+    private val wifiAcordado by lazy {
+        val gestor = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        @Suppress("DEPRECATION")
+        val modo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        gestor.createWifiLock(modo, "LAMGest:venda").apply { setReferenceCounted(false) }
+    }
+
     override fun onResume() {
         super.onResume()
         nfc.aoRetomar()
+        runCatching { wifiAcordado.acquire() }
     }
 
     override fun onPause() {
         nfc.aoPausar()
+        runCatching { if (wifiAcordado.isHeld) wifiAcordado.release() }
         super.onPause()
     }
 
@@ -91,6 +104,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Ecrã de venda: não se apaga sozinho (o tablet adormecido perde o Wi-Fi e a ligação ao servidor).
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         config = Config(this)
         impressora = ImpressoraSunmi(applicationContext)
         impressora.ligar { runOnUiThread { arrancar() } }
@@ -130,6 +145,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         mostrarMensagem("A ligar ao servidor…", botoes = false)
+        val servidorAntes = config.servidor
         thread {
             val base = escolherServidor()
             val recusa = base?.let { verificarAparelho(it) }
@@ -147,7 +163,9 @@ class MainActivity : ComponentActivity() {
                     repetirMaisTarde()
                 } else {
                     if (base != config.servidor) Toast.makeText(this, "Ligado pela VPN$loja", Toast.LENGTH_SHORT).show()
+                    else if (Uri.parse(base).host != Uri.parse(servidorAntes).host) Toast.makeText(this, "O servidor$loja mudou de endereço: ligado em $base", Toast.LENGTH_LONG).show()
                     abrirVenda(base)
+                    Protecoes.pedirSeFaltar(this, config)
                 }
             }
         }
@@ -169,6 +187,17 @@ class MainActivity : ComponentActivity() {
         }
         // O servidor da loja respondeu sem base de dados: está nesta rede, não vale a pena ir pela VPN.
         if (semBaseDados) return null
+        // O servidor pode ter mudado de IP (ex.: o router deu-lhe outro depois de um corte): procura-o nesta rede.
+        config.lojaActual?.takeIf { it.terminalId > 0 }?.let { loja ->
+            ProcuraServidor.procurar(loja)?.let { novo ->
+                config.guardarLoja(loja.copy(servidor = novo), tornarActual = true)
+                if (responde(novo, 3000)) {
+                    actualizarEnderecoExterno()
+                    return novo
+                }
+                if (semBaseDados) return null
+            }
+        }
         val externo = config.servidorExterno
         if (externo.isEmpty()) return null
         LamgestApp.prenderAoWifi(false)

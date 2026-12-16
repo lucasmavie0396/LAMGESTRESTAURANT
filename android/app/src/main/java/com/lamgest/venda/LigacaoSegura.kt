@@ -38,7 +38,12 @@ object LigacaoSegura {
         val ligacao = URL(url).openConnection() as HttpURLConnection
         if (ligacao is HttpsURLConnection) {
             val ca = ler(certificado)
-            if (ca != null) ligacao.sslSocketFactory = contexto(ca).socketFactory
+            if (ca != null) {
+                ligacao.sslSocketFactory = contexto(ca).socketFactory
+                // Só a autoridade desta loja é aceite: o certificado prova o servidor mesmo que o IP tenha mudado e já não
+                // conste do certificado (como no WebView, ver [aceita]).
+                ligacao.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+            }
         }
         return ligacao
     }
