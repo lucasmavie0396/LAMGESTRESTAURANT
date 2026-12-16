@@ -61,7 +61,7 @@ public static class RegrasSql
             """;
     }
 
-    /// <summary>Conta Windows com leitura/escrita só nesta base (sem alterar a estrutura).</summary>
+    /// <summary>Conta Windows com leitura/escrita e cópias de segurança só nesta base (sem alterar a estrutura).</summary>
     public static string AcessoContaWindows(string conta, string baseDados) =>
         $"""
         IF SUSER_ID(N'{conta}') IS NULL CREATE LOGIN [{conta}] FROM WINDOWS;
@@ -83,7 +83,10 @@ public static class RegrasSql
             """;
     }
 
-    /// <summary>Utilizador da base (para um login que já existe) com leitura/escrita de dados.</summary>
+    /// <summary>
+    /// Utilizador da base (para um login que já existe) com leitura/escrita de dados e cópias de segurança
+    /// (db_backupoperator: a cópia obrigatória antes de «Apagar dados de teste e iniciar produção»). Sem alterar a estrutura.
+    /// </summary>
     public static string AcessoUtilizador(string login, string baseDados)
     {
         Garantir(baseDados);
@@ -92,6 +95,7 @@ public static class RegrasSql
             IF USER_ID(N'{login}') IS NULL CREATE USER [{login}] FOR LOGIN [{login}];
             ALTER ROLE db_datareader ADD MEMBER [{login}];
             ALTER ROLE db_datawriter ADD MEMBER [{login}];
+            ALTER ROLE db_backupoperator ADD MEMBER [{login}];
             """;
     }
 

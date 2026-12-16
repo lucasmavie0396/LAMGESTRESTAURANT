@@ -231,7 +231,7 @@ public static class BasesSql
     }
 
     /// <summary>
-    /// Dá à conta do serviço acesso de leitura/escrita (só dados) à base escolhida e devolve a ligação que o serviço passa a usar.
+    /// Dá à conta do serviço acesso de leitura/escrita (só dados) e de cópias de segurança à base escolhida e devolve a ligação que o serviço passa a usar.
     /// Com login SQL na mesma instância mantém-se a palavra-passe; noutra instância é criado o login com uma palavra-passe nova.
     /// </summary>
     public static async Task<string> GarantirAcessoServicoAsync(LigacaoAdmin admin, string baseDados, string? ligacaoServicoActual)

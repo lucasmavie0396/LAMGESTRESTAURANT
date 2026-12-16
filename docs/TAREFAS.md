@@ -967,3 +967,8 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Abre sozinha quando o tablet liga (BOOT_COMPLETED; Android 10+ precisa de «Mostrar sobre outras apps»)
 - [x] Pede uma vez (por arranque da app, com «Não voltar a perguntar») a dispensa da optimização de bateria e «Mostrar sobre outras apps»
 - [ ] Compilar a app (GitHub Actions, depois do push) e experimentar: mudar o IP do servidor, desligar e ligar o tablet, deixar o tablet parado
+
+## Cópia antes de «Apagar dados de teste» sem permissão (16/12/2026)
+- [x] Causa: a conta do serviço (login `lamgest_servico` ou conta virtual) só tinha `db_datareader`/`db_datawriter`; o `BACKUP DATABASE` do `ServicoProducao` falhava com «BACKUP DATABASE permission denied» e nada era apagado
+- [x] Setup e configurador dão também `db_backupoperator` à conta do serviço (em cada instalação/actualização); servidores já instalados ficam certos ao correr o Setup novo
+- [x] Neste servidor: `db_backupoperator` dado ao `lamgest_servico` e verificado com uma cópia COPY_ONLY para NUL em nome dele

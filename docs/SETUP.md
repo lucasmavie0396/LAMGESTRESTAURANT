@@ -33,7 +33,7 @@ O que fica configurado:
 | | |
 |---|---|
 | Serviço Windows | `LAMGestRestaurant`, arranque automático, reinício em caso de falha, conta virtual `NT SERVICE\LAMGestRestaurant` |
-| Acesso à base | Windows: a conta do serviço; SQL: login `lamgest_servico` com palavra-passe aleatória. Em ambos os casos só leitura/escrita de dados (sem alterar estrutura). **A palavra-passe do `sa` não é guardada.** |
+| Acesso à base | Windows: a conta do serviço; SQL: login `lamgest_servico` com palavra-passe aleatória. Em ambos os casos só leitura/escrita de dados e cópias de segurança (`db_backupoperator`, para a cópia antes de «Apagar dados de teste»; sem alterar estrutura). **A palavra-passe do `sa` não é guardada.** |
 | Configuração | `C:\ProgramData\LAMGestRestaurant\config\servidor.json` (connection string), acessível só ao serviço e aos administradores |
 | Sessões | chaves em `C:\ProgramData\LAMGestRestaurant\chaves` (os utilizadores não perdem a sessão quando o serviço reinicia) |
 | Logs | `C:\ProgramData\LAMGestRestaurant\logs` (aplicação e cópias de segurança) |

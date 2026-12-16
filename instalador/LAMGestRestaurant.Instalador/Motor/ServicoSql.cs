@@ -126,7 +126,7 @@ public static class ServicoSql
         return ficheiro;
     }
 
-    /// <summary>Conta virtual do serviço com leitura/escrita só nesta base (sem alterar a estrutura).</summary>
+    /// <summary>Conta virtual do serviço com leitura/escrita e cópias de segurança só nesta base (sem alterar a estrutura).</summary>
     public static Task GarantirLoginWindowsAsync(ConfigSql c, string conta, CancellationToken ct = default) =>
         ExecutarAsync(c.Ligacao(), RegrasSql.AcessoContaWindows(conta, c.BaseDados), ct);
 

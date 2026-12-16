@@ -828,7 +828,7 @@ public sealed class Assistente : Form
         s.AppendLine($"Aplicação:       {o.PastaInstalacao}");
         s.AppendLine("Serviço:         LAMGestRestaurant (arranque automático)");
         s.AppendLine($"Conta:           {ServicoSql.ContaServico}");
-        s.AppendLine($"Acesso à base:   {(o.Sql.AutenticacaoWindows ? "a conta do serviço" : "login SQL " + ServicoSql.LoginSqlServico)} (só leitura/escrita de dados)");
+        s.AppendLine($"Acesso à base:   {(o.Sql.AutenticacaoWindows ? "a conta do serviço" : "login SQL " + ServicoSql.LoginSqlServico)} (leitura/escrita de dados e cópias de segurança)");
         s.AppendLine("Endereço:        " + (o.PortaHttps is int ph ? $"https://<IP deste servidor>:{ph} (cifrado)" : $"http://<IP deste servidor>:{o.Porta}"));
         if (o.PortaHttps is not null)
             s.AppendLine($"                 http://<IP deste servidor>:{o.Porta} " + (o.SoHttps ? "reencaminha para o HTTPS" : "continua a funcionar (postos antigos)"));

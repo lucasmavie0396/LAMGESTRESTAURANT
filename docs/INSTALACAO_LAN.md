@@ -51,7 +51,7 @@ O SQL Server **não** precisa de estar aberto na rede: só o serviço local se l
    - **Resumo → Instalar**.
 3. No fim, o Setup mostra os endereços para os postos (ex.: `http://192.168.1.10:8080`) e confirma que o sistema responde.
 
-O que fica configurado: serviço `LAMGestRestaurant` (arranque automático, conta virtual própria), acesso à base só de leitura/escrita de dados, configuração protegida em `C:\ProgramData\LAMGestRestaurant\config`, regra da firewall (redes privadas/domínio) e a tarefa «LAMGest Restaurant - Backup SQL». Tabela completa em [SETUP.md](SETUP.md#1-servidor-central).
+O que fica configurado: serviço `LAMGestRestaurant` (arranque automático, conta virtual própria), acesso à base só de leitura/escrita de dados e cópias de segurança, configuração protegida em `C:\ProgramData\LAMGestRestaurant\config`, regra da firewall (redes privadas/domínio) e a tarefa «LAMGest Restaurant - Backup SQL». Tabela completa em [SETUP.md](SETUP.md#1-servidor-central).
 
 ## 4. Licença
 Abra `http://localhost:8080` no servidor, entre com o administrador e vá a **Configurações → Licença** → **Carregar ficheiro .lic** (ou cole o texto `LAMGEST1.…`) → **Activar licença**. Sem licença o sistema abre, mas as vendas e gravações ficam bloqueadas. O NUIT e o nome comercial passam a ser os da licença.

@@ -87,8 +87,8 @@ public sealed class BasesSqlTests : IAsyncLifetime
         using (var c = new SqlConnection(admin.Ligacao(actual)))
         {
             await c.OpenAsync();
-            using var cmd = new SqlCommand($"SELECT IS_ROLEMEMBER('db_datawriter', N'{BasesSql.ContaServico}')", c);
-            Assert.Equal(1, Convert.ToInt32(await cmd.ExecuteScalarAsync()));
+            using var cmd = new SqlCommand($"SELECT IS_ROLEMEMBER('db_datawriter', N'{BasesSql.ContaServico}') + IS_ROLEMEMBER('db_backupoperator', N'{BasesSql.ContaServico}')", c);
+            Assert.Equal(2, Convert.ToInt32(await cmd.ExecuteScalarAsync()));
         }
 
         Assert.True(await BasesSql.AuditarAsync(admin, actual, "sistema.trocar-base-dados", "{\"De\":\"a\",\"Para\":\"b\"}"));
