@@ -57,7 +57,8 @@ export async function prepararRestaurante(request: APIRequestContext, sufixo: st
 
 /** Escolhe a mesa numa grelha que começa pelas zonas (POS, diálogo «Mesa»): toca na zona, se os cartões aparecerem, e depois na mesa. */
 export async function escolherMesaNaZona(local: Locator, zona: string, mesa: RegExp) {
-  const cartao = local.getByRole('button', { name: `Zona ${zona}`, exact: true })
+  // O cartão da zona é um botão anunciado como item da lista «Zonas» (role=listitem).
+  const cartao = local.getByRole('listitem', { name: `Zona ${zona}`, exact: true })
   const botao = local.getByRole('button', { name: mesa })
   await expect(cartao.or(botao).first()).toBeVisible()
   if (await cartao.isVisible()) await cartao.click()

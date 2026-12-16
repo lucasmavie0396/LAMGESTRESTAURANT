@@ -163,4 +163,31 @@ describe('pagamento no POS', () => {
     expect(await screen.findByText('Caixa não aberto')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Confirmar/ })).toBeDisabled()
   })
+
+  it('dividir em partes iguais: valor de cada parte, a última com os cêntimos, e uma parte a menos depois de pagar', async () => {
+    const conta = { ...pedido, total: 1000, emDivida: 1000, numeroPessoas: 3, estado: 'Aberto' } as unknown as Pedido
+    const { pedidos } = servidor(() => ({ ...conta, totalPago: 333.33, emDivida: 666.67 }))
+    const aoPagar = vi.fn()
+    desenhar(<ModalPagamento pedido={conta} aoPagar={aoPagar} aoFechar={() => {}} />)
+
+    expect(await screen.findByTestId('partes')).toHaveTextContent('3')
+    expect(normalizar(screen.getByTestId('valor-parte').textContent)).toBe('3 × 333,33 MT (a última 333,34 MT)')
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar uma parte' }))
+    expect(screen.getByLabelText('Valor (MT)')).toHaveValue(333.33)
+
+    const confirmar = screen.getByRole('button', { name: /Confirmar/ })
+    await waitFor(() => expect(confirmar).toBeEnabled())
+    fireEvent.click(confirmar)
+    await waitFor(() => expect(aoPagar).toHaveBeenCalledOnce())
+    expect((pedidos.find((x) => x.metodo === 'POST')!.corpo as { linhas: { valor: number }[] }).linhas[0].valor).toBe(333.33)
+
+    // Na vez seguinte (mesmo posto) faltam 2 partes do que ficou em dívida.
+    cleanup()
+    desenhar(<ModalPagamento pedido={{ ...conta, totalPago: 333.33, emDivida: 666.67 }} aoPagar={() => {}} aoFechar={() => {}} />)
+    expect(await screen.findByTestId('partes')).toHaveTextContent('2')
+    expect(normalizar(screen.getByTestId('valor-parte').textContent)).toBe('2 × 333,33 MT (a última 333,34 MT)')
+    fireEvent.click(screen.getByRole('button', { name: 'Menos uma parte' }))
+    expect(normalizar(screen.getByTestId('valor-parte').textContent)).toBe('666,67 MT')
+    sessionStorage.clear()
+  })
 })

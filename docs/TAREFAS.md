@@ -979,3 +979,14 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Custo teórico e real (relatórios de stock): por artigo, o que as fichas técnicas mandaram sair (vendas e consumo interno) contra o que saiu (perdas, acertos dos inventários e ajustes), em quantidade e valor, com o desvio e a percentagem da receita; aviso sem inventário no período; filtro por armazém
 - [x] Documentos imprimíveis (talão e A4) dos três (a comparação em duas versões: período anterior e ano anterior), exportação CSV/Excel e traduções inglesas
 - [x] Testes: backend (`RelatoriosAnaliseTests`), Vitest (`RelatoriosAnaliseVista.test.tsx`) e E2E (`03-gestao`)
+
+## Separar a conta e dividir em partes iguais (16/12/2026)
+- [x] «Separar a conta» (menu «⋯» da conta de mesa): escolhem-se os produtos e a quantidade (a linha toda ou só algumas unidades) e o destino
+  - conta à parte, sem mesa (tipo Balcão, «Separada da mesa X (conta N)»), que abre logo o pagamento; depois de paga, o POS volta à mesa com o resto
+  - outra mesa (permissão «Transferir pedidos entre mesas»): livre, abre-se lá uma conta nova; ocupada, os produtos entram na conta dela
+- [x] Regras no servidor (`POST /api/pedidos/{id}/separar`, Idempotency-Key, RowVersion, transacção): produtos mantêm preço, promoção, acompanhamentos e estado na cozinha; totais recalculados nas duas contas; desconto da conta dividido na proporção do que sai; recusa separar tudo ou deixar a conta com menos do que já foi pago; histórico das duas contas e auditoria `pedido.separar`; o stock não muda (só sai no pagamento)
+- [x] Cada mesa continua com uma só conta aberta (índice único sem alteração, sem migration)
+- [x] «Dividir em partes iguais» no pagamento: número de partes (começa nas pessoas da mesa), valor de cada parte com os cêntimos que sobram na última, «Pagar uma parte»; o posto lembra quantas partes faltam
+- [x] «Pedidos abertos» mostra de que mesa veio a conta à parte
+- [x] Testes: backend (`SepararContaTests`), Vitest (`DialogoSepararConta`, `ModalPagamento`, `divisao`) e E2E (`02-vendas`)
+- [x] App dos tablets: abre o mesmo POS do servidor, por isso tem as duas funções sem nova versão da app

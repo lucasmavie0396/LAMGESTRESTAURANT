@@ -24,6 +24,7 @@ import { FormRecibo } from '../facturacao/FormRecibo'
 import { PainelPedido } from './PainelPedido'
 import { InicioVenda } from './InicioVenda'
 import { ListaPedidos } from './ListaPedidos'
+import { DialogoSepararConta } from './DialogoSepararConta'
 import { nomeConsumo, nomeTipo, type Dialogo, type Rascunho } from './tiposPos'
 import { useLeitorCodigos } from './useLeitorCodigos'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
@@ -95,6 +96,8 @@ export function PaginaPos() {
 
   // Sair do pedido (outra mesa, outra venda, fechar, outro menu, terminar sessão): o que está por enviar segue para a cozinha/bar.
   const pedidoActual = useRef<Pedido | null>(null)
+  /** Conta de mesa de onde saiu a conta à parte que se está a pagar: depois de paga, o ecrã volta a ela. */
+  const contaDeOrigem = useRef<number | null>(null)
   pedidoActual.current = pedido
   const enviarAoSair = useRef(true)
   enviarAoSair.current = opcoes.enviarAoSair !== false
@@ -615,6 +618,7 @@ export function PaginaPos() {
             enviarCozinha: () => void executar(() => comPedido((x) => api.post<Pedido>(`/api/pedidos/${x.id}/enviar-cozinha`, { rowVersion: x.rowVersion })), 'Pedido enviado.'),
             desconto: () => setDialogo({ tipo: 'desconto' }),
             transferir: () => setDialogo({ tipo: 'transferir' }),
+            separar: () => setDialogo({ tipo: 'separar' }),
             passarMesa: () => setDialogo({ tipo: 'passar-mesa' }),
             pagar: () => setDialogo({ tipo: 'pagamento' }),
             cancelarPedido: () => setDialogo({ tipo: 'cancelar-pedido' }),
@@ -647,6 +651,27 @@ export function PaginaPos() {
       {dialogo?.tipo === 'transferir' && mesasPosto && p && (
         <DialogoMesa titulo="Transferir para a mesa…" apenasLivres mesas={mesasPosto.filter((m) => m.id !== p.mesaId)} aoFechar={() => setDialogo(null)}
           aoEscolher={(m) => { setDialogo(null); void executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/transferir`, { mesaDestinoId: m.id, motivo: null, rowVersion: p.rowVersion }), `Pedido transferido para a mesa ${m.nome}.`) }} />
+      )}
+      {dialogo?.tipo === 'separar' && p && (
+        <DialogoSepararConta pedido={p} mesas={mesasPosto} podeOutraMesa={tem('pos.transferir-mesa')} aoFechar={() => setDialogo(null)}
+          aoSeparar={(r, mesa) => {
+            void abertos.recarregar()
+            if (mesa) {
+              pedidoActual.current = r.origem
+              setPedido(r.origem)
+              setDialogo(null)
+              avisos.sucesso(`Produtos passados para a mesa ${mesa.nome}.`)
+              return
+            }
+            // Conta à parte: abre-se logo o pagamento; depois de paga, o ecrã volta à mesa de origem.
+            // Já no ecrã: o aviso em tempo real da conta de origem (chega durante a separação) não a pode trazer de volta.
+            contaDeOrigem.current = r.origem.id
+            pedidoNoEcra.current = r.destino.id
+            pedidoActual.current = r.destino
+            setPedido(r.destino)
+            setDialogo({ tipo: 'pagamento' })
+            avisos.sucesso(`Conta à parte ${r.destino.numero}: ${formatarMoeda(r.destino.total)}. Fica na mesa ${r.origem.mesaNome}: ${formatarMoeda(r.origem.total)}.`)
+          }} />
       )}
       {dialogo?.tipo === 'passar-mesa' && p && (
         <DialogoPassarMesa pedido={p} aoFechar={() => setDialogo(null)}
@@ -740,7 +765,7 @@ export function PaginaPos() {
         <FormRecibo titulo="Pagamento de Fatura" aoFechar={() => setDialogo(null)} aoEmitir={(id) => { setDialogo(null); void imprimirReciboFatura(id) }} />
       )}
       {dialogo?.tipo === 'pagamento' && p && (
-        <ModalPagamento pedido={p} aoFechar={() => setDialogo(null)} gorjetas={publicas.dados?.gorjetas ?? false}
+        <ModalPagamento pedido={p} aoFechar={() => { contaDeOrigem.current = null; setDialogo(null) }} gorjetas={publicas.dados?.gorjetas ?? false}
           aoMudarRecebido={(recebido, gorjeta) => { setRecebidoVisor(recebido); setGorjetaVisor(gorjeta ?? 0) }}
           aoPagar={(actualizado) => {
             pedidoActual.current = actualizado // já fechado: sair dele não envia nada
@@ -752,7 +777,12 @@ export function PaginaPos() {
               avisos.sucesso(`Pedido ${actualizado.numero} pago. ${documentoVenda(actualizado.reciboNumero)}.`)
               void imprimirReciboNoPosto(actualizado)
               // Balcão: o ecrã fica logo pronto para a venda seguinte.
-              if (actualizado.tipo === 'Balcao') void iniciarBalcao()
+              if (contaDeOrigem.current) {
+                const origem = contaDeOrigem.current
+                contaDeOrigem.current = null
+                void abrirPedido(origem)
+              }
+              else if (actualizado.tipo === 'Balcao') void iniciarBalcao()
             }
             else avisos.sucesso(`Pagamento registado. Em dívida: ${formatarMoeda(actualizado.emDivida)}.`)
           }} />

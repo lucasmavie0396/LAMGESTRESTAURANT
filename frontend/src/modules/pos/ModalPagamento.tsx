@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, Plus, Trash2 } from 'lucide-react'
+import { Loader2, Minus, Plus, Trash2, Users } from 'lucide-react'
 import { LeituraCartaoTelemovel } from '../../components/LeituraCartaoTelemovel'
 import { api, ErroApi, novaChaveIdempotencia } from '../../api/cliente'
 import { Alerta, Carregando, Modal } from '../../components/ui'
@@ -12,6 +12,7 @@ import { SeletorCliente } from '../facturacao/FormDocumento'
 import { imprimeNoPda, lerComCamara, temCamara } from '../../utils/pda'
 import { formatarMoeda } from '../../utils/formatar'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
+import { guardarPartes, partesGuardadas, valorParte, valorUltimaParte } from './divisao'
 
 interface Linha {
   chave: number
@@ -69,6 +70,16 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
   // o botão «Confirmar» ficava activo um desenho antes da chave nova, e uma repetição podia sair com outra chave).
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a chave depende de as linhas mudarem, não do seu conteúdo
   const chave = useMemo(() => novaChaveIdempotencia(), [linhas])
+
+  // «Dividir em partes iguais»: quantas partes faltam pagar (as que ficaram guardadas neste posto, ou as pessoas da mesa).
+  const [partes, setPartes] = useState(() => partesGuardadas(pedido.id) ?? Math.max(2, pedido.numeroPessoas || 0))
+  const [aDividir, setADividir] = useState(false)
+  const parte = valorParte(pedido.emDivida, partes)
+  const ultima = valorUltimaParte(pedido.emDivida, partes)
+  const pagarParte = () => {
+    setADividir(true)
+    setLinhas((ls) => [{ ...ls[0], valor: parte.toFixed(2), recebido: '', gorjeta: '', respostaGorjeta: null }])
+  }
 
   const alterar = (chaveLinha: number, dados: Partial<Linha>) => setLinhas((ls) => ls.map((l) => (l.chave === chaveLinha ? { ...l, ...dados } : l)))
 
@@ -140,6 +151,9 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
         },
         { 'Idempotency-Key': chave },
       )
+      // Uma parte paga: na próxima vez faltam menos partes (conta paga, esquece-se).
+      if (actualizado.estado !== 'Aberto') guardarPartes(pedido.id, null)
+      else if (aDividir && soma === parte) guardarPartes(pedido.id, partes > 1 ? partes - 1 : null)
       aoPagar(actualizado)
     } catch (e) {
       // Erro de rede: a chave mantém-se, para que repetir não duplique os pagamentos.
@@ -173,6 +187,26 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
             <div><p className="text-slate-500">Pago</p><p className="font-semibold">{formatarMoeda(pedido.totalPago)}</p></div>
             <div><p className="text-slate-500">Em dívida</p><p className="text-lg font-bold text-primaria-700">{formatarMoeda(pedido.emDivida)}</p></div>
           </div>
+
+          {!aCredito && pedido.emDivida > 0.01 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm" aria-label="Dividir em partes iguais">
+              <Users className="h-4 w-4 text-slate-500" aria-hidden />
+              <span className="font-medium">Dividir em partes iguais</span>
+              <div className="flex items-center gap-1">
+                <button type="button" className="btn-secundario h-9 w-9 p-0" aria-label="Menos uma parte" disabled={partes <= 1} onClick={() => setPartes((n) => n - 1)}>
+                  <Minus className="h-4 w-4" aria-hidden />
+                </button>
+                <span className="w-8 text-center font-semibold tabular-nums" data-testid="partes">{partes}</span>
+                <button type="button" className="btn-secundario h-9 w-9 p-0" aria-label="Mais uma parte" disabled={partes >= 50} onClick={() => setPartes((n) => n + 1)}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
+              <span className="flex-1 text-slate-600" data-testid="valor-parte">
+                {partes === 1 ? formatarMoeda(parte) : `${partes} × ${formatarMoeda(parte)}${ultima !== parte ? ` (a última ${formatarMoeda(ultima)})` : ''}`}
+              </span>
+              <button type="button" className="btn-secundario" onClick={pagarParte}>Pagar uma parte</button>
+            </div>
+          )}
 
           <ol className="space-y-3">
             {calculadas.map((l, n) => (
@@ -275,7 +309,7 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
             <div><p className="text-slate-500">Troco</p><p className="text-lg font-bold text-green-700">{formatarMoeda(trocoTotal)}</p></div>
           </div>
           {erroLocal && <p className="text-sm text-amber-700">{erroLocal}</p>}
-          <p className="text-xs text-slate-500">Para dividir a conta, pague só uma parte; o resto pode ser pago depois.</p>
+          <p className="text-xs text-slate-500">Para dividir a conta, pague só uma parte (ou use «Dividir em partes iguais»); o resto pode ser pago depois. Para separar produtos: «Separar a conta» no menu da conta.</p>
           {sessao.dados && <p className="text-xs text-slate-500">Sessão de caixa n.º {sessao.dados.id} · {sessao.dados.terminal}</p>}
         </div>
       )}

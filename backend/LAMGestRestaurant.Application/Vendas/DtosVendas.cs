@@ -97,7 +97,9 @@ public record PedidoResumo(
     int ItensPorEnviar,
     int ItensProntos,
     DateTime CriadoEmUtc,
-    string? NomeEntrega = null);
+    string? NomeEntrega = null,
+    /// <summary>Observações da conta (ex.: «Separada da mesa 5 (conta P-12)»).</summary>
+    string? Observacoes = null);
 
 public record NovoItem(
     [Range(1, int.MaxValue, ErrorMessage = "Produto inválido.")] int ProdutoId,
@@ -249,3 +251,24 @@ public record ReciboDto(
     IReadOnlyList<PagamentoDto> Pagamentos,
     string Moeda,
     string? Rodape);
+
+/// <summary>Produto (linha da conta) e quantidade a separar; menos do que a linha tem divide-a em duas.</summary>
+public record LinhaSeparar(
+    [Range(1, int.MaxValue, ErrorMessage = "Produto inválido.")] int ItemId,
+    [Range(typeof(decimal), "0.001", "999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "A quantidade deve estar entre 0,001 e 999.")] decimal Quantidade);
+
+/// <summary>
+/// «Separar a conta»: os produtos escolhidos saem desta conta de mesa para uma conta à parte, sem mesa, para pagar já
+/// (<paramref name="MesaDestinoId"/> vazio), ou para outra mesa (livre: conta nova; ocupada: entram na conta dela).
+/// </summary>
+public record SepararConta(
+    [Required(ErrorMessage = "Escolha os produtos a separar.")]
+    [MinLength(1, ErrorMessage = "Escolha os produtos a separar.")] IReadOnlyList<LinhaSeparar> Linhas,
+    int? MesaDestinoId,
+    [StringLength(1000)] string? Motivo,
+    byte[]? RowVersion,
+    int? TerminalId = null);
+
+/// <summary>As duas contas depois de separar: a de origem (com o que ficou) e a que recebeu os produtos.</summary>
+public record ResultadoSeparacao(PedidoDto Origem, PedidoDto Destino);

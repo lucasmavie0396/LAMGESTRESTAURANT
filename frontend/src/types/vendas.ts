@@ -109,6 +109,20 @@ export interface PedidoResumo {
   itensPorEnviar: number
   itensProntos: number
   criadoEmUtc: string
+  /** Observações da conta (ex.: «Separada da mesa 5 (conta P-12)»). */
+  observacoes?: string | null
+}
+
+/** Produto (linha da conta) e quantidade a separar. */
+export interface LinhaSeparar {
+  itemId: number
+  quantidade: number
+}
+
+/** As duas contas depois de «Separar a conta»: a de origem e a que recebeu os produtos. */
+export interface ResultadoSeparacao {
+  origem: Pedido
+  destino: Pedido
 }
 
 export interface ReciboLinha {

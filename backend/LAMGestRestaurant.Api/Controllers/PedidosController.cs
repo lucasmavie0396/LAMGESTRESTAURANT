@@ -102,6 +102,18 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     [ExigePermissao(Permissoes.PosTransferirMesa)]
     public Task<PedidoDto> Juntar(int id, JuntarPedidos dados) => pedidos.JuntarAsync(id, dados);
 
+    /// <summary>
+    /// «Separar a conta»: produtos escolhidos (ou parte da quantidade) passam para uma conta à parte, sem mesa, para pagar já,
+    /// ou para outra mesa (exige transferir mesas). Reenvios com o mesmo Idempotency-Key não criam outra conta.
+    /// </summary>
+    [HttpPost("{id:int}/separar")]
+    [ExigePermissao(Permissoes.PosUsar)]
+    public async Task<ActionResult<ResultadoSeparacao>> Separar(int id, SepararConta dados, [FromHeader(Name = CabecalhoIdempotencia)] string? chave)
+    {
+        var (resultado, criada) = await pedidos.SepararAsync(id, dados, chave);
+        return criada ? StatusCode(StatusCodes.Status201Created, resultado) : Ok(resultado);
+    }
+
     /// <summary>«Fechar sem pedido»: conta sem nada enviado nem pago; sem motivo nem anulação (fica «Descartado»).</summary>
     [HttpPost("{id:int}/descartar")]
     [ExigePermissao(Permissoes.PosUsar)]

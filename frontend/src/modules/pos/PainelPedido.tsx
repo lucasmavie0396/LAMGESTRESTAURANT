@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRightLeft, ChefHat, Ban, Coffee, Ellipsis, MessageSquare, Minus, Percent, Plus, Printer, ReceiptText, Trash2, Undo2, UserCheck, UserRound, Wallet, X, XCircle } from 'lucide-react'
+import { ArrowRightLeft, ChefHat, Ban, Coffee, Ellipsis, MessageSquare, Minus, Percent, Plus, Printer, ReceiptText, Scissors, Trash2, Undo2, UserCheck, UserRound, Wallet, X, XCircle } from 'lucide-react'
 import { Etiqueta } from '../../components/ui'
 import type { EstadoItemCozinha, Pedido, PedidoItem } from '../../types/api'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
@@ -25,6 +25,8 @@ export interface AccoesPedido {
   enviarCozinha: () => void
   desconto: () => void
   transferir: () => void
+  /** «Separar a conta»: parte dos produtos para uma conta à parte (pagar já) ou para outra mesa. */
+  separar: () => void
   passarMesa: () => void
   pagar: () => void
   cancelarPedido: () => void
@@ -57,6 +59,9 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
   const bloqueado = aGravar || !podeGravar
   const mesa = pedido?.tipo === 'Mesa'
   // Nada enviado nem pago: a conta fecha-se sem pedido (sem anulação); depois de enviar, só «Cancelar pedido».
+  // Separar só faz sentido com mais de uma unidade na conta (ou uma linha de peso, que se divide).
+  const activosConta = pedido?.itens.filter((i) => !i.cancelado) ?? []
+  const podeSeparar = activosConta.length > 1 || activosConta.some((i) => i.quantidade > 1)
   const semEnvios = !!pedido && pedido.totalPago === 0 && pedido.itens.every((i) => i.estadoCozinha === 'NaoEnviado')
 
   // Opções menos usadas: no menu «⋯» do topo, para a lista do pedido ter mais espaço (ecrãs de 1024x768).
@@ -68,6 +73,8 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
       dica: 'Volta a imprimir nos centros de produção o que já foi enviado' } : null,
     permissoes.desconto ? { texto: 'Desconto', icone: <Percent className="h-4 w-4" />, accao: accoes.desconto, desactivada: bloqueado || pedido.subtotal === 0 } : null,
     permissoes.transferir && mesa ? { texto: 'Transferir', icone: <ArrowRightLeft className="h-4 w-4" />, accao: accoes.transferir, desactivada: bloqueado } : null,
+    mesa && podeSeparar ? { texto: 'Separar a conta', icone: <Scissors className="h-4 w-4" />, accao: accoes.separar, desactivada: bloqueado,
+      dica: 'Parte dos produtos para uma conta à parte (pagar já) ou para outra mesa' } : null,
     permissoes.passarMesa && mesa ? { texto: 'Passar mesa', icone: <UserCheck className="h-4 w-4" />, accao: accoes.passarMesa, desactivada: bloqueado,
       dica: 'Passar a mesa a outro responsável (ex.: mudança de turno)' } : null,
     null,

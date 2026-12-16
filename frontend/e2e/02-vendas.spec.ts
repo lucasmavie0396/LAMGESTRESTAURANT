@@ -91,6 +91,7 @@ test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Deliver
   const painel = page.getByLabel('Pedido actual')
   await expect(painel.getByText(`Mesa ${mesa.nome} (novo)`)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mesa', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await mostrarTodosProdutos(page)
   await expect(page.getByRole('button', { name: /Frango B/ })).toBeVisible()
 
   // Take Away pelo endereço (como a partir de outro ecrã): pede o contacto e começa a venda.
@@ -878,4 +879,57 @@ test('conta sem nada enviado: fechar sem pedido liberta a mesa; ao sair do pedid
     const r = await page.request.post(`/api/pedidos/${pedido.id}/cancelar`, { data: { motivo: 'Teste E2E', rowVersion: pedido.rowVersion } })
     expect(r.ok(), await r.text()).toBeTruthy()
   }
+})
+
+test('separar a conta: parte dos produtos numa conta à parte paga logo, e o resto em partes iguais', async ({ page }) => {
+  test.setTimeout(240_000)
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const { mesa, zona } = await prepararRestaurante(page.request, 'SC', false)
+  const terminais = await (await page.request.get('/api/terminais')).json() as { id: number; sessaoAbertaId: number | null }[]
+  let terminal = terminais.find((t) => t.sessaoAbertaId)?.id
+  if (!terminal) {
+    terminal = (await criar<{ id: number }>(page.request, '/api/terminais', { nome: 'Caixa Separar', descricao: null })).id
+    await abrirSessaoCaixa(page.request, terminal)
+  }
+  await page.evaluate((id) => localStorage.setItem('lamgest.terminalId', String(id)), terminal)
+  const painel = page.getByLabel('Pedido actual')
+
+  // Mesa com 3 frangos (1351,50).
+  await page.goto('/pos')
+  await page.getByRole('button', { name: 'Mesa', exact: true }).click()
+  await escolherMesaNaZona(page.getByRole('dialog'), zona, new RegExp(`^${mesa.nome}`))
+  await mostrarTodosProdutos(page)
+  await page.getByRole('button', { name: /Frango SC/ }).click()
+  await expect(painel.getByRole('button', { name: /^Pagar 450,50/ })).toBeVisible({ timeout: 90_000 })
+  for (const total of ['901,00', '1351,50']) {
+    await painel.getByRole('button', { name: 'Aumentar Frango SC' }).click()
+    await expect(painel.getByRole('button', { name: new RegExp(`^Pagar ${total}`) })).toBeVisible({ timeout: 30_000 })
+  }
+
+  // Um frango sai para uma conta à parte: abre logo o pagamento dela; paga, o ecrã volta à mesa com o resto.
+  await painel.getByRole('button', { name: 'Mais opções do pedido' }).click()
+  await page.getByRole('menuitem', { name: 'Separar a conta' }).click()
+  const separar = page.getByRole('dialog')
+  await separar.getByRole('button', { name: 'Mais Frango SC' }).click()
+  await expect(separar.getByLabel('Frango SC a separar')).toHaveText('1 / 3')
+  await separar.getByRole('button', { name: 'Separar e pagar' }).click()
+  await expect(page.getByText(/Conta à parte [A-Z]+-[\d-]+: 450,50 MT\. Fica na mesa/)).toBeVisible({ timeout: 30_000 })
+  const pagamento = page.getByRole('dialog')
+  await pagamento.getByRole('button', { name: /^Confirmar 450,50/ }).click()
+  await expect(page.getByText(/pago\. Venda a dinheiro VD-\d{4}-\d{6}/)).toBeVisible({ timeout: 30_000 })
+  await expect(painel.getByRole('button', { name: /^Pagar 901,00/ })).toBeVisible({ timeout: 30_000 })
+  await expect(painel.getByText(`Mesa ${mesa.nome}`)).toBeVisible()
+
+  // O resto em 2 partes iguais: a primeira deixa 450,50 em dívida; na seguinte falta 1 parte, que fecha a conta.
+  await painel.getByRole('button', { name: /^Pagar 901,00/ }).click()
+  await expect(pagamento.getByTestId('partes')).toHaveText('2')
+  await pagamento.getByRole('button', { name: 'Pagar uma parte' }).click()
+  await pagamento.getByRole('button', { name: /^Confirmar 450,50/ }).click()
+  await expect(page.getByText('Pagamento registado. Em dívida: 450,50 MT.')).toBeVisible({ timeout: 30_000 })
+  await painel.getByRole('button', { name: /^Pagar 450,50/ }).click()
+  await expect(pagamento.getByTestId('partes')).toHaveText('1')
+  await pagamento.getByRole('button', { name: /^Confirmar 450,50/ }).click()
+  await expect(page.getByText(/pago\. Venda a dinheiro VD-\d{4}-\d{6}/).last()).toBeVisible({ timeout: 30_000 })
+  await expect.poll(async () => ((await (await page.request.get(`/api/mesas/${mesa.id}`)).json()) as { estado: string }).estado).toBe('Livre')
 })

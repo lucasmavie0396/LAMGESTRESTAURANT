@@ -97,7 +97,7 @@ public partial class ServicoPedidos
                 p.Itens.Count(i => !i.Cancelado),
                 p.Itens.Count(i => !i.Cancelado && i.EstadoCozinha == EstadoItemCozinha.NaoEnviado),
                 p.Itens.Count(i => !i.Cancelado && i.EstadoCozinha == EstadoItemCozinha.Pronto),
-                p.CriadoEmUtc, p.NomeEntrega))
+                p.CriadoEmUtc, p.NomeEntrega, p.Observacoes))
             .ToListAsync(ct);
         return new Pagina<PedidoResumo>(itens, total, pagina, tamanho);
     }
