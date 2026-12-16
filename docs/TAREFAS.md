@@ -952,3 +952,11 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Continua a partir de «A iniciar o serviço…», sem repetir os passos anteriores; o assistente fica com a porta nova e avisa os postos/tablets
 - [x] Testes (`DiagnosticoArranqueTests`)
 - [ ] Ver o ecrã numa falha real (SQL parado, porta ocupada)
+
+## Tablets voltam sozinhos depois de um corte de energia (16/12/2026)
+- [x] Causa: depois do corte o SQL Server recupera a base antes de aceitar ligações; `/api/saude` responde 503 e a app dizia «Não foi possível ligar ao servidor… Verifique a rede Wi-Fi» e não voltava a tentar
+- [x] App de venda: com 503 diz que o servidor está ligado e a base de dados ainda não está pronta (e não vai pela VPN); sem servidor volta a tentar sozinha de 10 em 10 segundos (pára ao abrir «Ligação ao servidor»)
+- [x] Setup: o serviço LAMGest depende do SQL Server local (arranca depois dele; sem dependência se o SQL Server for noutro computador) e o SQL Server fica em arranque automático
+- [x] INSTALACAO_LAN.md: IP fixo fora da gama do DHCP, servidor por cabo ou Wi-Fi para todos os utilizadores, BIOS «Restore on AC power loss», UPS
+- [x] Testes do instalador (`DiagnosticoArranqueTests`)
+- [ ] Compilar a app (GitHub Actions, depois do push) e experimentar num corte real

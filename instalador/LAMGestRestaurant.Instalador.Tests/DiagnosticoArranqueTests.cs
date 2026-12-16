@@ -155,4 +155,12 @@ public class DiagnosticoArranqueTests
         Assert.Null(DiagnosticoArranque.ServicoSqlLocal(@"OUTRO\SQLEXPRESS", "SRV"));
         Assert.Null(DiagnosticoArranque.ServicoSqlLocal("192.168.1.20", "SRV"));
     }
+
+    [Fact]
+    public void Servico_depende_do_sql_server_local_que_existe()
+    {
+        Assert.Equal("MSSQL$SQLEXPRESS", InstalacaoServidor.DependenciaSql(@".\SQLEXPRESS", "SRV", s => s == "MSSQL$SQLEXPRESS"));
+        Assert.Null(InstalacaoServidor.DependenciaSql(@".\SQLEXPRESS", "SRV", _ => false)); // serviço inexistente: o LAMGest não arrancaria
+        Assert.Null(InstalacaoServidor.DependenciaSql(@"OUTRO\SQLEXPRESS", "SRV", _ => true)); // SQL Server noutro computador
+    }
 }

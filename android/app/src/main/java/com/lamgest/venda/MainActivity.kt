@@ -46,6 +46,23 @@ class MainActivity : ComponentActivity() {
         vigia = null
     }
 
+    // Sem servidor (ex.: depois de um corte de energia, enquanto o servidor e a base de dados arrancam) a app volta a tentar
+    // sozinha, para os tablets voltarem sem ninguém lhes mexer.
+    private var repeticao: Runnable? = null
+
+    private fun pararRepeticao() {
+        repeticao?.let { relogio.removeCallbacks(it) }
+        repeticao = null
+    }
+
+    private fun repetirMaisTarde() {
+        pararRepeticao()
+        repeticao = Runnable { repeticao = null; if (!aEmparelhar) arrancar() }.also { relogio.postDelayed(it, REPETIR_MS) }
+    }
+
+    /** O servidor respondeu, mas sem base de dados (503 em /api/saude): está ligado, a base ainda não está pronta. */
+    @Volatile private var semBaseDados = false
+
     // Leitura pela câmara (QR code ou código de barras) pedida pela página; o texto lido volta no evento «lamgest-codigo».
     private val leitor = registerForActivityResult(ScanContract()) { resultado ->
         val texto = resultado.contents ?: return@registerForActivityResult
@@ -81,6 +98,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         pararVigia()
+        pararRepeticao()
         impressora.desligar()
         web?.destroy()
         super.onDestroy()
@@ -97,6 +115,7 @@ class MainActivity : ComponentActivity() {
 
     private fun arrancar() {
         pararVigia()
+        pararRepeticao()
         if (!config.emparelhado) {
             abrirEmparelhamento()
             return
@@ -120,9 +139,12 @@ class MainActivity : ComponentActivity() {
                     mostrarMensagem(recusa)
                 } else if (base == null) {
                     mostrarMensagem(
-                        if (config.servidorExterno.isEmpty()) "Não foi possível ligar ao servidor$loja ${config.servidor}. Verifique a rede Wi-Fi."
-                        else "Não foi possível ligar ao servidor$loja, nem pela rede da loja nem pela VPN. Verifique o Wi-Fi ou os dados móveis e a VPN.",
+                        (if (semBaseDados) "O servidor$loja está ligado, mas a base de dados ainda não está pronta (por exemplo, a arrancar depois de um corte de energia)."
+                        else if (config.servidorExterno.isEmpty()) "Não foi possível ligar ao servidor$loja ${config.servidor}. Verifique a rede Wi-Fi e se o servidor está ligado."
+                        else "Não foi possível ligar ao servidor$loja, nem pela rede da loja nem pela VPN. Verifique o Wi-Fi ou os dados móveis e a VPN.") +
+                            "\n\nA app volta a tentar sozinha de ${REPETIR_MS / 1000} em ${REPETIR_MS / 1000} segundos.",
                     )
+                    repetirMaisTarde()
                 } else {
                     if (base != config.servidor) Toast.makeText(this, "Ligado pela VPN$loja", Toast.LENGTH_SHORT).show()
                     abrirVenda(base)
@@ -136,6 +158,7 @@ class MainActivity : ComponentActivity() {
      * Na rede do restaurante, actualiza o endereço externo que o servidor indica (vazio = acesso externo desligado).
      */
     private fun escolherServidor(): String? {
+        semBaseDados = false
         LamgestApp.prenderAoWifi(true)
         passarParaHttps()
         // Lojas recebidas de outra loja (aparelho de gestor) só têm o endereço da VPN.
@@ -144,6 +167,8 @@ class MainActivity : ComponentActivity() {
             if (config.gestor) importarLojas(config.servidor)
             return config.servidor
         }
+        // O servidor da loja respondeu sem base de dados: está nesta rede, não vale a pena ir pela VPN.
+        if (semBaseDados) return null
         val externo = config.servidorExterno
         if (externo.isEmpty()) return null
         LamgestApp.prenderAoWifi(false)
@@ -211,7 +236,9 @@ class MainActivity : ComponentActivity() {
         try {
             ligacao.connectTimeout = espera
             ligacao.readTimeout = espera
-            ligacao.responseCode in 200..299
+            val codigo = ligacao.responseCode
+            if (codigo == 503) semBaseDados = true
+            codigo in 200..299
         } finally {
             ligacao.disconnect()
         }
@@ -268,6 +295,7 @@ class MainActivity : ComponentActivity() {
     private var aEmparelhar = false
 
     private fun abrirEmparelhamento(mensagem: String? = null) {
+        pararRepeticao()
         aEmparelhar = true
         startActivity(Intent(this, EmparelharActivity::class.java).apply { if (mensagem != null) putExtra(EmparelharActivity.EXTRA_MENSAGEM, mensagem) })
     }
@@ -401,6 +429,9 @@ class MainActivity : ComponentActivity() {
 
         /** Pela VPN e com dados móveis lentos, o sistema (≈0,5 MB) pode demorar; depois disto é erro. */
         const val ESPERA_PAGINA_MS = 40_000L
+
+        /** Intervalo entre tentativas automáticas quando o servidor não responde. */
+        const val REPETIR_MS = 10_000L
 
         /** O sistema apareceu: o React já desenhou alguma coisa dentro de #root. */
         const val SCRIPT_PRONTA = "(function(){var r=document.getElementById('root');return !!(r&&r.childElementCount>0);})()"

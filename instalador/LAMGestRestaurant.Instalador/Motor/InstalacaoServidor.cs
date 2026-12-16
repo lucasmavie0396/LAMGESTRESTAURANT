@@ -356,6 +356,17 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
         await Processos.ExigirAsync("sc.exe", "description", NomeServico, "Servidor do LAMGest Restaurant (aplicação web, API e tempo real).");
         await Processos.ExigirAsync("sc.exe", "failure", NomeServico, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000");
 
+        // Depois de um corte de energia o SQL Server local recupera a base antes de aceitar ligações: o LAMGest arranca depois
+        // dele e o SQL Server arranca sempre com o Windows. Servidor SQL noutro computador: sem dependência («/» retira-a).
+        var servicoSql = DependenciaSql(o.Sql.Instancia, Environment.MachineName, nome => ServiceController.GetServices().Any(s => s.ServiceName == nome));
+        await Processos.ExigirAsync("sc.exe", "config", NomeServico, "depend=", servicoSql ?? "/");
+        if (servicoSql is not null)
+        {
+            using var sql = new ServiceController(servicoSql);
+            if (sql.StartType != ServiceStartMode.Automatic)
+                await Processos.ExigirAsync("sc.exe", "config", servicoSql, "start=", "auto");
+        }
+
         // Só valores sem segredos: a connection string fica no ficheiro protegido indicado por LAMGEST_CONFIG.
         using var chave = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{NomeServico}", writable: true)
             ?? throw new InvalidOperationException("Serviço criado mas sem chave no registo.");
@@ -446,6 +457,10 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
         await Processos.ExigirAsync("netsh", "advfirewall", "firewall", "add", "rule", $"name={nome}", "dir=in", "action=allow",
             "protocol=TCP", $"localport={porta}", "profile=any", $"remoteip={RemotosFirewall(TemRadmin())}");
     }
+
+    /// <summary>Serviço do SQL Server local de que o LAMGest depende (null: instância noutro computador ou serviço inexistente).</summary>
+    internal static string? DependenciaSql(string instancia, string nomeComputador, Func<string, bool> existe) =>
+        DiagnosticoArranque.ServicoSqlLocal(instancia, nomeComputador) is { } servico && existe(servico) ? servico : null;
 
     /// <summary>
     /// Sem internet o Windows classifica a rede como «pública»: a regra vale em todos os perfis, mas só para a rede local e para
