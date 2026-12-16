@@ -972,3 +972,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Causa: a conta do serviço (login `lamgest_servico` ou conta virtual) só tinha `db_datareader`/`db_datawriter`; o `BACKUP DATABASE` do `ServicoProducao` falhava com «BACKUP DATABASE permission denied» e nada era apagado
 - [x] Setup e configurador dão também `db_backupoperator` à conta do serviço (em cada instalação/actualização); servidores já instalados ficam certos ao correr o Setup novo
 - [x] Neste servidor: `db_backupoperator` dado ao `lamgest_servico` e verificado com uma cópia COPY_ONLY para NUL em nome dele
+
+## Relatórios de análise: comparação, engenharia do menu e custo teórico × real (16/12/2026)
+- [x] Comparação: vendas, contas, valor médio, média por dia, descontos, receita sem IVA, custo, margem (variação em pontos), gorjetas e estornos contra o período anterior (mesmo número de dias) ou as mesmas datas do ano anterior; por categoria, tipo de venda, método de pagamento e os 30 produtos mais vendidos de cada período
+- [x] Engenharia do menu: cada prato pago classificado dentro da sua categoria (popular = mix ≥ 70% da parte igual; margem alta = margem por unidade ≥ média da categoria) em Estrela, Cavalo de batalha, Quebra-cabeça e Cão, com o que fazer; pratos sem custo ficam fora e com aviso; filtros por categoria e classe
+- [x] Custo teórico e real (relatórios de stock): por artigo, o que as fichas técnicas mandaram sair (vendas e consumo interno) contra o que saiu (perdas, acertos dos inventários e ajustes), em quantidade e valor, com o desvio e a percentagem da receita; aviso sem inventário no período; filtro por armazém
+- [x] Documentos imprimíveis (talão e A4) dos três (a comparação em duas versões: período anterior e ano anterior), exportação CSV/Excel e traduções inglesas
+- [x] Testes: backend (`RelatoriosAnaliseTests`), Vitest (`RelatoriosAnaliseVista.test.tsx`) e E2E (`03-gestao`)

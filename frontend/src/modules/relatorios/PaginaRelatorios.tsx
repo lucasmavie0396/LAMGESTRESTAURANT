@@ -5,7 +5,7 @@ import { api } from '../../api/cliente'
 import { DialogoImprimir } from '../../components/DialogoImprimir'
 import { useSessao } from '../../contexts/SessaoContext'
 import { useDados } from '../../hooks/useDados'
-import type { Armazem, Cliente, ConfiguracoesPublicas, TipoDocumentoRelatorio } from '../../types/api'
+import type { Armazem, BaseComparacao, Cliente, ConfiguracoesPublicas, TipoDocumentoRelatorio } from '../../types/api'
 import { RelatorioAcompanhamentosVista, RelatorioExistenciasVista, RelatorioTransferenciasVista } from './RelatoriosArmazemVista'
 import { hojeComercialIso, hojeIso, somarDias } from '../../utils/datas'
 import { SeletorCliente } from '../facturacao/FormDocumento'
@@ -23,11 +23,14 @@ import { RelatorioImpostosVista } from './RelatorioImpostosVista'
 import { RelatorioListaVendasVista } from './RelatorioListaVendasVista'
 import { RelatorioStockVista } from './RelatorioStockVista'
 import { RelatorioVendasVista } from './RelatorioVendasVista'
+import { BASES_COMPARACAO } from './analise'
+import { ComparacaoVista, CustoRealVista, EngenhariaMenuVista } from './RelatoriosAnaliseVista'
 import { intervalo, type Periodo } from './formato'
 
 type Tipo = 'vendas' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'anulacoes' | 'gorjetas' | 'consumo' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
+  | 'engenharia' | 'comparacao' | 'custoReal'
 /** Separadores com o filtro de armazém. */
-const COM_ARMAZEM: Tipo[] = ['stock', 'existencias', 'transferencias']
+const COM_ARMAZEM: Tipo[] = ['stock', 'existencias', 'transferencias', 'custoReal']
 type ClienteEscolhido = Pick<Cliente, 'id' | 'nome' | 'nuit'>
 
 const VENDAS = ['relatorios.vendas']
@@ -51,6 +54,8 @@ const VISTAS_OPERACAO: { vista: VistaOperacao; titulo: string; documento: TipoDo
 const TIPOS: { tipo: Tipo; titulo: string; permissoes: string[]; nota: string }[] = [
   { tipo: 'vendas', titulo: 'Vendas', permissoes: VENDAS, nota: 'Vendas = pedidos pagos; estornos à parte.' },
   { tipo: 'acompanhamentos', titulo: 'Acompanhamentos', permissoes: VENDAS, nota: 'Acompanhamentos escolhidos nos pratos pagos.' },
+  { tipo: 'comparacao', titulo: 'Comparação', permissoes: VENDAS, nota: 'Vendas deste período contra o anterior ou o mesmo do ano passado.' },
+  { tipo: 'engenharia', titulo: 'Engenharia do menu', permissoes: VENDAS, nota: 'Cada prato pela popularidade e pela margem, dentro da sua categoria.' },
   { tipo: 'lista', titulo: 'Lista de vendas', permissoes: VENDAS, nota: 'Venda a venda, com filtros.' },
   { tipo: 'clientes', titulo: 'Clientes', permissoes: VENDAS, nota: 'Só as vendas com cliente associado no POS.' },
   { tipo: 'contas', titulo: 'Contas correntes', permissoes: CONTAS, nota: 'Facturas a crédito, recibos e notas de crédito pela data de emissão.' },
@@ -68,6 +73,7 @@ const TIPOS: { tipo: Tipo; titulo: string; permissoes: string[]; nota: string }[
   { tipo: 'stock', titulo: 'Stock e compras', permissoes: STOCK, nota: 'Movimentos pela data do movimento; o valor do stock é o actual.' },
   { tipo: 'existencias', titulo: 'Existências por armazém', permissoes: STOCK, nota: 'Saldos de hoje (o período não se aplica).' },
   { tipo: 'transferencias', titulo: 'Transferências', permissoes: STOCK, nota: 'Transferências entre armazéns pela data.' },
+  { tipo: 'custoReal', titulo: 'Custo teórico e real', permissoes: STOCK, nota: 'O que as fichas técnicas mandam sair contra o que saiu (perdas e inventários) pela data.' },
 ]
 
 /** Documentos imprimíveis (talão 80/58 mm ou A4) de cada separador. */
@@ -83,6 +89,8 @@ const DOCUMENTOS: [Tipo, TipoDocumentoRelatorio, string[]][] = [
   ...VISTAS_OPERACAO.map((v): [Tipo, TipoDocumentoRelatorio, string[]] => ['operacao', v.documento, VENDAS]),
   ['stock', 'Stock', STOCK], ['existencias', 'Existencias', STOCK], ['transferencias', 'Transferencias', STOCK],
   ['acompanhamentos', 'Acompanhamentos', VENDAS],
+  ['engenharia', 'EngenhariaMenu', VENDAS], ['comparacao', 'ComparacaoPeriodo', VENDAS], ['comparacao', 'ComparacaoAno', VENDAS],
+  ['custoReal', 'CustoReal', STOCK],
 ]
 
 const DOCUMENTO_DA_VISTA: Record<VistaContas, TipoDocumentoRelatorio> = { facturas: 'FacturasCredito', historico: 'HistoricoCliente', extrato: 'ExtratoCliente' }
@@ -125,9 +133,11 @@ export function PaginaRelatorios() {
     .sort((a, b) => Number(b[0] === actual?.tipo) - Number(a[0] === actual?.tipo))
     .map(([, d]) => d)
   const vistaOperacao = VISTAS_OPERACAO.find((v) => v.vista === parametros.get('vista'))?.vista ?? 'horas'
+  const baseComparacao: BaseComparacao = BASES_COMPARACAO.find((b) => b.base === parametros.get('base'))?.base ?? 'PeriodoAnterior'
   const tipoInicial = actual?.tipo === 'contas' ? DOCUMENTO_DA_VISTA[vista]
     : actual?.tipo === 'operacao' ? VISTAS_OPERACAO.find((v) => v.vista === vistaOperacao)!.documento
-    : actual?.tipo === 'adiantamentos' ? (cliente ? 'ExtratoAdiantamentos' : 'Adiantamentos') : undefined
+    : actual?.tipo === 'adiantamentos' ? (cliente ? 'ExtratoAdiantamentos' : 'Adiantamentos')
+    : actual?.tipo === 'comparacao' ? (baseComparacao === 'AnoAnterior' ? 'ComparacaoAno' : 'ComparacaoPeriodo') : undefined
   const precisaCliente = actual?.tipo === 'contas' && VISTAS_CONTAS.some((v) => v.vista === vista && v.precisaCliente)
   // Relatório dos Cartões Evento só de um caixa (?caixa=ID); o documento impresso segue o mesmo filtro.
   const caixaCartoes = actual?.tipo === 'cartoes' ? Number(parametros.get('caixa')) || null : null
@@ -194,6 +204,16 @@ export function PaginaRelatorios() {
           ))}
         </div>
       )}
+      {actual?.tipo === 'comparacao' && (
+        <div role="radiogroup" aria-label="Comparar com" className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 print:hidden">
+          {BASES_COMPARACAO.map((b) => (
+            <button key={b.base} type="button" role="radio" aria-checked={b.base === baseComparacao} onClick={() => mudarParametros({ base: b.base })}
+              className={`min-h-10 rounded-md px-3 text-sm font-medium ${b.base === baseComparacao ? 'bg-superficie text-primaria-700 shadow' : 'text-slate-600'}`}>
+              Comparar com o {b.titulo.toLowerCase()}
+            </button>
+          ))}
+        </div>
+      )}
       {actual?.tipo === 'adiantamentos' && (
         <div className="w-full max-w-md print:hidden">
           <SeletorCliente valor={cliente} aoMudar={escolherCliente} rotulo="Cliente (vazio = todos; escolhido = extrato do cliente)" />
@@ -255,6 +275,9 @@ export function PaginaRelatorios() {
       {actual?.tipo === 'acompanhamentos' && <RelatorioAcompanhamentosVista desde={desde} ate={ate} />}
       {actual?.tipo === 'existencias' && <RelatorioExistenciasVista armazemId={armazemId} />}
       {actual?.tipo === 'transferencias' && <RelatorioTransferenciasVista desde={desde} ate={ate} armazemId={armazemId} />}
+      {actual?.tipo === 'engenharia' && <EngenhariaMenuVista desde={desde} ate={ate} />}
+      {actual?.tipo === 'comparacao' && <ComparacaoVista desde={desde} ate={ate} base={baseComparacao} />}
+      {actual?.tipo === 'custoReal' && <CustoRealVista desde={desde} ate={ate} armazemId={armazemId} />}
     </div>
   )
 }

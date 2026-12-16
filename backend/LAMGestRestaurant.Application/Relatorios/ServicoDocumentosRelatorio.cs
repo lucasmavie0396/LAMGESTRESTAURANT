@@ -22,6 +22,7 @@ public enum TipoDocumentoRelatorio
     FacturasCredito, HistoricoCliente, ExtratoCliente, DescargasCartoes, FechoDia, FolhaContagem,
     Acompanhamentos, Existencias, Transferencias, Adiantamentos, ExtratoAdiantamentos,
     ContasPagar, VendasPorHora, Cotacoes, Cozinha, Delivery, Mesas, Pontos, Reservas, Gorjetas, ConsumoInterno,
+    EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal,
 }
 
 /// <summary>
@@ -43,7 +44,8 @@ public partial class ServicoDocumentosRelatorio(
     Cartoes.ServicoAdiantamentos adiantamentos,
     TimeProvider relogio,
     ServicoRelatoriosOperacao operacao,
-    ServicoRelatoriosConsumo consumo)
+    ServicoRelatoriosConsumo consumo,
+    ServicoRelatoriosAnalise analise)
 {
     // Dependências em campos: o serviço está dividido em ficheiros parciais (ServicoDocumentosRelatorio.*.cs) por assunto.
     private readonly IAppDbContext db = db;
@@ -60,6 +62,7 @@ public partial class ServicoDocumentosRelatorio(
     private readonly Cartoes.ServicoAdiantamentos adiantamentos = adiantamentos;
     private readonly TimeProvider relogio = relogio;
     private readonly ServicoRelatoriosOperacao operacao = operacao;
+    private readonly ServicoRelatoriosAnalise analise = analise;
 
     private string moeda = "MT";
     private TimeZoneInfo fuso = TimeZoneInfo.Utc;
@@ -74,13 +77,15 @@ public partial class ServicoDocumentosRelatorio(
             or TipoDocumentoRelatorio.Clientes or TipoDocumentoRelatorio.Impostos or TipoDocumentoRelatorio.Anulacoes or TipoDocumentoRelatorio.Acompanhamentos
             or TipoDocumentoRelatorio.VendasPorHora or TipoDocumentoRelatorio.Cozinha or TipoDocumentoRelatorio.Delivery or TipoDocumentoRelatorio.Mesas
             or TipoDocumentoRelatorio.Pontos or TipoDocumentoRelatorio.Reservas or TipoDocumentoRelatorio.Gorjetas
-            or TipoDocumentoRelatorio.ConsumoInterno => Permissoes.RelatoriosVendas,
+            or TipoDocumentoRelatorio.ConsumoInterno or TipoDocumentoRelatorio.EngenhariaMenu or TipoDocumentoRelatorio.ComparacaoPeriodo
+            or TipoDocumentoRelatorio.ComparacaoAno => Permissoes.RelatoriosVendas,
         TipoDocumentoRelatorio.ContasPagar => Permissoes.RelatoriosFinanceiros,
         TipoDocumentoRelatorio.Cotacoes => Permissoes.FacturacaoVer,
         TipoDocumentoRelatorio.Despesas or TipoDocumentoRelatorio.Financeiro or TipoDocumentoRelatorio.CartoesEvento or TipoDocumentoRelatorio.DescargasCartoes
             or TipoDocumentoRelatorio.Adiantamentos => Permissoes.RelatoriosFinanceiros,
         TipoDocumentoRelatorio.ExtratoAdiantamentos => Permissoes.CartoesVer,
-        TipoDocumentoRelatorio.Stock or TipoDocumentoRelatorio.Existencias or TipoDocumentoRelatorio.Transferencias => Permissoes.RelatoriosStock,
+        TipoDocumentoRelatorio.Stock or TipoDocumentoRelatorio.Existencias or TipoDocumentoRelatorio.Transferencias
+            or TipoDocumentoRelatorio.CustoReal => Permissoes.RelatoriosStock,
         TipoDocumentoRelatorio.FacturasCredito or TipoDocumentoRelatorio.HistoricoCliente or TipoDocumentoRelatorio.ExtratoCliente => Permissoes.FacturacaoVer,
         TipoDocumentoRelatorio.FechoDia => Permissoes.CaixaDia,
         TipoDocumentoRelatorio.FolhaContagem => Permissoes.StockVer,
@@ -131,6 +136,10 @@ public partial class ServicoDocumentosRelatorio(
             TipoDocumentoRelatorio.Anulacoes => await AnulacoesAsync(desde, ate, ct),
             TipoDocumentoRelatorio.Gorjetas => await GorjetasAsync(desde, ate, ct),
             TipoDocumentoRelatorio.ConsumoInterno => await ConsumoInternoAsync(desde, ate, ct),
+            TipoDocumentoRelatorio.EngenhariaMenu => await EngenhariaMenuAsync(desde, ate, ct),
+            TipoDocumentoRelatorio.ComparacaoPeriodo => await ComparacaoAsync(desde, ate, BaseComparacao.PeriodoAnterior, ct),
+            TipoDocumentoRelatorio.ComparacaoAno => await ComparacaoAsync(desde, ate, BaseComparacao.AnoAnterior, ct),
+            TipoDocumentoRelatorio.CustoReal => await CustoRealAsync(desde, ate, armazemId, ct),
             TipoDocumentoRelatorio.CartoesEvento => await CartoesEventoAsync(desde, ate, sessaoId, ct),
             TipoDocumentoRelatorio.DescargasCartoes => await DescargasCartoesAsync(desde, ate, sessaoId, ct),
             TipoDocumentoRelatorio.FacturasCredito => await FacturasCreditoAsync(desde, ate, clienteId, ct),

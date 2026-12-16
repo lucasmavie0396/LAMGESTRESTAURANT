@@ -293,3 +293,37 @@ export interface RelatorioReservas {
   taxaComparencia: number | null; porDiaSemana: LinhaValorQuantidade[]; cortado: boolean
   linhas: { inicioUtc: string; cliente: string; telefone: string | null; pessoas: number; mesa: string | null; situacao: SituacaoReserva; motivo: string | null }[]
 }
+
+// ---------- Análise: engenharia do menu, comparação de períodos, custo teórico × real ----------
+
+export type ClasseMenu = 'Estrela' | 'CavaloBatalha' | 'QuebraCabeca' | 'Cao' | 'SemCusto'
+export interface ProdutoEngenharia {
+  produtoId: number; codigo: string; produto: string; categoria: string; quantidade: number; receita: number; custo: number
+  margem: number; margemUnitaria: number; mixPercentagem: number; mixMinimo: number; margemMediaCategoria: number; classe: ClasseMenu
+}
+export interface ResumoClasseMenu { classe: ClasseMenu; produtos: number; quantidade: number; receita: number; margem: number }
+export interface RelatorioEngenhariaMenu {
+  desde: string; ate: string; produtos: ProdutoEngenharia[]; porClasse: ResumoClasseMenu[]; receita: number; margem: number; metodologia: string
+}
+
+export type BaseComparacao = 'PeriodoAnterior' | 'AnoAnterior'
+/** variacaoPercentagem null quando o anterior é zero (ou na margem em %, em que a variação vem em pontos). */
+export interface LinhaComparacao {
+  rotulo: string; actual: number; anterior: number; variacao: number; variacaoPercentagem: number | null; quantidadeActual: number; quantidadeAnterior: number
+}
+export interface RelatorioComparacao {
+  desde: string; ate: string; desdeAnterior: string; ateAnterior: string; base: BaseComparacao
+  indicadores: LinhaComparacao[]; porCategoria: LinhaComparacao[]; porTipo: LinhaComparacao[]; porMetodo: LinhaComparacao[]; produtos: LinhaComparacao[]
+  metodologia: string
+}
+
+export interface ArtigoCustoReal {
+  artigoId: number; codigo: string; artigo: string; unidade: string
+  teorico: number; perdas: number; inventario: number; ajustes: number; real: number; desvio: number; desvioPercentagem: number | null
+  valorTeorico: number; valorPerdas: number; valorInventario: number; valorAjustes: number; valorReal: number; valorDesvio: number; contado: boolean
+}
+export interface RelatorioCustoReal {
+  desde: string; ate: string; armazem: string | null; receita: number
+  custoTeorico: number; custoReal: number; desvio: number; custoTeoricoPercentagem: number | null; custoRealPercentagem: number | null
+  inventariosConfirmados: number; artigosContados: number; artigos: ArtigoCustoReal[]; metodologia: string
+}

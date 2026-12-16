@@ -24,6 +24,10 @@ public record ArtigoAcompanhamento(int ArtigoId, string Artigo, string Unidade, 
 public record RelatorioAcompanhamentos(DateOnly Desde, DateOnly Ate, decimal Total, IReadOnlyList<AcompanhamentoVendido> PorOpcao,
     IReadOnlyList<AcompanhamentoPorPrato> PorPrato, IReadOnlyList<ArtigoAcompanhamento> Artigos, string Metodologia);
 /// <summary>Quem registou o pedido: vendas, facturação, descontos concedidos e como foram pagas.</summary>
+/// <summary>Vendas pagas de um produto numa unidade: quantidade, total com IVA, IVA incluído e custo estimado (antes dos descontos ao nível do pedido).</summary>
+internal record ProdutoVendido(int ProdutoId, string Codigo, string Produto, int CategoriaId, string Categoria, string Unidade,
+    decimal Quantidade, decimal Total, decimal Imposto, decimal Custo);
+
 public record VendaOperador(string Operador, int Vendas, decimal Total, decimal Descontos, IReadOnlyList<LinhaValor> Metodos);
 public record VendaCategoria(string Categoria, decimal Quantidade, decimal Total);
 public record ResumoCancelamentos(int PedidosCancelados, decimal ValorPedidosCancelados, int ItensCancelados, decimal ValorItensCancelados,
@@ -128,43 +132,7 @@ public class ServicoRelatorios(
                 Zona = p.ZonaId != null ? db.Zonas.Where(z => z.Id == p.ZonaId).Select(z => z.Nome).FirstOrDefault() : null })
             .ToListAsync(ct);
 
-        // Linhas vendidas agrupadas por produto no próprio SQL (um ano tem centenas de milhares de linhas: não vêm para a memória).
-        // Custo de cada linha: o da baixa de stock (ficha técnica) quando existe, senão o custo de referência do produto × quantidade.
-        var itensPeriodo = db.PedidoItens.AsNoTracking()
-            .Where(i => !i.Cancelado && i.Pedido.Estado == EstadoPedido.Pago && i.Pedido.FechadoEmUtc >= inicio && i.Pedido.FechadoEmUtc < fim);
-        var saidas = db.MovimentosStock.AsNoTracking()
-            .Where(m => m.Tipo == TipoMovimentoStock.SaidaVenda && m.OrigemTipo == ServicoBaixaStock.OrigemPedidoItem);
-        // Três somas por produto (o SQL Server não soma uma condição com subconsulta): custo = referência de todas as linhas
-        // − referência das linhas com baixa + custo real dessas baixas.
-        var porProduto = await itensPeriodo
-            .Select(i => new { i.ProdutoId, i.Unidade, i.Quantidade, i.Total, Referencia = i.Produto.Custo * i.Quantidade })
-            .GroupBy(x => new { x.ProdutoId, x.Unidade })
-            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Quantidade = g.Sum(x => x.Quantidade), Total = g.Sum(x => x.Total), Referencia = g.Sum(x => x.Referencia) })
-            .ToListAsync(ct);
-        var referenciaComBaixa = await itensPeriodo
-            .Where(i => saidas.Any(m => m.OrigemId == i.Id))
-            .Select(i => new { i.ProdutoId, i.Unidade, Referencia = i.Produto.Custo * i.Quantidade })
-            .GroupBy(x => new { x.ProdutoId, x.Unidade })
-            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Referencia = g.Sum(x => x.Referencia) })
-            .ToDictionaryAsync(x => (x.ProdutoId, x.Unidade), x => x.Referencia, ct);
-        var custoBaixas = await (
-                from m in saidas
-                join i in itensPeriodo on m.OrigemId equals i.Id
-                select new { i.ProdutoId, i.Unidade, Custo = -m.Quantidade * m.CustoUnitario })
-            .GroupBy(x => new { x.ProdutoId, x.Unidade })
-            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Custo = g.Sum(x => x.Custo) })
-            .ToDictionaryAsync(x => (x.ProdutoId, x.Unidade), x => x.Custo, ct);
-        var idsVendidos = porProduto.Select(p => p.ProdutoId).Distinct().ToList();
-        var fichas = await db.Produtos.AsNoTracking().Where(p => idsVendidos.Contains(p.Id))
-            .Select(p => new { p.Id, p.Codigo, p.Nome, Categoria = p.Categoria.Nome })
-            .ToDictionaryAsync(p => p.Id, ct);
-        var itens = porProduto.Select(p => new
-        {
-            // A unidade é a de cada venda: se o produto mudou de unidade no período, sai uma linha por unidade.
-            p.ProdutoId, fichas[p.ProdutoId].Codigo, Produto = fichas[p.ProdutoId].Nome, fichas[p.ProdutoId].Categoria, p.Unidade,
-            p.Quantidade, p.Total,
-            Custo = p.Referencia - referenciaComBaixa.GetValueOrDefault((p.ProdutoId, p.Unidade)) + custoBaixas.GetValueOrDefault((p.ProdutoId, p.Unidade)),
-        }).ToList();
+        var itens = await ProdutosVendidosAsync(inicio, fim, ct);
 
         var pagamentos = await db.Pagamentos.AsNoTracking()
             .Where(p => p.Estado == EstadoPagamento.Valido && p.Pedido.Estado == EstadoPedido.Pago && p.Pedido.FechadoEmUtc >= inicio && p.Pedido.FechadoEmUtc < fim)
@@ -230,6 +198,51 @@ public class ServicoRelatorios(
             PorGrupo(pedidos.Select(p => (p.Posto ?? SemPosto, p.Total))),
             PorGrupo(pedidos.Select(p => (p.Zona ?? SemZona, p.Total))),
             pagamentos.Sum(p => p.Gorjetas));
+    }
+
+    /// <summary>
+    /// Linhas pagas no período agrupadas por produto e unidade no próprio SQL (um ano tem centenas de milhares de linhas: não vêm para a memória).
+    /// Custo de cada linha: o da baixa de stock (ficha técnica) quando existe, senão o custo de referência do produto × quantidade.
+    /// A unidade é a de cada venda: se o produto mudou de unidade no período, sai uma linha por unidade.
+    /// </summary>
+    internal async Task<List<ProdutoVendido>> ProdutosVendidosAsync(DateTime inicio, DateTime fim, CancellationToken ct)
+    {
+        var itensPeriodo = db.PedidoItens.AsNoTracking()
+            .Where(i => !i.Cancelado && i.Pedido.Estado == EstadoPedido.Pago && i.Pedido.FechadoEmUtc >= inicio && i.Pedido.FechadoEmUtc < fim);
+        var saidas = db.MovimentosStock.AsNoTracking()
+            .Where(m => m.Tipo == TipoMovimentoStock.SaidaVenda && m.OrigemTipo == ServicoBaixaStock.OrigemPedidoItem);
+        // Três somas por produto (o SQL Server não soma uma condição com subconsulta): custo = referência de todas as linhas
+        // − referência das linhas com baixa + custo real dessas baixas.
+        var porProduto = await itensPeriodo
+            .Select(i => new { i.ProdutoId, i.Unidade, i.Quantidade, i.Total, i.ValorImposto, Referencia = i.Produto.Custo * i.Quantidade })
+            .GroupBy(x => new { x.ProdutoId, x.Unidade })
+            .Select(g => new
+            {
+                g.Key.ProdutoId, g.Key.Unidade, Quantidade = g.Sum(x => x.Quantidade), Total = g.Sum(x => x.Total), Imposto = g.Sum(x => x.ValorImposto),
+                Referencia = g.Sum(x => x.Referencia),
+            })
+            .ToListAsync(ct);
+        var referenciaComBaixa = await itensPeriodo
+            .Where(i => saidas.Any(m => m.OrigemId == i.Id))
+            .Select(i => new { i.ProdutoId, i.Unidade, Referencia = i.Produto.Custo * i.Quantidade })
+            .GroupBy(x => new { x.ProdutoId, x.Unidade })
+            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Referencia = g.Sum(x => x.Referencia) })
+            .ToDictionaryAsync(x => (x.ProdutoId, x.Unidade), x => x.Referencia, ct);
+        var custoBaixas = await (
+                from m in saidas
+                join i in itensPeriodo on m.OrigemId equals i.Id
+                select new { i.ProdutoId, i.Unidade, Custo = -m.Quantidade * m.CustoUnitario })
+            .GroupBy(x => new { x.ProdutoId, x.Unidade })
+            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Custo = g.Sum(x => x.Custo) })
+            .ToDictionaryAsync(x => (x.ProdutoId, x.Unidade), x => x.Custo, ct);
+        var idsVendidos = porProduto.Select(p => p.ProdutoId).Distinct().ToList();
+        var fichas = await db.Produtos.AsNoTracking().Where(p => idsVendidos.Contains(p.Id))
+            .Select(p => new { p.Id, p.Codigo, p.Nome, p.CategoriaId, Categoria = p.Categoria.Nome })
+            .ToDictionaryAsync(p => p.Id, ct);
+        return [.. porProduto.Select(p => new ProdutoVendido(
+            p.ProdutoId, fichas[p.ProdutoId].Codigo, fichas[p.ProdutoId].Nome, fichas[p.ProdutoId].CategoriaId, fichas[p.ProdutoId].Categoria, p.Unidade,
+            p.Quantidade, p.Total, p.Imposto,
+            p.Referencia - referenciaComBaixa.GetValueOrDefault((p.ProdutoId, p.Unidade)) + custoBaixas.GetValueOrDefault((p.ProdutoId, p.Unidade))))];
     }
 
     /// <summary>Linhas pagas com promoção no período: unidades, valor cobrado e desconto concedido, por promoção.</summary>

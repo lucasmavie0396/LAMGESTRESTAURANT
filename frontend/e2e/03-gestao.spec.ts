@@ -574,3 +574,29 @@ test('configurações → postos: cada tablet registado, com limite, zonas e blo
     await page.request.post(`/api/configuracoes/postos/${posto.id}/tablets`, { data: { activo: false } })
   }
 })
+
+test('relatórios de análise: comparação com outro período, engenharia do menu e custo teórico × real', async ({ page }) => {
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+
+  await page.goto('/relatorios?tipo=comparacao')
+  await expect(page.getByRole('heading', { name: 'Relatório — Comparação' })).toBeVisible()
+  await expect(page.getByText('Indicadores', { exact: true })).toBeVisible()
+  await page.getByRole('radio', { name: 'Comparar com o ano anterior' }).click()
+  await expect(page).toHaveURL(/base=AnoAnterior/)
+  // O documento a imprimir segue a base escolhida.
+  await page.getByRole('button', { name: 'Imprimir documento' }).click()
+  await expect(page.getByRole('dialog').locator('select').first()).toHaveValue('ComparacaoAno')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('tab', { name: 'Engenharia do menu' }).click()
+  await expect(page.getByRole('heading', { name: 'Relatório — Engenharia do menu' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Estrela/ })).toBeVisible()
+  await expect(page.getByLabel('Classe')).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Custo teórico e real' }).click()
+  await expect(page.getByText('Custo teórico', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Armazém', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Imprimir documento' }).click()
+  await expect(page.getByRole('dialog').locator('select').first()).toHaveValue('CustoReal')
+})

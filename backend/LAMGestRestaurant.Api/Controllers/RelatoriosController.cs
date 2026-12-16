@@ -229,6 +229,25 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     [ExigePermissao(Permissoes.RelatoriosVendas)]
     public Task<RelatorioAcompanhamentos> Acompanhamentos(DateOnly desde, DateOnly ate, CancellationToken ct) => relatorios.AcompanhamentosAsync(desde, ate, ct);
 
+    /// <summary>Engenharia do menu: cada prato vendido classificado pela popularidade e pela margem, dentro da sua categoria.</summary>
+    [HttpGet("relatorios/engenharia-menu")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<RelatorioEngenhariaMenu> EngenhariaMenu(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosAnalise analise, CancellationToken ct) =>
+        analise.EngenhariaMenuAsync(desde, ate, ct);
+
+    /// <summary>Vendas do período comparadas com o período anterior (mesmo número de dias) ou com as mesmas datas do ano anterior.</summary>
+    [HttpGet("relatorios/comparacao")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<RelatorioComparacao> Comparacao(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosAnalise analise, CancellationToken ct,
+        [FromQuery(Name = "base")] BaseComparacao base_ = BaseComparacao.PeriodoAnterior) =>
+        analise.ComparacaoAsync(desde, ate, base_, ct);
+
+    /// <summary>Custo teórico (fichas técnicas) e custo real (com perdas, inventários e ajustes) por artigo; opcionalmente de um armazém.</summary>
+    [HttpGet("relatorios/custo-real")]
+    [ExigePermissao(Permissoes.RelatoriosStock)]
+    public Task<RelatorioCustoReal> CustoReal(DateOnly desde, DateOnly ate, int? armazemId, [FromServices] ServicoRelatoriosAnalise analise, CancellationToken ct) =>
+        analise.CustoRealAsync(desde, ate, armazemId, ct);
+
     /// <summary>Indicadores do dia; as secções de caixa e stock dependem das permissões do utilizador.</summary>
     [HttpGet("dashboard")]
     [ExigePermissao(Permissoes.DashboardVer)]
