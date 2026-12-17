@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { CornerDownRight, Loader2, Pencil, Plus, Power, Printer } from 'lucide-react'
+import { CornerDownRight, Loader2, Pencil, Plus, Power, Printer, Trash2 } from 'lucide-react'
 import { api, ErroApi } from '../../api/cliente'
-import { Alerta, Carregando, Etiqueta, Modal, Vazio } from '../../components/ui'
+import { Alerta, Carregando, Confirmacao, Etiqueta, Modal, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
@@ -32,6 +32,7 @@ export function Categorias({ podeGerir }: { podeGerir: boolean }) {
     return nomes.length <= 2 ? nomes.join(', ') : `${nomes.length} postos`
   }
   const [editar, setEditar] = useState<Edicao | null>(null)
+  const [apagar, setApagar] = useState<Categoria | null>(null)
 
   const principais = categorias?.filter((c) => !c.categoriaPaiId) ?? []
   const filhas = (id: number) => categorias?.filter((c) => c.categoriaPaiId === id) ?? []
@@ -82,6 +83,9 @@ export function Categorias({ podeGerir }: { podeGerir: boolean }) {
               disabled={!podeGravar} onClick={() => void alterarActiva(c)}>
               <Power className={`h-4 w-4 ${c.activo ? 'text-red-600' : 'text-green-700'}`} />
             </button>
+            <button type="button" className="btn-icone" aria-label={`Apagar ${c.nome}`} title="Apagar" disabled={!podeGravar} onClick={() => setApagar(c)}>
+              <Trash2 className="h-4 w-4 text-red-600" />
+            </button>
           </>
         )}
       </li>
@@ -129,6 +133,10 @@ export function Categorias({ podeGerir }: { podeGerir: boolean }) {
             await recarregar()
           }}
         />
+      )}
+      {apagar && categorias && (
+        <ApagarCategoria categoria={apagar} todas={categorias} subcategorias={filhas(apagar.id)} aoFechar={() => setApagar(null)}
+          aoApagar={async () => { setApagar(null); await recarregar() }} />
       )}
     </div>
   )
@@ -323,5 +331,65 @@ function EditorCategoria({
         </div>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * Apagar uma categoria ou subcategoria: as subcategorias apagam-se primeiro; os produtos (activos e inactivos) passam para outra
+ * categoria escolhida aqui. Os documentos de venda não mudam (guardam o produto, não a categoria).
+ */
+function ApagarCategoria({ categoria: c, todas, subcategorias, aoFechar, aoApagar }: {
+  categoria: Categoria; todas: Categoria[]; subcategorias: Categoria[]; aoFechar: () => void; aoApagar: () => Promise<void>
+}) {
+  const avisos = useAvisos()
+  const produtos = c.numeroProdutos ?? c.numeroProdutosActivos
+  const [destino, setDestino] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  const [aApagar, setAApagar] = useState(false)
+  const nomeCompleto = (x: Categoria) => (x.categoriaPaiNome ? `${x.categoriaPaiNome} › ${x.nome}` : x.nome)
+  const opcoes = todas.filter((x) => x.activo && x.id !== c.id).sort((a, b) => nomeCompleto(a).localeCompare(nomeCompleto(b), 'pt'))
+
+  if (subcategorias.length > 0)
+    return (
+      <Modal titulo={`Apagar ${c.nome}`} aoFechar={aoFechar} rodape={<button type="button" className="btn-primario" onClick={aoFechar}>Fechar</button>}>
+        <Alerta tipo="aviso">
+          A categoria {c.nome} tem subcategorias ({subcategorias.map((s) => s.nome).join(', ')}): apague-as primeiro.
+        </Alerta>
+      </Modal>
+    )
+
+  const confirmar = async () => {
+    if (produtos > 0 && !destino) return setErro('Escolha para que categoria passam os produtos.')
+    setAApagar(true)
+    try {
+      await api.delete(`/api/categorias/${c.id}${destino ? `?moverPara=${destino}` : ''}`)
+      avisos.sucesso(`Categoria ${c.nome} apagada.`)
+      await aoApagar()
+    } catch (e) {
+      setErro(mensagemErro(e))
+      setAApagar(false)
+    }
+  }
+
+  return (
+    <Confirmacao titulo={`Apagar ${c.categoriaPaiNome ? 'a subcategoria' : 'a categoria'} ${c.nome}?`} textoConfirmar="Apagar" perigo aProcessar={aApagar}
+      aoCancelar={aoFechar} aoConfirmar={() => void confirmar()}
+      mensagem={
+        <div className="space-y-3">
+          {erro && <Alerta tipo="erro">{erro}</Alerta>}
+          {produtos > 0 ? (
+            <div>
+              <label htmlFor="destinoProdutos" className="rotulo">Os {produtos} produto(s) desta categoria passam para</label>
+              <select id="destinoProdutos" className="campo" value={destino} onChange={(e) => { setDestino(e.target.value); setErro(null) }}>
+                <option value="">— escolha a categoria —</option>
+                {opcoes.map((x) => <option key={x.id} value={x.id}>{nomeCompleto(x)}</option>)}
+              </select>
+            </div>
+          ) : (
+            <p>A categoria não tem produtos.</p>
+          )}
+          <p className="text-sm text-slate-600">Sai também dos menus e dos postos. As vendas já feitas não mudam. Fica registado na auditoria.</p>
+        </div>
+      } />
   )
 }

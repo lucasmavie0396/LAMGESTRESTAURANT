@@ -23,6 +23,8 @@ export interface Categoria {
   ocultaNoPos?: boolean
   /** Postos onde a categoria aparece no POS (vazio = todos); as subcategorias respeitam os da principal. */
   postos?: number[]
+  /** Todos os produtos (activos e inactivos): ao apagar a categoria passam para outra. */
+  numeroProdutos?: number
 }
 
 export interface Produto {

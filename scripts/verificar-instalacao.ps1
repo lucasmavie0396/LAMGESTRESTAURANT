@@ -89,7 +89,9 @@ if ($servico) {
     $chave = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\LAMGestRestaurant"
     $conta = $chave.ObjectName
     if ($servico.Status -eq 'Running') { Ok 'Serviço LAMGestRestaurant' "em execução (conta $conta)" } else { Falha 'Serviço LAMGestRestaurant' "estado: $($servico.Status)" }
-    if ($chave.Start -eq 2) { Ok 'Arranque do serviço' 'automático' } else { Aviso 'Arranque do serviço' "Start=$($chave.Start) (esperado: automático com atraso)" }
+    if ($chave.Start -ne 2) { Aviso 'Arranque do serviço' "Start=$($chave.Start) (esperado: automático)" }
+    elseif ($chave.DelayedAutostart -eq 1) { Aviso 'Arranque do serviço' 'automático com atraso (~2 min depois do Windows): corra o Setup actual para arrancar logo' }
+    else { Ok 'Arranque do serviço' 'automático, logo com o Windows' }
     if ($conta -ne 'NT SERVICE\LAMGestRestaurant') { Aviso 'Conta do serviço' "$conta (esperado: NT SERVICE\LAMGestRestaurant)" }
 
     $urls = ($chave.Environment | Where-Object { $_ -like 'ASPNETCORE_URLS=*' }) -replace '^ASPNETCORE_URLS=', ''

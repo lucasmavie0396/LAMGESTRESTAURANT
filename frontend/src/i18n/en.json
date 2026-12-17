@@ -1,4 +1,12 @@
 {"textos":{
+"A categoria":"The category",
+"tem subcategorias (":"has subcategories (",
+"): apague-as primeiro.":"): delete them first.",
+"Os":"The",
+"produto(s) desta categoria passam para":"product(s) of this category move to",
+"A categoria não tem produtos.":"The category has no products.",
+"Sai também dos menus e dos postos. As vendas já feitas não mudam. Fica registado na auditoria.":"It also leaves the menus and stations. Sales already made do not change. It is recorded in the audit log.",
+"— escolha a categoria —":"— choose the category —",
 "O caixa do posto":"The register of station",
 ", aberto por":", opened by",
 ", nunca foi fechado.":", was never closed.",

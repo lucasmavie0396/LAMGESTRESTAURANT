@@ -44,14 +44,25 @@ Write-Host '== Serviço'
 $existente = Get-Service -Name $NomeServico -ErrorAction SilentlyContinue
 if ($existente) {
     if ($existente.Status -ne 'Stopped') { Stop-Service $NomeServico; $existente.WaitForStatus('Stopped', '00:00:30') }
-    & sc.exe config $NomeServico binPath= "`"$exe`"" start= delayed-auto obj= $conta | Out-Null
+    & sc.exe config $NomeServico binPath= "`"$exe`"" start= auto obj= $conta | Out-Null
 }
 else {
     New-Service -Name $NomeServico -BinaryPathName "`"$exe`"" -DisplayName 'LAMGest Restaurant ERP' `
         -Description 'Servidor do LAMGest Restaurant (API e aplicação web)' -StartupType Automatic | Out-Null
-    & sc.exe config $NomeServico start= delayed-auto obj= $conta | Out-Null
+    & sc.exe config $NomeServico start= auto obj= $conta | Out-Null
 }
 if ($LASTEXITCODE -ne 0) { throw 'sc.exe config falhou.' }
+# Arranque logo com o Windows (sem o atraso de ~2 minutos do «Automático (atraso)»).
+Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$NomeServico" -Name DelayedAutostart -Value 0 -Type DWord
+# SQL Server neste computador: o LAMGest arranca depois dele (senão arranca sem base de dados) e o SQL Server arranca com o Windows.
+$partes = $Servidor.Split('\')
+if ($partes[0] -in @('.', 'localhost', '(local)', $env:COMPUTERNAME)) {
+    $servicoSql = if ($partes.Count -gt 1) { 'MSSQL$' + $partes[1].ToUpperInvariant() } else { 'MSSQLSERVER' }
+    if (Get-Service -Name $servicoSql -ErrorAction SilentlyContinue) {
+        & sc.exe config $NomeServico depend= $servicoSql | Out-Null
+        & sc.exe config $servicoSql start= auto | Out-Null
+    }
+}
 # Reiniciar automaticamente se o processo falhar (5 s, 30 s, 60 s).
 & sc.exe failure $NomeServico reset= 86400 actions= restart/5000/restart/30000/restart/60000 | Out-Null
 

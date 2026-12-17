@@ -41,6 +41,15 @@ public class CategoriasController(ServicoCatalogo servico) : ControllerBase
         await servico.DefinirCategoriaActivaAsync(id, dados.Activo);
         return NoContent();
     }
+
+    /// <summary>Apaga a categoria; os produtos passam para <paramref name="moverPara"/> (obrigatória se tiver produtos).</summary>
+    [HttpDelete("{id:int}")]
+    [ExigePermissao(Permissoes.ProdutosGerir)]
+    public async Task<IActionResult> Apagar(int id, int? moverPara, CancellationToken ct)
+    {
+        await servico.ApagarCategoriaAsync(id, moverPara, ct);
+        return NoContent();
+    }
 }
 
 [ApiController]

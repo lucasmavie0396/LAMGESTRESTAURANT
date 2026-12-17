@@ -352,7 +352,7 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
         if (!existe)
             await Processos.ExigirAsync("sc.exe", "create", NomeServico, "binPath=", binario, "DisplayName=", "LAMGest Restaurant ERP");
         // A conta virtual NT SERVICE\<serviço> só existe depois de o serviço ser criado.
-        await Processos.ExigirAsync("sc.exe", "config", NomeServico, "binPath=", binario, "start=", "delayed-auto", "obj=", ServicoSql.ContaServico);
+        await Processos.ExigirAsync("sc.exe", "config", NomeServico, "binPath=", binario, "start=", "auto", "obj=", ServicoSql.ContaServico);
         await Processos.ExigirAsync("sc.exe", "description", NomeServico, "Servidor do LAMGest Restaurant (aplicação web, API e tempo real).");
         await Processos.ExigirAsync("sc.exe", "failure", NomeServico, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000");
 
@@ -370,6 +370,8 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
         // Só valores sem segredos: a connection string fica no ficheiro protegido indicado por LAMGEST_CONFIG.
         using var chave = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{NomeServico}", writable: true)
             ?? throw new InvalidOperationException("Serviço criado mas sem chave no registo.");
+        // Arranque logo com o Windows: tira o «Automático (atraso)» das instalações antigas (o sc.exe pode deixar a marca).
+        chave.SetValue("DelayedAutostart", 0, RegistryValueKind.DWord);
         chave.SetValue("Environment", new[]
         {
             "ASPNETCORE_ENVIRONMENT=Production",

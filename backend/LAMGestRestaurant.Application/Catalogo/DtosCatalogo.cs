@@ -20,7 +20,9 @@ public record CategoriaDto(
     /// <summary>Só para o stock: não aparece no POS (as subcategorias de uma categoria oculta também não aparecem).</summary>
     bool OcultaNoPos = false,
     /// <summary>Postos onde a categoria aparece no POS (vazio = todos).</summary>
-    IReadOnlyList<int>? Postos = null);
+    IReadOnlyList<int>? Postos = null,
+    /// <summary>Todos os produtos da categoria (activos e inactivos): ao apagá-la passam para outra.</summary>
+    int NumeroProdutos = 0);
 
 public record GuardarCategoria(
     [Required(ErrorMessage = "Indique o nome da categoria.")]

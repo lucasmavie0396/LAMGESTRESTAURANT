@@ -1008,3 +1008,16 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
   - o fecho anterior (número, resumo, quem fechou) fica guardado (`FechosDiaAnteriores`, só inserção) e na auditoria (`caixa.dia-reabrir`); o novo fecho tem número novo e diz que substitui o anterior
 - [x] Migration `DiaFechadoEmAtrasoReaberto` só com acréscimos (colunas no dia e tabela nova)
 - [x] Testes: backend (`DiaAtrasoReaberturaTests`, `ContaDiaVendaTests`), Vitest (`DiaOperacao.test.tsx`, `ReabrirDia.test.tsx`) e traduções inglesas
+
+## Serviço arranca logo com o Windows (17/12/2026)
+- [x] Setup e `scripts/instalar-servico.ps1`: serviço em «Automático» (sem o atraso de ~2 minutos do «Automático (atraso)»); a marca `DelayedAutostart` das instalações antigas é retirada
+- [x] `scripts/instalar-servico.ps1`: com o SQL Server neste computador, o serviço depende dele (arranca depois da base; antes arrancava sem base de dados) e o SQL Server fica em arranque automático, como no Setup
+- [x] `scripts/verificar-instalacao.ps1` avisa quando o serviço ainda está com atraso
+- [x] Teste no CI: o número de posto ao acaso volta a tentar se outro teste já o usou (`CaixaTests`)
+
+## Apagar categorias e subcategorias (17/12/2026)
+- [x] Produtos → Categorias: botão «Apagar» em cada categoria e subcategoria (permissão «Gerir produtos»)
+  - com subcategorias: apagam-se primeiro; numa promoção: retira-se da promoção primeiro (a mensagem diz qual)
+  - com produtos (activos e inactivos): escolhe-se a categoria para onde passam; os artigos de stock passam também (ou ficam sem categoria)
+  - sai dos menus e dos postos; as vendas já feitas não mudam (guardam o produto, não a categoria); numa transacção, com auditoria (`categoria.apagar`)
+- [x] Testes: backend (`CategoriasApagarTests`), Vitest (`Categorias.test.tsx`) e traduções inglesas

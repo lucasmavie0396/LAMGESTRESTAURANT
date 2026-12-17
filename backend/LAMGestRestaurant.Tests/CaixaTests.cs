@@ -141,8 +141,16 @@ public class CaixaTests(AplicacaoTeste app)
     public async Task Numero_do_posto_e_unico_e_consulta_se_sem_sessao()
     {
         var (admin, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
-        var numero = Random.Shared.Next(100, 999);
-        var posto = await (await admin.Post("/api/terminais", new GuardarTerminal(Unico("Posto "), null, numero)).Esperar(HttpStatusCode.Created)).Ler<TerminalDto>();
+        // Número ao acaso: se outro teste já o usou, tenta outro.
+        int numero;
+        HttpResponseMessage criado;
+        var tentativas = 0;
+        do
+        {
+            numero = Random.Shared.Next(100, 999);
+            criado = await admin.Post("/api/terminais", new GuardarTerminal(Unico("Posto "), null, numero));
+        } while (criado.StatusCode == HttpStatusCode.Conflict && ++tentativas < 20);
+        var posto = await (await Task.FromResult(criado).Esperar(HttpStatusCode.Created)).Ler<TerminalDto>();
         Assert.Equal(numero, posto.Numero);
         await admin.Post("/api/terminais", new GuardarTerminal(Unico("Outro "), null, numero)).Esperar(HttpStatusCode.Conflict);
 

@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LAMGestRestaurant.Application.Catalogo;
 
 /// <summary>
-/// Categorias e produtos. Nada é eliminado: produtos e categorias usados em documentos só se desactivam.
+/// Categorias e produtos. Produtos usados em documentos só se desactivam. Uma categoria pode apagar-se (os produtos passam para
+/// outra categoria; os documentos guardam o produto, não a categoria).
 /// Alterar o preço de um produto existente exige a permissão produtos.alterar-preco e fica auditado.
 /// </summary>
 public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAuditoria auditoria, ServicoStockProdutos stockProdutos, ServicoTabelasPreco tabelas)
@@ -36,7 +37,8 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
                 db.Produtos.Count(p => p.CategoriaId == c.Id && p.Activo),
                 c.ImpressoraId, c.Impressora != null ? c.Impressora.Nome : null,
                 c.OcultaNoPos,
-                c.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList()))
+                c.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList(),
+                db.Produtos.Count(p => p.CategoriaId == c.Id)))
             .ToListAsync(ct);
     }
 
@@ -104,6 +106,49 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         categoria.Activo = activa;
         auditoria.Registar(activa ? "categoria.activar" : "categoria.desactivar", "Categoria", id, new { categoria.Nome });
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Apaga uma categoria ou subcategoria. Sem subcategorias (apagam-se primeiro) e fora de promoções. Os produtos (activos e
+    /// inactivos) passam para <paramref name="moverPara"/>, obrigatória se houver produtos; os artigos de stock também (ou ficam
+    /// sem categoria). Sai dos menus e dos postos. Numa transacção, com auditoria.
+    /// </summary>
+    public async Task ApagarCategoriaAsync(int id, int? moverPara, CancellationToken ct = default)
+    {
+        await using var transacao = await db.Database.BeginTransactionAsync(ct);
+        var categoria = await db.Categorias.FirstOrDefaultAsync(c => c.Id == id, ct) ?? throw new NaoEncontradoException("Categoria não encontrada.");
+        var subcategorias = await db.Categorias.Where(c => c.CategoriaPaiId == id).Select(c => c.Nome).ToListAsync(ct);
+        if (subcategorias.Count > 0)
+            throw new RegraNegocioException($"A categoria {categoria.Nome} tem subcategorias ({string.Join(", ", subcategorias)}): apague-as primeiro.");
+        var promocoes = await db.Promocoes.Where(p => p.Alvos.Any(a => a.CategoriaId == id)).Select(p => p.Nome).ToListAsync(ct);
+        if (promocoes.Count > 0)
+            throw new RegraNegocioException($"A categoria {categoria.Nome} está na promoção {string.Join(", ", promocoes)}: retire-a da promoção primeiro.");
+
+        var produtos = await db.Produtos.CountAsync(p => p.CategoriaId == id, ct);
+        Categoria? destino = null;
+        if (moverPara is int d)
+        {
+            if (d == id)
+                throw new RegraNegocioException("Escolha outra categoria para os produtos.");
+            destino = await db.Categorias.FirstOrDefaultAsync(c => c.Id == d && c.Activo, ct)
+                ?? throw new RegraNegocioException("A categoria para onde passam os produtos não existe ou está inactiva.");
+        }
+        else if (produtos > 0)
+            throw new RegraNegocioException($"A categoria {categoria.Nome} tem {produtos} produto(s): escolha para que categoria passam.");
+
+        if (produtos > 0)
+            await db.Produtos.Where(p => p.CategoriaId == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.CategoriaId, destino!.Id), ct);
+        var artigos = await db.Artigos.Where(a => a.CategoriaId == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.CategoriaId, destino != null ? destino.Id : null), ct);
+        var menus = await db.MenusCategorias.Where(m => m.CategoriaId == id).ExecuteDeleteAsync(ct);
+        await db.CategoriasPostos.Where(p => p.CategoriaId == id).ExecuteDeleteAsync(ct);
+        db.Categorias.Remove(categoria);
+        auditoria.Registar("categoria.apagar", "Categoria", id, new
+        {
+            categoria.Nome, Principal = categoria.CategoriaPaiId, Produtos = produtos, Artigos = artigos, Menus = menus,
+            Destino = destino?.Nome,
+        });
+        await db.SaveChangesAsync(ct);
+        await transacao.CommitAsync(ct);
     }
 
     private async Task AplicarCategoria(Categoria categoria, GuardarCategoria dados)
