@@ -149,6 +149,43 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
     }
 
     /// <summary>
+    /// O menu para o PDF gerado no servidor: o mesmo que <see cref="GerarAsync(int, CancellationToken)"/>, mas com o logotipo e as
+    /// fotografias dentro do próprio menu (<c>data:</c>), porque o navegador do servidor que o desenha não tem sessão.
+    /// </summary>
+    public async Task<MenuGerado> GerarComImagensAsync(int id, CancellationToken ct)
+    {
+        var menu = await GerarAsync(id, ct);
+        var embutidas = new Dictionary<Guid, string?>();
+        async Task<string?> EmbutirAsync(string? endereco)
+        {
+            if (!EnderecoImagem.TentarId(endereco, out var imagem)) return endereco;
+            if (!embutidas.TryGetValue(imagem, out var dados))
+            {
+                var ficheiro = await ImagemAsync(imagem, ct);
+                dados = ficheiro is null ? null : $"data:{ficheiro.Tipo};base64,{Convert.ToBase64String(ficheiro.Dados)}";
+                embutidas[imagem] = dados;
+            }
+            return dados;
+        }
+        async Task<ItemMenu> ItemAsync(ItemMenu i) => i with { Imagem = await EmbutirAsync(i.Imagem) };
+
+        var seccoes = new List<SeccaoMenu>();
+        foreach (var s in menu.Seccoes)
+        {
+            var itens = new List<ItemMenu>();
+            foreach (var i in s.Itens) itens.Add(await ItemAsync(i));
+            seccoes.Add(s with { Itens = itens });
+        }
+        var pratos = new List<ItemMenu>();
+        foreach (var p in menu.PratosDoDia ?? []) pratos.Add(await ItemAsync(p));
+        return menu with
+        {
+            Logotipo = await EmbutirAsync(menu.Logotipo), Seccoes = seccoes, PratosDoDia = pratos,
+            PratoDoDia = menu.PratoDoDia is null ? null : await ItemAsync(menu.PratoDoDia),
+        };
+    }
+
+    /// <summary>
     /// O menu como ficaria com estes dados, sem gravar (pré-visualização do editor). Com <paramref name="id"/> de um menu público,
     /// o QR usa a chave dele.
     /// </summary>

@@ -120,6 +120,9 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Outras lojas (servidores) simuladas para o seletor de lojas.</summary>
     public LojasTeste Lojas { get; } = new();
 
+    /// <summary>Navegador do PDF dos menus simulado (não abre o Edge).</summary>
+    public NavegadorPdfTeste NavegadorPdf { get; } = new();
+
     /// <summary>DNS simulado (estado do cliente publicado pela LAM Company).</summary>
     public DnsTeste Dns { get; } = new();
 
@@ -140,6 +143,8 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
             s.AddSingleton<Application.Sistema.IConsultaLojas>(Lojas);
             s.RemoveAll<Application.Licencas.IConsultaDns>();
             s.AddSingleton<Application.Licencas.IConsultaDns>(Dns);
+            s.RemoveAll<Application.Catalogo.INavegadorPdf>();
+            s.AddSingleton<Application.Catalogo.INavegadorPdf>(NavegadorPdf);
             // Notificador real, mais o registo dos PDF entregues (o teste não tem cliente SignalR).
             s.RemoveAll<INotificador>();
             s.AddSingleton<Api.TempoReal.NotificadorSignalR>();

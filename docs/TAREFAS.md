@@ -1029,3 +1029,13 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Apagar uma categoria tira-a dos grupos de acompanhamentos
 - [x] Migration `AcompanhamentosPorCategoria` só com acréscimos (tabelas `CategoriasGruposAcompanhamentos` e `ExcepcoesGruposAcompanhamentos`)
 - [x] Testes: backend (`AcompanhamentosCategoriaTests`), Vitest (`Acompanhamentos.test.tsx`) e traduções inglesas
+
+## Menus em PDF no papel escolhido (17/12/2026)
+- [x] Página de impressão do menu: «Papel» (A3, A4, A5; e Ecrã nos menus de ecrã) muda só a folha, sem alterar o menu gravado
+- [x] «Descarregar PDF»: o servidor gera o PDF com o Microsoft Edge sem janela (`NavegadorPdfEdge`), sem depender da impressora predefinida do Windows (que gravava em OXPS); cores, fotografias e texto seleccionável
+- [x] O navegador do servidor abre a página de impressão com uma ficha de 2 minutos que só serve para esse menu (`/api/menus/{id}/gerado-pdf`), com as fotografias dentro do menu
+- [x] «Imprimir» continua, já com o papel escolhido; as cores de fundo saem sem ligar «Gráficos de fundo»
+- [x] Sem Edge ou se falhar: aviso na barra a explicar a alternativa («Guardar como PDF» na impressora)
+- [x] Verificado com o servidor E2E: PDF A5 e A3 com o tamanho certo, fundo escuro e texto
+- [ ] Verificar no servidor instalado (o serviço corre com a conta «NT SERVICE\LAMGestRestaurant»)
+- [x] Testes: backend (`MenusPdfTests`) e Vitest (`PaginaMenu.test.tsx`)
