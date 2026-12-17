@@ -145,7 +145,11 @@ export function PaginaPos() {
   const escolherMesa = useCallback(async (mesa: Mesa, confirmarReservada = false) => {
     setDialogo(null)
     if (mesaDeOutro(mesa, utilizador?.id, tem('pos.mesas-outros'))) return void avisos.erro(avisoMesaDeOutro(mesa))
-    if (pedidoActual.current?.mesaId !== mesa.id && !(await sairDoPedido())) return
+    if (pedidoActual.current?.mesaId !== mesa.id) {
+      if (!(await sairDoPedido())) return
+      // A actualização em tempo real da conta anterior (pelo envio) já não a pode trazer de volta ao ecrã.
+      pedidoNoEcra.current = null
+    }
     if (mesa.estado === 'Ocupada' || mesa.pedidosAbertos > 0) {
       const r = await api.get<Pagina<PedidoResumo>>(`/api/pedidos?estado=Aberto&mesaId=${mesa.id}&tamanho=1`).catch(() => null)
       if (r?.itens[0]) return void abrirPedido(r.itens[0].id)

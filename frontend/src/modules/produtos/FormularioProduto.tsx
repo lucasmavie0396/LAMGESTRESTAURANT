@@ -229,6 +229,8 @@ export function FormularioProduto({
       if (e instanceof ErroApi) {
         // Mensagem no campo e cursor no primeiro campo com erro (ex.: a unidade).
         Object.entries(e.erros).forEach(([campo, mensagens], i) => setError(campo as keyof Dados, { message: mensagens[0] }, { shouldFocus: i === 0 }))
+        // A conversão da unidade não está registada no formulário: o cursor vai para ela à mão.
+        if (Object.keys(e.erros)[0] === 'factorUnidade') window.setTimeout(() => document.getElementById('factorUnidade')?.focus(), 0)
         setErro(e.estado === 409 && e.message.includes('alterado por outro') ? `${e.message} Feche o formulário e abra-o de novo.` : e.message)
       } else setErro('Não foi possível guardar o produto.')
     }

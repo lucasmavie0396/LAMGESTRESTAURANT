@@ -261,7 +261,7 @@ test('inventário: folha de contagem para imprimir, cega por omissão, com a ord
   await page.getByRole('link', { name: 'Stock' }).click()
   await page.getByRole('tab', { name: 'Inventários' }).click()
   await page.getByRole('button', { name: 'Novo inventário' }).click()
-  await page.getByLabel('Armazém').selectOption({ label: nome })
+  await page.getByLabel('Armazém', { exact: true }).selectOption({ label: nome })
   // A lista abre vazia por omissão; para a folha completa em papel, trazer todos os artigos.
   await page.getByLabel('Trazer todos os artigos activos').check()
   await page.getByRole('button', { name: 'Abrir inventário' }).click()
@@ -332,7 +332,7 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
     })
   }
 
-  await page.getByRole('link', { name: 'Caixa' }).click()
+  await page.getByRole('link', { name: 'Caixa', exact: true }).click()
   await expect(page.getByTestId('estado-dia')).toHaveText(/^Dia .+ aberto$/)
   await page.getByRole('button', { name: 'Fechar Dia' }).click()
   const fechar = page.getByRole('dialog', { name: /^Fechar Dia/ })
@@ -444,8 +444,9 @@ test('fichas de artigo e produto: código automático, armazém do sistema e cur
   const formulario = page.getByRole('dialog', { name: `Editar ${produto}` })
   await formulario.getByLabel('Unidade', { exact: true }).selectOption({ label: 'Quilograma (kg)' })
   await formulario.getByRole('button', { name: 'Guardar' }).click()
-  await expect(formulario.getByText(/Acerte primeiro o stock para zero/).first()).toBeVisible()
-  await expect(formulario.getByLabel('Unidade', { exact: true })).toBeFocused()
+  // Com stock, de «un» para kg pede quanto vale 1 un em kg (para converter o stock) e o cursor vai para esse campo.
+  await expect(formulario.getByText(/passa de un para kg: indique quanto vale 1 un em kg/).first()).toBeVisible()
+  await expect(formulario.getByLabel('1 un equivale a')).toBeFocused()
 })
 
 test('artigo com stock inicial e ficha técnica com o armazém de cada ingrediente', async ({ page }) => {
@@ -463,6 +464,8 @@ test('artigo com stock inicial e ficha técnica com o armazém de cada ingredien
   await page.getByRole('button', { name: 'Novo artigo' }).click()
   const ficha = page.getByRole('dialog', { name: 'Novo artigo' })
   await ficha.getByLabel('Nome').fill(artigo)
+  // O artigo novo abre na unidade padrão («un»); a farinha conta-se em kg.
+  await ficha.getByLabel('Unidade de stock').selectOption({ label: 'Quilograma (kg)' })
   await ficha.getByLabel(/^Quantidade/).fill('12.5')
   await ficha.getByLabel('Custo unitário (MT, sem IVA)').fill('40')
   await ficha.getByRole('button', { name: 'Guardar' }).click()

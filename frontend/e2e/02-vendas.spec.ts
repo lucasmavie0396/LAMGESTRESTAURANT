@@ -84,7 +84,7 @@ test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Deliver
 
   await page.goto('/pos')
   await expect(page.getByRole('heading', { name: 'Iniciar venda' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Frango B/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Frango B/ })).toHaveCount(0)
 
   // Mesa escolhida directamente no mapa do ecrã inicial.
   await escolherMesaNaZona(page.locator('body'), zona, new RegExp(`^${mesa.nome}\\s*Livre`))
@@ -92,13 +92,13 @@ test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Deliver
   await expect(painel.getByText(`Mesa ${mesa.nome} (novo)`)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mesa', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await mostrarTodosProdutos(page)
-  await expect(page.getByRole('button', { name: /Frango B/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Frango B/ })).toBeVisible()
 
   // Take Away pelo endereço (como a partir de outro ecrã): pede o contacto e começa a venda.
   await page.goto('/pos?tipo=TakeAway')
   await page.getByRole('dialog').getByRole('button', { name: 'Continuar' }).click()
   await mostrarTodosProdutos(page)
-  await page.getByRole('button', { name: /Frango B/ }).click()
+  await page.getByRole('button', { name: /^Frango B/ }).click()
   await expect(painel.getByText('Take Away', { exact: true })).toBeVisible()
   await expect(painel.getByText(/450,50/).first()).toBeVisible()
 
@@ -112,7 +112,7 @@ test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Deliver
   await entrega.getByRole('button', { name: 'Continuar' }).click()
   // Sair do Take Away envia o que estava por enviar antes de começar o Delivery.
   await expect(page.getByText('Take Away: pedido enviado (1 produto).')).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('button', { name: /Frango B/ }).click()
+  await page.getByRole('button', { name: /^Frango B/ }).click()
   await expect(painel.getByText('Delivery', { exact: true })).toBeVisible()
   await expect.poll(async () => (await (await page.request.get('/api/pedidos?pesquisa=Joana%20Delivery%20B')).json() as { itens: { nomeEntrega: string }[] })
     .itens[0]?.nomeEntrega).toBe('Joana Delivery B')
@@ -426,12 +426,13 @@ test('app do PDA: menus conforme as permissões, venda em ecrã pequeno e recibo
   const menu = page.getByRole('navigation', { name: 'Menu principal' })
   for (const item of ['POS', 'Caixa', 'Produtos', 'Stock', 'Relatórios', 'Configurações'])
     await expect(menu.getByRole('link', { name: item, exact: true })).toBeVisible()
-  await expect(page.getByText('Balcão E2E')).toBeVisible()
+  await expect(page.getByRole('complementary').getByText('Balcão E2E')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Este PDA' })).toHaveAttribute('aria-pressed', 'true')
   await menu.getByRole('link', { name: 'POS' }).click()
 
   // Venda ao balcão: o recibo sai no PDA, em 32 colunas.
   await page.getByRole('button', { name: 'Balcão', exact: true }).click()
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: /Refresco PDA/ }).click()
   await expect(page.getByRole('tab', { name: /Pedido · 75,00/ })).toBeVisible()
   await page.screenshot({ path: 'test-results/pda-venda.png' })
@@ -459,6 +460,7 @@ test('app do PDA: menus conforme as permissões, venda em ecrã pequeno e recibo
   await page.evaluate((n) => Object.assign(window, { codigoCamara: n }), numeroCartao)
   await page.getByRole('tab', { name: 'Produtos' }).click()
   await page.getByRole('button', { name: 'Balcão', exact: true }).click()
+  await mostrarTodosProdutos(page)
   await page.getByRole('button', { name: /Refresco PDA/ }).click()
   await page.getByRole('tab', { name: /Pedido · 75,00/ }).click()
   await page.getByRole('button', { name: /^Pagar 75,00/ }).click()
@@ -841,33 +843,33 @@ test('conta sem nada enviado: fechar sem pedido liberta a mesa; ao sair do pedid
   await page.goto('/pos')
   await escolherMesa(mesa.nome)
   await mostrarTodosProdutos(page)
-  await page.getByRole('button', { name: /Frango F/ }).click()
+  await page.getByRole('button', { name: /^Frango F/ }).click()
   await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 90_000 })
   expect(await estadoMesa(mesa.id)).toBe('Ocupada')
   await painel.getByRole('button', { name: 'Mais opções do pedido' }).click()
   page.once('dialog', (d) => void d.accept())
   await page.getByRole('menuitem', { name: 'Fechar sem pedido' }).click()
   await expect(page.getByText(`Conta fechada sem pedido: mesa ${mesa.nome} livre.`)).toBeVisible({ timeout: 30_000 })
-  expect(await estadoMesa(mesa.id)).toBe('Livre')
+  await expect.poll(() => estadoMesa(mesa.id)).toBe('Livre')
 
   // Retirar o último produto também liberta a mesa.
   await escolherMesa(mesa.nome)
-  await page.getByRole('button', { name: /Frango F/ }).click()
+  await page.getByRole('button', { name: /^Frango F/ }).click()
   await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 30_000 })
   await painel.getByRole('button', { name: 'Diminuir Frango F' }).click()
   await expect(page.getByText(`Conta fechada sem pedido: mesa ${mesa.nome} livre.`)).toBeVisible({ timeout: 30_000 })
-  expect(await estadoMesa(mesa.id)).toBe('Livre')
+  await expect.poll(() => estadoMesa(mesa.id)).toBe('Livre')
 
   // Trocar de mesa envia o que está por enviar na mesa anterior.
   await escolherMesa(mesa.nome)
-  await page.getByRole('button', { name: /Frango F/ }).click()
+  await page.getByRole('button', { name: /^Frango F/ }).click()
   await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 30_000 })
   await escolherMesa(outra.nome, 'Esplanada F')
   await expect(page.getByText(`Mesa ${mesa.nome}: pedido enviado (1 produto).`)).toBeVisible({ timeout: 30_000 })
   expect((await abertoDaMesa(mesa.id)).itensPorEnviar).toBe(0)
 
   // Mudar de menu também envia.
-  await page.getByRole('button', { name: /Frango F/ }).click()
+  await page.getByRole('button', { name: /^Frango F/ }).click()
   await expect(painel.getByText('Por enviar').first()).toBeVisible({ timeout: 30_000 })
   await page.getByRole('link', { name: 'Início' }).first().click()
   await expect(page.getByText(`Mesa ${outra.nome}: pedido enviado (1 produto).`)).toBeVisible({ timeout: 30_000 })

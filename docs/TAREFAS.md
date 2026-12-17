@@ -990,3 +990,8 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] «Pedidos abertos» mostra de que mesa veio a conta à parte
 - [x] Testes: backend (`SepararContaTests`), Vitest (`DialogoSepararConta`, `ModalPagamento`, `divisao`) e E2E (`02-vendas`)
 - [x] App dos tablets: abre o mesmo POS do servidor, por isso tem as duas funções sem nova versão da app
+
+## Testes E2E em dia e duas correcções encontradas por eles (17/12/2026)
+- [x] POS: ao trocar de mesa com produtos por enviar, o produto tocado logo a seguir já não pode entrar na conta da mesa anterior (a actualização em tempo real do envio trazia-a de volta ao ecrã)
+- [x] Ficha do produto: ao mudar a unidade de um produto com stock, o cursor vai para «1 un equivale a» (o campo do erro)
+- [x] Testes E2E actualizados às mudanças de ecrã (grelha do POS com «Todas», textos repetidos no ecrã, artigo novo em «un», conversão de unidade, espera pelo estado da mesa); a suite completa passou duas vezes seguidas (40/40)
