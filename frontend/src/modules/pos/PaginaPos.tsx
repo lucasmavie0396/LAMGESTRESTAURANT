@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Archive, ClipboardList, LayoutGrid, Loader2, Search, ShoppingBag, Store, Tags, Truck, ReceiptText } from 'lucide-react'
 import { api, ErroApi, novaChaveIdempotencia, query } from '../../api/cliente'
 import { Alerta, Etiqueta, Modal, Vazio } from '../../components/ui'
@@ -456,7 +456,12 @@ export function PaginaPos() {
       {/* Área de produtos */}
       {/* min-w-0: com muitas categorias, a barra de categorias desliza em vez de alargar a página. */}
       <section className={`min-h-0 min-w-0 flex-1 flex-col gap-3 lg:flex ${vistaMovel === 'produtos' ? 'flex' : 'hidden'}`} aria-label="Produtos">
-        {bloqueioDia && <Alerta tipo="erro">{bloqueioDia}</Alerta>}
+        {bloqueioDia && (
+          <Alerta tipo="erro">
+            {bloqueioDia}
+            {['caixa.operar', 'caixa.ver-todas', 'caixa.dia'].some((p) => tem(p)) && <> <Link to="/caixa" className="font-medium underline">Ir para o Caixa</Link></>}
+          </Alerta>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {opcoes.balcao && (
             <button type="button" className={classeModo('Balcao')} aria-pressed={modo === 'Balcao'} onClick={() => void iniciarBalcao()} disabled={!podeGravar}>

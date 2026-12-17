@@ -7,7 +7,7 @@ import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { useSessao } from '../../contexts/SessaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { DiaOperacao, EstadoDiaOperacao, Pagina, ResumoDia, TipoMovimentoCaixa } from '../../types/api'
+import type { CaixaEmAtraso, DiaOperacao, EstadoDiaOperacao, Pagina, ResumoDia, SessaoCaixa, TipoMovimentoCaixa } from '../../types/api'
 import { dataCurta, horaLocal } from '../../utils/datas'
 import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
 import { P } from '../../utils/permissoes'
@@ -52,8 +52,31 @@ export function PainelDia({ estado, aoMudar }: { estado: EstadoDiaOperacao; aoMu
   const [fechado, setFechado] = useState<ResumoDia | null>(null)
   const gere = tem(P.caixaDia)
   const dia = estado.aberto
+  const [emAtraso, setEmAtraso] = useState<CaixaEmAtraso | null>(null)
 
   return (
+    <>
+    {(estado.caixasEmAtraso ?? []).map((c) => (
+      <Alerta key={c.sessaoId} tipo="aviso" titulo={`Caixa aberto desde ${dataCurta(c.data)}`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="min-w-0 flex-1">
+            O caixa do posto {c.terminal}, aberto por {c.abertaPor} em {formatarDataHora(c.abertaEmUtc)}, nunca foi fechado.{' '}
+            {c.dataOcupada
+              ? `Já existe o dia ${dataCurta(c.data)}: feche este caixa normalmente (Fechar caixa).`
+              : gere ? `Feche-o com o dia ${dataCurta(c.data)}: o fecho do dia fica com essa data.` : 'Peça ao gerente para fechar esse dia.'}
+          </span>
+          {gere && !c.dataOcupada && (
+            <button type="button" className="btn-perigo" onClick={() => setEmAtraso(c)} disabled={!podeGravar}>
+              <CalendarX className="h-4 w-4" aria-hidden /> Fechar o dia {dataCurta(c.data)}
+            </button>
+          )}
+        </div>
+      </Alerta>
+    ))}
+    {emAtraso && (
+      <FecharDiaEmAtrasoModal caixa={emAtraso} aoFechar={() => { setEmAtraso(null); aoMudar() }}
+        aoFecharDia={(r) => { setEmAtraso(null); setFechado(r); aoMudar() }} />
+    )}
     <div className={`cartao flex flex-wrap items-center gap-3 p-4 print:hidden ${dia ? 'border-l-4 border-l-green-600' : 'border-l-4 border-l-amber-500'}`}>
       {dia ? <CalendarCheck className="h-6 w-6 text-green-700" aria-hidden /> : <CalendarX className="h-6 w-6 text-amber-600" aria-hidden />}
       <div className="min-w-0 flex-1">
@@ -100,6 +123,102 @@ export function PainelDia({ estado, aoMudar }: { estado: EstadoDiaOperacao; aoMu
         </Modal>
       )}
     </div>
+    </>
+  )
+}
+
+/**
+ * «Fechar o dia em atraso»: conta o caixa esquecido (fecho cego, como no fecho normal) e fecha-o com o dia da data em que foi
+ * aberto; o servidor cria esse dia já fechado, com número e resumo, e regista que foi fechado em atraso.
+ */
+function FecharDiaEmAtrasoModal({ caixa, aoFechar, aoFecharDia }: { caixa: CaixaEmAtraso; aoFechar: () => void; aoFecharDia: (r: ResumoDia) => void }) {
+  const { podeGravar } = useLigacao()
+  const avisos = useAvisos()
+  const sessao = useDados(() => api.get<SessaoCaixa>(`/api/caixa/sessoes/${caixa.sessaoId}`), [caixa.sessaoId])
+  const linhas = sessao.dados?.porMetodo.filter((m) => m.contar) ?? []
+  const [contagens, setContagens] = useState<Record<number, string>>({})
+  const [observacoes, setObservacoes] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  const [confirmar, setConfirmar] = useState(false)
+  const [aFechar, setAFechar] = useState(false)
+  const valor = (id: number) => (contagens[id] === undefined || contagens[id] === '' ? null : Number(contagens[id]))
+
+  const pedirConfirmacao = () => {
+    const emFalta = linhas.filter((l) => valor(l.metodoPagamentoId) === null)
+    if (emFalta.length > 0) return setErro(`Indique o valor contado em: ${emFalta.map((l) => l.metodo).join(', ')}.`)
+    if (linhas.some((l) => { const v = valor(l.metodoPagamentoId); return v !== null && (!Number.isFinite(v) || v < 0) })) return setErro('Há valores contados inválidos.')
+    setErro(null)
+    setConfirmar(true)
+  }
+
+  const fechar = async () => {
+    if (!sessao.dados) return
+    setAFechar(true)
+    try {
+      const r = await api.post<ResumoDia>('/api/caixa/dias/atraso', {
+        sessaoId: caixa.sessaoId,
+        contagens: linhas.map((l) => ({ metodoPagamentoId: l.metodoPagamentoId, valorContado: valor(l.metodoPagamentoId) ?? 0 })),
+        observacoes: observacoes.trim() || null,
+        rowVersion: sessao.dados.rowVersion,
+      })
+      avisos.sucesso(`Dia ${dataCurta(r.data)} fechado (${r.numero}).`)
+      void imprimirFechoAutomatico({ diaId: r.diaId }, avisos, 80)
+      aoFecharDia(r)
+    } catch (e) {
+      setConfirmar(false)
+      setErro(mensagemErro(e))
+    } finally {
+      setAFechar(false)
+    }
+  }
+
+  return (
+    <>
+      <Modal titulo={`Fechar o dia ${dataCurta(caixa.data)}`} aoFechar={aoFechar} largura="max-w-2xl"
+        rodape={<>
+          <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>
+          <button type="button" className="btn-perigo" onClick={pedirConfirmacao} disabled={!podeGravar || !sessao.dados}>Fechar o dia {dataCurta(caixa.data)}</button>
+        </>}>
+        <div className="space-y-4">
+          {erro && <Alerta tipo="erro">{erro}</Alerta>}
+          <p className="text-sm text-slate-600">
+            O caixa do posto {caixa.terminal} está aberto desde {formatarDataHora(caixa.abertaEmUtc)}. Conte o dinheiro e os comprovativos de cada
+            método: o caixa fecha e o fecho do dia fica com a data {dataCurta(caixa.data)}, com tudo o que este caixa recebeu até agora.
+            Fica registado que o dia foi fechado em atraso, por quem e quando.
+          </p>
+          {sessao.erro && <Alerta tipo="erro">{sessao.erro}</Alerta>}
+          {sessao.aCarregar && <Carregando />}
+          {sessao.dados && (
+            <table className="w-full text-sm">
+              <thead className="text-left text-slate-600">
+                <tr><th scope="col" className="py-2">Método</th><th scope="col" className="py-2 text-right">Valor contado</th></tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {linhas.map((l) => (
+                  <tr key={l.metodoPagamentoId} className="border-t border-slate-100">
+                    <td className="py-2 font-medium">{l.metodo}</td>
+                    <td className="py-2 pl-4">
+                      <input type="number" inputMode="decimal" min={0} step="0.01" className="campo text-right" aria-label={`Valor contado em ${l.metodo}`}
+                        value={contagens[l.metodoPagamentoId] ?? ''} onChange={(e) => setContagens((c) => ({ ...c, [l.metodoPagamentoId]: e.target.value }))} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div>
+            <label htmlFor="obsAtraso" className="rotulo">Observações (ex.: porque ficou aberto)</label>
+            <textarea id="obsAtraso" rows={2} className="campo py-2" maxLength={1000} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} />
+          </div>
+        </div>
+      </Modal>
+      {confirmar && (
+        <Confirmacao titulo={`Confirmar o fecho do dia ${dataCurta(caixa.data)}`}
+          mensagem={<>O caixa fecha com os valores contados (<strong>{linhas.map((l) => `${l.metodo} ${formatarMoeda(valor(l.metodoPagamentoId) ?? 0)}`).join(' · ')}</strong>)
+            e o dia {dataCurta(caixa.data)} fica fechado. Não pode ser desfeito.</>}
+          textoConfirmar="Confirmar fecho" perigo aProcessar={aFechar} aoCancelar={() => setConfirmar(false)} aoConfirmar={() => void fechar()} />
+      )}
+    </>
   )
 }
 
@@ -336,7 +455,14 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
         {r.fechadoEmUtc && <span>Fechado por {r.fechadoPor ?? '—'} em {formatarDataHora(r.fechadoEmUtc)}</span>}
         <span>{r.pedidos} pedidos pagos</span>
         {r.estado === 'Aberto' ? <Etiqueta cor="amarelo">Ponto de situação</Etiqueta> : <Etiqueta cor="verde">Dia fechado</Etiqueta>}
+        {r.fechadoEmAtraso && <Etiqueta cor="amarelo">Fechado em atraso</Etiqueta>}
       </div>
+      {(r.fechosAnteriores ?? []).map((f, i) => (
+        <Alerta key={i} tipo="aviso">
+          Substitui o {i + 1}.º fecho ({f.numero ?? '—'}{f.vendasLiquidas !== null ? `, ${formatarMoeda(f.vendasLiquidas)}` : ''}),
+          reaberto por {f.reabertoPor} em {formatarDataHora(f.reabertoEmUtc)}: {f.motivo}
+        </Alerta>
+      ))}
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {indicadores.map(([rotulo, valor, cor]) => (

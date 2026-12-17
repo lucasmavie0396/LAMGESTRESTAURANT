@@ -178,4 +178,14 @@ public class DiasController(ServicoDia servico) : ControllerBase
     [HttpPost("{id:int}/anular")]
     [ExigePermissao(Permissoes.CaixaDiaAnular)]
     public Task<DiaOperacaoDto> Anular(int id, AnularDia dados) => servico.AnularAsync(id, dados);
+
+    /// <summary>Fecha o caixa esquecido aberto desde um dia anterior e cria esse dia, já fechado (com número e resumo).</summary>
+    [HttpPost("atraso")]
+    [ExigePermissao(Permissoes.CaixaDia)]
+    public Task<ResumoDia> FecharEmAtraso(FecharDiaEmAtraso dados) => servico.FecharEmAtrasoAsync(dados);
+
+    /// <summary>Reabre o último dia fechado (por engano): o fecho anterior fica guardado. Por omissão só o Administrador.</summary>
+    [HttpPost("{id:int}/reabrir")]
+    [ExigePermissao(Permissoes.CaixaDiaReabrir)]
+    public Task<DiaOperacaoDto> Reabrir(int id, ReabrirDia dados) => servico.ReabrirAsync(id, dados);
 }

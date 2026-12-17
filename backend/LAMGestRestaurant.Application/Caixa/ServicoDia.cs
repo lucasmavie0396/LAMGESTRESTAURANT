@@ -18,14 +18,32 @@ public record AnularDia([Required(ErrorMessage = "Indique o motivo."), StringLen
 
 public record DiaOperacaoDto(int Id, DateOnly Data, EstadoDia Estado, string? Numero, string AbertoPor, DateTime AbertoEmUtc,
     string? FechadoPor, DateTime? FechadoEmUtc, int Caixas, int CaixasAbertos, byte[] RowVersion,
-    string? AnuladoPor = null, DateTime? AnuladoEmUtc = null, string? MotivoAnulacao = null);
+    string? AnuladoPor = null, DateTime? AnuladoEmUtc = null, string? MotivoAnulacao = null,
+    bool FechadoEmAtraso = false, int Reaberturas = 0, string? ReabertoPor = null, DateTime? ReabertoEmUtc = null, string? MotivoReabertura = null);
+
+/// <summary>«Fechar o dia em atraso»: fecha o caixa esquecido (contagem como no fecho normal) e cria o dia da data dele, já fechado.</summary>
+public record FecharDiaEmAtraso(int SessaoId, [Required] IReadOnlyList<ContagemMetodo> Contagens, [StringLength(1000)] string? Observacoes, byte[]? RowVersion);
+
+public record ReabrirDia([Required(ErrorMessage = "Indique o motivo."), StringLength(500, MinimumLength = 3, ErrorMessage = "Indique o motivo (3 a 500 caracteres).")] string Motivo,
+    byte[]? RowVersion);
+
+/// <summary>
+/// Caixa esquecido aberto desde um dia anterior, fora de qualquer dia de operação (aberto antes do «Abrir Dia» ou sem ele).
+/// <see cref="DataOcupada"/>: já existe um dia com essa data, e então fecha-se o caixa normalmente.
+/// </summary>
+public record CaixaEmAtraso(int SessaoId, string Terminal, string AbertaPor, DateTime AbertaEmUtc, DateOnly Data, bool DataOcupada);
+
+/// <summary>Fecho anterior de um dia reaberto: o número e o total que tinha, quem o reabriu, quando e porquê.</summary>
+public record FechoAnteriorDia(string? Numero, DateTime? FechadoEmUtc, string? FechadoPor, decimal? VendasLiquidas, DateTime ReabertoEmUtc, string ReabertoPor,
+    string Motivo);
 
 /// <summary>
 /// Estado para o menu Caixa: se os caixas exigem o dia aberto, o dia aberto (se houver) e o último fechado.
 /// <see cref="Hoje"/> e <see cref="AgoraUtc"/> são a data e a hora do servidor: o ecrã compara-as com as do posto e com o último dia,
 /// para avisar antes de abrir um dia com a data do servidor errada.
 /// </summary>
-public record EstadoDiaDto(bool Exigir, DiaOperacaoDto? Aberto, DiaOperacaoDto? UltimoFechado, DateOnly Hoje, DateTime AgoraUtc = default, int FimDiaComercial = 0);
+public record EstadoDiaDto(bool Exigir, DiaOperacaoDto? Aberto, DiaOperacaoDto? UltimoFechado, DateOnly Hoje, DateTime AgoraUtc = default, int FimDiaComercial = 0,
+    IReadOnlyList<CaixaEmAtraso>? CaixasEmAtraso = null);
 
 /// <summary>
 /// Um caixa (sessão) do dia. <see cref="Recebido"/>: pagamentos válidos (todos os métodos). Esperado, contado e diferença
@@ -69,7 +87,11 @@ public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Esta
     /// <summary>Gorjetas por empregado (o empregado da mesa, senão o responsável da conta, senão quem recebeu).</summary>
     IReadOnlyList<Relatorios.LinhaValor>? GorjetasPorEmpregado = null,
     /// <summary>Consumo interno do dia comercial (não é venda): pedidos, valor de venda, custo e por tipo.</summary>
-    ConsumoInternoDia? ConsumoInterno = null);
+    ConsumoInternoDia? ConsumoInterno = null,
+    /// <summary>Dia criado e fechado depois da data, a partir de um caixa esquecido aberto.</summary>
+    bool FechadoEmAtraso = false,
+    /// <summary>Fechos anteriores, se o dia foi reaberto (o documento diz que este fecho os substitui).</summary>
+    IReadOnlyList<FechoAnteriorDia>? FechosAnteriores = null);
 
 /// <summary>Consumo interno de um dia: fora das vendas e do caixa.</summary>
 public record ConsumoInternoDia(int Pedidos, decimal Valor, decimal Custo, IReadOnlyList<Relatorios.LinhaConsumo> PorTipo);
@@ -80,7 +102,9 @@ public record PedidoAbertoDoDia(int PedidoId, string Numero, string Local, strin
 /// <summary>
 /// Dia de operação (menu Caixa): «Abrir Dia» liberta a abertura dos caixas (se <see cref="ChavesConfiguracao.ExigirDiaAberto"/>);
 /// «Fechar Dia» exige os caixas do dia todos fechados, calcula no servidor o resumo de todos os caixas e grava-o com um número
-/// (série FD), para o documento se reimprimir sempre igual. Um dia fechado não se reabre; cada data só se usa uma vez.
+/// (série FD), para o documento se reimprimir sempre igual. Cada data só se usa uma vez. Um caixa esquecido aberto fora de qualquer dia
+/// fecha-se com o seu dia («Fechar o dia em atraso»); o último dia fechado pode ser reaberto pelo administrador, com motivo, e o fecho
+/// anterior fica guardado (<see cref="FechoDiaAnterior"/>).
 /// </summary>
 public class ServicoDia(
     IAppDbContext db,
@@ -89,6 +113,7 @@ public class ServicoDia(
     IConsultaUtilizadores utilizadores,
     ConfiguracoesSistema config,
     ServicoNumeracao numeracao,
+    ServicoCaixa caixa,
     TimeProvider relogio)
 {
     public const string SerieFechoDia = "FD";
@@ -101,11 +126,168 @@ public class ServicoDia(
             .Select(d => d.Id).FirstOrDefaultAsync(ct);
         var dias = await DtosAsync([aberto, fechado], ct);
         return new EstadoDiaDto(exigir, dias.GetValueOrDefault(aberto), dias.GetValueOrDefault(fechado), await HojeAsync(), relogio.GetUtcNow().UtcDateTime,
-            await config.HoraFimDiaAsync());
+            await config.HoraFimDiaAsync(), await CaixasEmAtrasoAsync(ct));
+    }
+
+    /// <summary>Caixas abertos desde um dia anterior que não pertencem a nenhum dia de operação.</summary>
+    private async Task<IReadOnlyList<CaixaEmAtraso>> CaixasEmAtrasoAsync(CancellationToken ct)
+    {
+        var orfas = await db.SessoesCaixa.AsNoTracking().Where(s => s.Estado == EstadoSessaoCaixa.Aberta && s.DiaOperacaoId == null)
+            .OrderBy(s => s.AbertaEmUtc).Select(s => new { s.Id, Terminal = s.Terminal.Nome, s.UtilizadorAberturaId, s.AbertaEmUtc }).ToListAsync(ct);
+        if (orfas.Count == 0) return [];
+        var hoje = await HojeAsync();
+        var fuso = await config.FusoAsync();
+        var horaFim = await config.HoraFimDiaAsync();
+        var antigas = orfas.Select(s => (s, Data: ConfiguracoesSistema.DiaComercialDe(s.AbertaEmUtc, fuso, horaFim))).Where(x => x.Data < hoje).ToList();
+        if (antigas.Count == 0) return [];
+        var datas = antigas.Select(x => x.Data).Distinct().ToList();
+        var ocupadas = await db.DiasOperacao.AsNoTracking().Where(d => d.Estado != EstadoDia.Anulado && datas.Contains(d.Data)).Select(d => d.Data).ToListAsync(ct);
+        var nomes = await utilizadores.NomesAsync(antigas.Select(x => x.s.UtilizadorAberturaId).Distinct(), ct);
+        return [.. antigas.Select(x => new CaixaEmAtraso(x.s.Id, x.s.Terminal, nomes.GetValueOrDefault(x.s.UtilizadorAberturaId, "?"), x.s.AbertaEmUtc, x.Data,
+            ocupadas.Contains(x.Data)))];
+    }
+
+    /// <summary>
+    /// Fecha o caixa esquecido (com a contagem, como no fecho normal) e cria o dia de operação da data em que foi aberto, já fechado,
+    /// com o número e o resumo de sempre. Tudo numa transacção: se o dia não puder fechar, o caixa também não fecha.
+    /// O dia regista a hora real do fecho, quem o fez e que foi fechado em atraso (também na auditoria).
+    /// </summary>
+    public async Task<ResumoDia> FecharEmAtrasoAsync(FecharDiaEmAtraso dados)
+    {
+        var utilizadorId = actual.Id ?? throw new RegraNegocioException("Sessão de utilizador inválida.");
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        var sessao = await db.SessoesCaixa.AsNoTracking().Where(s => s.Id == dados.SessaoId)
+            .Select(s => new { s.Id, s.Estado, s.DiaOperacaoId, s.AbertaEmUtc, s.UtilizadorAberturaId }).FirstOrDefaultAsync()
+            ?? throw new NaoEncontradoException("Caixa não encontrado.");
+        if (sessao.Estado != EstadoSessaoCaixa.Aberta)
+            throw new RegraNegocioException("Este caixa já está fechado.");
+        if (sessao.DiaOperacaoId is not null)
+            throw new RegraNegocioException("Este caixa pertence a um dia de operação: feche-o no menu Caixa e depois use «Fechar Dia».");
+        var fuso = await config.FusoAsync();
+        var horaFim = await config.HoraFimDiaAsync();
+        var data = ConfiguracoesSistema.DiaComercialDe(sessao.AbertaEmUtc, fuso, horaFim);
+        if (data >= await HojeAsync())
+            throw new RegraNegocioException("Este caixa é de hoje: feche-o normalmente no menu Caixa.");
+        if (await db.DiasOperacao.AnyAsync(d => d.Data == data && d.Estado != EstadoDia.Anulado))
+            throw new RegraNegocioException($"Já existe o dia {data:dd/MM/yyyy}: feche este caixa normalmente (menu Caixa → Fechar caixa).");
+        // Outros caixas esquecidos da mesma data entram no mesmo dia; os que ainda estão abertos fecham-se antes.
+        var outras = (await db.SessoesCaixa.Where(s => s.DiaOperacaoId == null && s.Id != sessao.Id)
+                .Select(s => new { s.Id, s.Estado, s.AbertaEmUtc, Terminal = s.Terminal.Nome }).ToListAsync())
+            .Where(s => ConfiguracoesSistema.DiaComercialDe(s.AbertaEmUtc, fuso, horaFim) == data).ToList();
+        if (outras.FirstOrDefault(s => s.Estado == EstadoSessaoCaixa.Aberta) is { } aberta)
+            throw new RegraNegocioException($"O caixa {aberta.Terminal} (sessão n.º {aberta.Id}) também ficou aberto desde {data:dd/MM/yyyy}: " +
+                "feche-o primeiro no menu Caixa → Fechar caixa, e depois feche aqui o dia.");
+
+        await caixa.FecharAsync(sessao.Id, new FecharCaixa(dados.Contagens, dados.Observacoes, dados.RowVersion));
+
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        var dia = new DiaOperacao
+        {
+            Data = data,
+            Estado = EstadoDia.Fechado,
+            UtilizadorAberturaId = sessao.UtilizadorAberturaId,
+            AbertoEmUtc = outras.Select(s => s.AbertaEmUtc).Append(sessao.AbertaEmUtc).Min(),
+            ObservacoesAbertura = "Dia criado no fecho em atraso do caixa esquecido aberto.",
+            FechadoEmAtraso = true,
+        };
+        db.DiasOperacao.Add(dia);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            throw new ConflitoException($"O dia {data:dd/MM/yyyy} acabou de ser criado noutro posto. Actualize o ecrã.");
+        }
+        var ids = outras.Select(s => s.Id).Append(sessao.Id).ToList();
+        await db.SessoesCaixa.Where(s => ids.Contains(s.Id)).ExecuteUpdateAsync(s => s.SetProperty(x => x.DiaOperacaoId, dia.Id));
+
+        var resumo = await CalcularAsync(dia, default);
+        if (resumo.Pendencias.Count > 0)
+            throw new RegraNegocioException("Não é possível fechar o dia. Resolva primeiro: " + string.Join("; ", resumo.Pendencias) + ".");
+        dia.FechadoEmUtc = agora;
+        dia.UtilizadorFechoId = utilizadorId;
+        dia.ObservacoesFecho = string.IsNullOrWhiteSpace(dados.Observacoes) ? null : dados.Observacoes.Trim();
+        dia.Numero = await numeracao.ProximoAsync(SerieFechoDia);
+        var nomes = await utilizadores.NomesAsync([utilizadorId]);
+        resumo = resumo with
+        {
+            Numero = dia.Numero, Estado = EstadoDia.Fechado, FechadoEmUtc = agora, FechadoPor = nomes.GetValueOrDefault(utilizadorId),
+            Observacoes = dia.ObservacoesFecho, FechadoEmAtraso = true,
+        };
+        dia.Resumo = JsonSerializer.Serialize(resumo);
+        auditoria.Registar("caixa.dia-fechar-atraso", "DiaOperacao", dia.Id, new
+        {
+            Data = data.ToString("yyyy-MM-dd"), dia.Numero, Sessoes = ids, resumo.Pedidos, resumo.VendasLiquidas, resumo.Diferenca,
+        });
+        await db.SaveChangesAsync();
+        await transacao.CommitAsync();
+        return await VisivelAsync(resumo);
+    }
+
+    /// <summary>
+    /// Reabre o último dia fechado (fechado por engano). Só sem nenhum dia aberto e sem dias posteriores; o fecho anterior (número,
+    /// resumo, quem fechou) fica guardado em <see cref="FechoDiaAnterior"/> e na auditoria, e o próximo fecho tem número novo.
+    /// </summary>
+    public async Task<DiaOperacaoDto> ReabrirAsync(int id, ReabrirDia dados)
+    {
+        var utilizadorId = actual.Id ?? throw new RegraNegocioException("Sessão de utilizador inválida.");
+        var motivo = (dados.Motivo ?? "").Trim();
+        if (motivo.Length < 3)
+            throw new RegraNegocioException("Indique o motivo da reabertura.");
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        var dia = await db.DiasOperacao.FirstOrDefaultAsync(d => d.Id == id) ?? throw new NaoEncontradoException("Dia não encontrado.");
+        if (dia.Estado != EstadoDia.Fechado)
+            throw new RegraNegocioException(dia.Estado == EstadoDia.Aberto ? "Este dia já está aberto." : "Um dia anulado não se reabre.");
+        db.VerificarVersao(dia, dados.RowVersion);
+        if (await db.DiasOperacao.Where(d => d.Estado == EstadoDia.Aberto).Select(d => (DateOnly?)d.Data).FirstOrDefaultAsync() is DateOnly aberto)
+            throw new RegraNegocioException($"O dia {aberto:dd/MM/yyyy} está aberto: feche-o (ou anule-o, se não tiver caixas) antes de reabrir outro.");
+        if (await db.DiasOperacao.Where(d => d.Estado != EstadoDia.Anulado && d.Data > dia.Data).MaxAsync(d => (DateOnly?)d.Data) is DateOnly depois)
+            throw new RegraNegocioException($"Só se reabre o último dia: depois de {dia.Data:dd/MM/yyyy} já houve o dia {depois:dd/MM/yyyy}.");
+
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        db.FechosDiaAnteriores.Add(new FechoDiaAnterior
+        {
+            DiaOperacaoId = dia.Id, Numero = dia.Numero, Resumo = dia.Resumo, FechadoEmUtc = dia.FechadoEmUtc, UtilizadorFechoId = dia.UtilizadorFechoId,
+            ObservacoesFecho = dia.ObservacoesFecho, ReabertoEmUtc = agora, UtilizadorReaberturaId = utilizadorId, MotivoReabertura = motivo,
+        });
+        var numeroAnterior = dia.Numero;
+        dia.Estado = EstadoDia.Aberto;
+        dia.Numero = null;
+        dia.Resumo = null;
+        dia.FechadoEmUtc = null;
+        dia.UtilizadorFechoId = null;
+        dia.ObservacoesFecho = null;
+        dia.Reaberturas++;
+        dia.ReabertoEmUtc = agora;
+        dia.UtilizadorReaberturaId = utilizadorId;
+        dia.MotivoReabertura = motivo;
+        auditoria.Registar("caixa.dia-reabrir", "DiaOperacao", dia.Id, new { Data = dia.Data.ToString("yyyy-MM-dd"), NumeroAnterior = numeroAnterior, Motivo = motivo });
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            throw new ConflitoException("Entretanto foi aberto outro dia. Actualize o ecrã.");
+        }
+        await transacao.CommitAsync();
+        return (await DtosAsync([dia.Id], default))[dia.Id];
+    }
+
+    /// <summary>Fechos anteriores do dia (reaberto), do mais antigo para o mais recente.</summary>
+    private async Task<IReadOnlyList<FechoAnteriorDia>?> FechosAnterioresAsync(int diaId, CancellationToken ct)
+    {
+        var fechos = await db.FechosDiaAnteriores.AsNoTracking().Where(f => f.DiaOperacaoId == diaId).OrderBy(f => f.Id).ToListAsync(ct);
+        if (fechos.Count == 0) return null;
+        var nomes = await utilizadores.NomesAsync(fechos.SelectMany(f => f.UtilizadorFechoId is int u ? [u, f.UtilizadorReaberturaId] : new[] { f.UtilizadorReaberturaId }).Distinct(), ct);
+        return [.. fechos.Select(f => new FechoAnteriorDia(f.Numero, f.FechadoEmUtc, f.UtilizadorFechoId is int u ? nomes.GetValueOrDefault(u) : null,
+            f.Resumo is null ? null : JsonSerializer.Deserialize<ResumoDia>(f.Resumo)?.VendasLiquidas, f.ReabertoEmUtc,
+            nomes.GetValueOrDefault(f.UtilizadorReaberturaId, "?"), f.MotivoReabertura))];
     }
 
     /// <summary>Se o posto pode vender agora (dia de operação e caixa do dia comercial em curso). Ver <see cref="DiaVenda"/>.</summary>
-    public Task<EstadoVendaDia> VendaAsync(int? terminalId, CancellationToken ct) => DiaVenda.EstadoAsync(db, config, relogio, terminalId, ct);
+    public Task<EstadoVendaDia> VendaAsync(int? terminalId, CancellationToken ct) => DiaVenda.EstadoAsync(db, config, relogio, terminalId, utilizadores, ct);
 
     public async Task<Pagina<DiaOperacaoDto>> ListarAsync(int pagina, int tamanho, CancellationToken ct)
     {
@@ -344,7 +526,7 @@ public class ServicoDia(
             Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (p.Zona ?? Relatorios.ServicoRelatorios.SemZona, p.Total))),
             gorjetas,
             Relatorios.ServicoRelatorios.PorGrupo(comGorjeta.Select(p => (p.Empregado ?? nomes.GetValueOrDefault(p.Responsavel, "?"), p.Gorjeta))),
-            consumoInterno);
+            consumoInterno) with { FechadoEmAtraso = dia.FechadoEmAtraso, FechosAnteriores = await FechosAnterioresAsync(dia.Id, ct) };
     }
 
     /// <summary>Dia comercial em curso (com a hora de fim do dia: às 03:00 com o fim às 06:00 ainda é o dia anterior).</summary>
@@ -358,14 +540,16 @@ public class ServicoDia(
             {
                 d.Id, d.Data, d.Estado, d.Numero, d.UtilizadorAberturaId, d.AbertoEmUtc, d.UtilizadorFechoId, d.FechadoEmUtc, d.RowVersion,
                 Caixas = d.Sessoes.Count, Abertos = d.Sessoes.Count(s => s.Estado == EstadoSessaoCaixa.Aberta),
-                d.UtilizadorAnulacaoId, d.AnuladoEmUtc, d.MotivoAnulacao,
+                d.UtilizadorAnulacaoId, d.AnuladoEmUtc, d.MotivoAnulacao, d.FechadoEmAtraso, d.Reaberturas, d.UtilizadorReaberturaId, d.ReabertoEmUtc, d.MotivoReabertura,
             })
             .ToListAsync(ct);
         var nomes = await utilizadores.NomesAsync(dias.Select(d => d.UtilizadorAberturaId)
             .Concat(dias.Where(d => d.UtilizadorFechoId != null).Select(d => d.UtilizadorFechoId!.Value))
-            .Concat(dias.Where(d => d.UtilizadorAnulacaoId != null).Select(d => d.UtilizadorAnulacaoId!.Value)).Distinct(), ct);
+            .Concat(dias.Where(d => d.UtilizadorAnulacaoId != null).Select(d => d.UtilizadorAnulacaoId!.Value))
+            .Concat(dias.Where(d => d.UtilizadorReaberturaId != null).Select(d => d.UtilizadorReaberturaId!.Value)).Distinct(), ct);
         return dias.ToDictionary(d => d.Id, d => new DiaOperacaoDto(d.Id, d.Data, d.Estado, d.Numero, nomes.GetValueOrDefault(d.UtilizadorAberturaId, "?"),
             d.AbertoEmUtc, d.UtilizadorFechoId is int f ? nomes.GetValueOrDefault(f) : null, d.FechadoEmUtc, d.Caixas, d.Abertos, d.RowVersion,
-            d.UtilizadorAnulacaoId is int a ? nomes.GetValueOrDefault(a) : null, d.AnuladoEmUtc, d.MotivoAnulacao));
+            d.UtilizadorAnulacaoId is int a ? nomes.GetValueOrDefault(a) : null, d.AnuladoEmUtc, d.MotivoAnulacao,
+            d.FechadoEmAtraso, d.Reaberturas, d.UtilizadorReaberturaId is int r ? nomes.GetValueOrDefault(r) : null, d.ReabertoEmUtc, d.MotivoReabertura));
     }
 }

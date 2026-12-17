@@ -56,7 +56,7 @@ public partial class ServicoPedidos(
         var chave = ValidarChave(chaveIdempotencia);
         if (await db.Pedidos.Where(p => p.IdempotencyKey == chave).Select(p => (int?)p.Id).FirstOrDefaultAsync() is int existente)
             return (await ObterAsync(existente), false);
-        await Caixa.DiaVenda.VerificarAsync(db, config, relogio, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId);
+        await Caixa.DiaVenda.VerificarAsync(db, config, relogio, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId, utilizadores);
 
         var pedido = new Pedido
         {

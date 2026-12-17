@@ -268,7 +268,8 @@ public class ServicoCaixa(
 
     public async Task<SessaoCaixaDto> FecharAsync(int sessaoId, FecharCaixa dados)
     {
-        await using var transacao = await db.Database.BeginTransactionAsync();
+        // Dentro do «Fechar o dia em atraso» corre na transacção dele (o caixa e o dia fecham juntos, ou nada).
+        await using var transacao = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync() : null;
         var sessao = await db.SessoesCaixa.FirstOrDefaultAsync(s => s.Id == sessaoId) ?? throw new NaoEncontradoException("Sessão de caixa não encontrada.");
         await GarantirAcessoAsync(sessao);
         if (sessao.Estado != EstadoSessaoCaixa.Aberta)
@@ -306,7 +307,7 @@ public class ServicoCaixa(
         var contadoTotal = resumo.Sum(r => decimal.Round(contagens.GetValueOrDefault(r.MetodoPagamentoId), 2, MidpointRounding.AwayFromZero));
         auditoria.Registar("caixa.fechar", "SessaoCaixa", sessaoId, new { Esperado = esperado, Contado = contadoTotal, Diferenca = contadoTotal - esperado });
         await db.SaveChangesAsync();
-        await transacao.CommitAsync();
+        if (transacao is not null) await transacao.CommitAsync();
         return await ObterAsync(sessaoId);
     }
 

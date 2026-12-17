@@ -161,12 +161,29 @@ export interface DiaOperacao {
   anuladoPor?: string | null
   anuladoEmUtc?: string | null
   motivoAnulacao?: string | null
+  /** Dia criado e fechado depois da data (caixa esquecido aberto). */
+  fechadoEmAtraso?: boolean
+  /** Reaberto por engano (só o administrador): quantas vezes e a última. */
+  reaberturas?: number
+  reabertoPor?: string | null
+  reabertoEmUtc?: string | null
+  motivoReabertura?: string | null
+}
+/** Caixa aberto desde um dia anterior, fora de qualquer dia de operação; `dataOcupada`: esse dia já existe (fecha-se o caixa normalmente). */
+export interface CaixaEmAtraso { sessaoId: number; terminal: string; abertaPor: string; abertaEmUtc: string; data: string; dataOcupada: boolean }
+/** Fecho anterior de um dia reaberto. */
+export interface FechoAnteriorDia {
+  numero: string | null; fechadoEmUtc: string | null; fechadoPor: string | null; vendasLiquidas: number | null
+  reabertoEmUtc: string; reabertoPor: string; motivo: string
 }
 /**
  * `exigir`: os caixas só abrem com o dia aberto. `hoje`: dia comercial em curso no servidor; `agoraUtc`: hora do servidor (para avisar
  * se o relógio estiver errado); `fimDiaComercial`: hora (0 a 8) a que termina o dia comercial.
  */
-export interface EstadoDiaOperacao { exigir: boolean; aberto: DiaOperacao | null; ultimoFechado: DiaOperacao | null; hoje: string; agoraUtc: string; fimDiaComercial?: number }
+export interface EstadoDiaOperacao {
+  exigir: boolean; aberto: DiaOperacao | null; ultimoFechado: DiaOperacao | null; hoje: string; agoraUtc: string; fimDiaComercial?: number
+  caixasEmAtraso?: CaixaEmAtraso[] | null
+}
 
 /** Se o posto pode vender agora (dia comercial em curso): `bloqueio` é a razão quando não pode. */
 export interface EstadoVendaDia { bloqueio: string | null; hoje: string }
@@ -197,4 +214,8 @@ export interface ResumoDia {
   /** Consumo interno do dia (não é venda). */
   consumoInterno?: { pedidos: number; valor: number; custo: number; porTipo: { rotulo: string; pedidos: number; valor: number; custo: number }[] } | null
   porZona?: { rotulo: string; valor: number; quantidade: number }[] | null
+  /** Dia fechado depois da data, a partir de um caixa esquecido aberto. */
+  fechadoEmAtraso?: boolean
+  /** Fechos anteriores (o dia foi reaberto): este fecho substitui-os. */
+  fechosAnteriores?: FechoAnteriorDia[] | null
 }

@@ -16,7 +16,7 @@ public record EstadoVendaDia(string? Bloqueio, DateOnly Hoje);
 public static class DiaVenda
 {
     public static async Task<EstadoVendaDia> EstadoAsync(IAppDbContext db, ConfiguracoesSistema config, TimeProvider relogio, int? terminalId,
-        CancellationToken ct = default)
+        IConsultaUtilizadores utilizadores, CancellationToken ct = default)
     {
         var hoje = await config.DiaComercialAsync(relogio);
         var aberto = await db.DiasOperacao.AsNoTracking().Where(d => d.Estado == EstadoDia.Aberto).Select(d => (DateOnly?)d.Data)
@@ -24,31 +24,55 @@ public static class DiaVenda
         if (aberto is DateOnly dia && dia != hoje)
             return new(
                 $"O dia de operação aberto é {dia:dd/MM/yyyy} e hoje é {hoje:dd/MM/yyyy}: não pode abrir contas nem juntar produtos. " +
-                "Receba as contas que ficaram abertas, feche os caixas e o dia (menu Caixa) e abra o dia de hoje.", hoje);
+                $"{await ContasAntigasAsync(db, config, hoje, ct)}Feche os caixas e o dia (menu Caixa) e abra o dia de hoje.", hoje);
         if (terminalId is int terminal)
         {
             // Caixas abertos sem dia de operação (configuração sem «Abrir Dia»): conta o dia comercial em que foram abertos.
             var aberturas = await db.SessoesCaixa.AsNoTracking()
                 .Where(s => s.TerminalId == terminal && s.Estado == EstadoSessaoCaixa.Aberta && s.DiaOperacaoId == null)
-                .Select(s => s.AbertaEmUtc).ToListAsync(ct);
+                .Select(s => new { s.AbertaEmUtc, s.UtilizadorAberturaId }).ToListAsync(ct);
             if (aberturas.Count > 0)
             {
                 var fuso = await config.FusoAsync();
                 var horaFim = await config.HoraFimDiaAsync();
-                if (aberturas.Select(a => ConfiguracoesSistema.DiaComercialDe(a, fuso, horaFim)).Where(d => d != hoje).Order().FirstOrDefault() is { } antigo
-                    && antigo != default)
+                var antiga = aberturas.Select(a => new { a.UtilizadorAberturaId, Dia = ConfiguracoesSistema.DiaComercialDe(a.AbertaEmUtc, fuso, horaFim) })
+                    .Where(a => a.Dia != hoje && a.Dia != default).OrderBy(a => a.Dia).FirstOrDefault();
+                if (antiga is not null)
+                {
+                    var quem = (await utilizadores.NomesAsync([antiga.UtilizadorAberturaId], ct)).GetValueOrDefault(antiga.UtilizadorAberturaId);
                     return new(
-                        $"O caixa deste posto foi aberto no dia {antigo:dd/MM/yyyy} e hoje é {hoje:dd/MM/yyyy}: não pode abrir contas nem juntar produtos. " +
-                        "Receba as contas que ficaram abertas, feche o caixa e abra-o de novo.", hoje);
+                        $"O caixa deste posto foi aberto no dia {antiga.Dia:dd/MM/yyyy}{(quem is null ? "" : $" por {quem}")} e hoje é {hoje:dd/MM/yyyy}: " +
+                        $"não pode abrir contas nem juntar produtos. {await ContasAntigasAsync(db, config, hoje, ct)}" +
+                        "Feche esse caixa e abra-o de novo (menu Caixa).", hoje);
+                }
             }
         }
         return new(null, hoje);
     }
 
-    /// <summary>Recusa (regra de negócio) se não for possível vender agora.</summary>
-    public static async Task VerificarAsync(IAppDbContext db, ConfiguracoesSistema config, TimeProvider relogio, int? terminalId)
+    /// <summary>
+    /// «Há N contas abertas de dias anteriores: receba-as primeiro. » — ou nada, se não houver: o aviso só fala de contas quando
+    /// as há (sem elas, basta fechar o caixa ou o dia).
+    /// </summary>
+    private static async Task<string> ContasAntigasAsync(IAppDbContext db, ConfiguracoesSistema config, DateOnly hoje, CancellationToken ct)
     {
-        if ((await EstadoAsync(db, config, relogio, terminalId)).Bloqueio is string motivo)
+        var abertas = await db.Pedidos.AsNoTracking().Where(p => p.Estado == EstadoPedido.Aberto).Select(p => p.CriadoEmUtc).ToListAsync(ct);
+        if (abertas.Count == 0) return "";
+        var fuso = await config.FusoAsync();
+        var horaFim = await config.HoraFimDiaAsync();
+        var n = abertas.Count(c => ConfiguracoesSistema.DiaComercialDe(c, fuso, horaFim) < hoje);
+        return n switch
+        {
+            0 => "",
+            1 => "Há 1 conta aberta de um dia anterior: receba-a primeiro. ",
+            _ => $"Há {n} contas abertas de dias anteriores: receba-as primeiro. ",
+        };
+    }
+
+    /// <summary>Recusa (regra de negócio) se não for possível vender agora.</summary>
+    public static async Task VerificarAsync(IAppDbContext db, ConfiguracoesSistema config, TimeProvider relogio, int? terminalId, IConsultaUtilizadores utilizadores)
+    {
+        if ((await EstadoAsync(db, config, relogio, terminalId, utilizadores)).Bloqueio is string motivo)
             throw new RegraNegocioException(motivo);
     }
 }

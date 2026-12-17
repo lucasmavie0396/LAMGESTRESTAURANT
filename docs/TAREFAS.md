@@ -995,3 +995,16 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] POS: ao trocar de mesa com produtos por enviar, o produto tocado logo a seguir já não pode entrar na conta da mesa anterior (a actualização em tempo real do envio trazia-a de volta ao ecrã)
 - [x] Ficha do produto: ao mudar a unidade de um produto com stock, o cursor vai para «1 un equivale a» (o campo do erro)
 - [x] Testes E2E actualizados às mudanças de ecrã (grelha do POS com «Todas», textos repetidos no ecrã, artigo novo em «un», conversão de unidade, espera pelo estado da mesa); a suite completa passou duas vezes seguidas (40/40)
+
+## Aviso do caixa antigo, fechar o dia em atraso e reabrir dia (17/12/2026)
+- [x] Aviso do POS com caixa de outro dia: diz quem abriu o caixa, só fala de contas quando há contas abertas de dias anteriores e tem «Ir para o Caixa»
+- [x] «Fechar o dia em atraso» (menu Caixa): caixa esquecido aberto desde um dia anterior, fora de qualquer dia de operação (aberto antes do «Abrir Dia» ou sem ele)
+  - aviso no topo do Caixa com o posto, quem o abriu e desde quando; botão «Fechar o dia dd/mm» (permissão «Abrir e fechar o dia»)
+  - contagem cega como no fecho normal; o caixa fecha e o servidor cria o dia dessa data já fechado (número FD, resumo), tudo numa transacção
+  - outros caixas esquecidos da mesma data entram no mesmo dia (os ainda abertos fecham-se antes); se o dia dessa data já existe, fecha-se o caixa normalmente
+  - registo «fechado em atraso» no dia, no resumo, no documento (com o período do caixa) e na auditoria (`caixa.dia-fechar-atraso`)
+- [x] «Reabrir dia fechado por engano» (Configurações → Sistema): permissão nova `caixa.dia-reabrir`, por omissão só do Administrador (o Gerente não a recebe)
+  - só o último dia fechado, sem nenhum dia aberto, com motivo obrigatório
+  - o fecho anterior (número, resumo, quem fechou) fica guardado (`FechosDiaAnteriores`, só inserção) e na auditoria (`caixa.dia-reabrir`); o novo fecho tem número novo e diz que substitui o anterior
+- [x] Migration `DiaFechadoEmAtrasoReaberto` só com acréscimos (colunas no dia e tabela nova)
+- [x] Testes: backend (`DiaAtrasoReaberturaTests`, `ContaDiaVendaTests`), Vitest (`DiaOperacao.test.tsx`, `ReabrirDia.test.tsx`) e traduções inglesas

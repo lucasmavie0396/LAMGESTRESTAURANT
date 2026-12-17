@@ -129,7 +129,7 @@ public partial class ServicoPedidos
         }
         else
         {
-            await Caixa.DiaVenda.VerificarAsync(db, config, relogio, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId);
+            await Caixa.DiaVenda.VerificarAsync(db, config, relogio, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId, utilizadores);
         }
 
         var nova = new Pedido

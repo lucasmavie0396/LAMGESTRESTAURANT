@@ -111,4 +111,38 @@ public class ContaDiaVendaTests(AplicacaoTeste app)
         }
         Assert.Null((await c.Gerente.Obter<EstadoVendaDia>("/api/caixa/dias/venda")).Bloqueio);
     }
+
+    [Fact]
+    public async Task Caixa_de_outro_dia_diz_quem_o_abriu_e_so_fala_de_contas_quando_as_ha()
+    {
+        var c = await CenarioVenda.CriarAsync(app);
+        var conta = await c.AbrirMesaAsync(c.Gerente, c.Mesa1, (c.Prato, 1));
+        await using var db = app.CriarContexto();
+        Assert.False(await db.DiasOperacao.AnyAsync(d => d.Estado == EstadoDia.Aberto), "Outro teste deixou um dia aberto.");
+        var sessao = await db.SessoesCaixa.FirstAsync(s => s.Id == c.Sessao.Id);
+        var original = sessao.AbertaEmUtc;
+        sessao.AbertaEmUtc = DateTime.UtcNow.AddDays(-3);
+        await db.SaveChangesAsync();
+        var url = $"/api/caixa/dias/venda?terminalId={c.Sessao.TerminalId}";
+        try
+        {
+            // A conta é de hoje: o aviso não fala de contas; diz quem abriu o caixa e o que fazer.
+            var bloqueio = (await c.Gerente.Obter<EstadoVendaDia>(url)).Bloqueio!;
+            Assert.Contains($"por {c.Sessao.AbertaPor}", bloqueio);
+            Assert.DoesNotContain("conta", bloqueio.Replace("contas nem", ""));
+            Assert.EndsWith("Feche esse caixa e abra-o de novo (menu Caixa).", bloqueio);
+
+            // Uma conta de há 3 dias ainda aberta: o aviso pede para a receber primeiro.
+            await db.Pedidos.Where(p => p.Id == conta.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.CriadoEmUtc, DateTime.UtcNow.AddDays(-3)));
+            Assert.Contains("Há 1 conta aberta de um dia anterior: receba-a primeiro.", (await c.Gerente.Obter<EstadoVendaDia>(url)).Bloqueio);
+        }
+        finally
+        {
+            await db.SessoesCaixa.Where(s => s.Id == c.Sessao.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.AbertaEmUtc, original));
+        }
+        var enviada = await (await c.Gerente.Post($"/api/pedidos/{conta.Id}/enviar-cozinha", new ComVersao((await c.Gerente.Obter<PedidoDto>($"/api/pedidos/{conta.Id}")).RowVersion)).Esperar(HttpStatusCode.OK)).Ler<PedidoDto>();
+        await c.PagarAsync(c.Gerente, enviada.Id, "DINHEIRO", enviada.Total).Esperar(HttpStatusCode.Created);
+        Assert.Null((await c.Gerente.Obter<EstadoVendaDia>(url)).Bloqueio);
+    }
+
 }

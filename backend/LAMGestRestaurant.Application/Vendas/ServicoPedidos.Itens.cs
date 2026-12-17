@@ -12,7 +12,7 @@ public partial class ServicoPedidos
 {
     public async Task<PedidoDto> AdicionarItensAsync(int id, AdicionarItens dados)
     {
-        await Caixa.DiaVenda.VerificarAsync(db, config, relogio, aparelhoActual.Aparelho?.TerminalId);
+        await Caixa.DiaVenda.VerificarAsync(db, config, relogio, aparelhoActual.Aparelho?.TerminalId, utilizadores);
         await using var transacao = await db.Database.BeginTransactionAsync();
         var pedido = await CarregarAbertoAsync(id, dados.RowVersion);
         var novos = await AdicionarItensInterno(pedido, dados.Itens, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId);
@@ -79,7 +79,7 @@ public partial class ServicoPedidos
             throw new RegraNegocioException("O item já foi enviado. Para o alterar, cancele-o (com motivo) e adicione um novo.");
         var anterior = item.Quantidade;
         if (dados.Quantidade > anterior)
-            await Caixa.DiaVenda.VerificarAsync(db, config, relogio, aparelhoActual.Aparelho?.TerminalId);
+            await Caixa.DiaVenda.VerificarAsync(db, config, relogio, aparelhoActual.Aparelho?.TerminalId, utilizadores);
         item.Quantidade = dados.Quantidade;
         item.Observacoes = Limpar(dados.Observacoes);
         CalculoPedido.Recalcular(pedido);

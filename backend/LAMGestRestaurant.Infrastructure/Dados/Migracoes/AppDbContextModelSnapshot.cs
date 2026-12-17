@@ -129,10 +129,17 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<bool>("FechadoEmAtraso")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("FechadoEmUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("MotivoAnulacao")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("MotivoReabertura")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
@@ -147,6 +154,12 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<string>("ObservacoesFecho")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReabertoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Reaberturas")
+                        .HasColumnType("int");
 
                     b.Property<string>("Resumo")
                         .HasMaxLength(200)
@@ -165,6 +178,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasColumnType("int");
 
                     b.Property<int?>("UtilizadorFechoId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UtilizadorReaberturaId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
@@ -191,6 +207,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasIndex("UtilizadorAnulacaoId");
 
                     b.HasIndex("UtilizadorFechoId");
+
+                    b.HasIndex("UtilizadorReaberturaId");
 
                     b.ToTable("DiasOperacao", (string)null);
                 });
@@ -229,6 +247,57 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .IsUnique();
 
                     b.ToTable("FechoCaixaLinhas");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.FechoDiaAnterior", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DiaOperacaoId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("FechadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("MotivoReabertura")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Numero")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("ObservacoesFecho")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("ReabertoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Resumo")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("UtilizadorFechoId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UtilizadorReaberturaId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiaOperacaoId");
+
+                    b.HasIndex("UtilizadorFechoId");
+
+                    b.HasIndex("UtilizadorReaberturaId");
+
+                    b.ToTable("FechosDiaAnteriores", (string)null);
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.MetodoPagamento", b =>
@@ -4751,6 +4820,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .WithMany()
                         .HasForeignKey("UtilizadorFechoId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("UtilizadorReaberturaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.FechoCaixaLinha", b =>
@@ -4770,6 +4844,28 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Navigation("MetodoPagamento");
 
                     b.Navigation("SessaoCaixa");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.FechoDiaAnterior", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Caixa.DiaOperacao", "DiaOperacao")
+                        .WithMany("FechosAnteriores")
+                        .HasForeignKey("DiaOperacaoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("UtilizadorFechoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("UtilizadorReaberturaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DiaOperacao");
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.MovimentoCaixa", b =>
@@ -6216,6 +6312,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.DiaOperacao", b =>
                 {
+                    b.Navigation("FechosAnteriores");
+
                     b.Navigation("Sessoes");
                 });
 

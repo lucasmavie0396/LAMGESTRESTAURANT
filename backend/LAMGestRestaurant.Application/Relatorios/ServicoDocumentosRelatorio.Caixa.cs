@@ -121,6 +121,15 @@ public partial class ServicoDocumentosRelatorio
             dia.Add(Lin("Fecho", r.FechadoEmUtc is DateTime f ? DataHora(f) : "—"));
         }
         dia.Add(Lin("Caixas no dia", Inteiro(r.Caixas.Count)));
+        if (r.FechadoEmAtraso)
+        {
+            // Caixa esquecido aberto: o fecho junta tudo o que esse caixa recebeu até ser fechado.
+            var ate = r.Caixas.Select(c => c.FechadaEmUtc).OfType<DateTime>().DefaultIfEmpty(r.FechadoEmUtc ?? r.AbertoEmUtc).Max();
+            dia.Add(Lin(true, "Fechado em atraso", $"caixa aberto de {DataHora(r.AbertoEmUtc)} a {DataHora(ate)}"));
+        }
+        foreach (var (anterior, n) in (r.FechosAnteriores ?? []).Select((x, i) => (x, i + 1)))
+            dia.Add(Lin(true, $"Substitui o {n}.º fecho", $"{anterior.Numero ?? "—"}{(anterior.VendasLiquidas is decimal v ? $" ({Valor(v)})" : "")}, " +
+                $"reaberto por {anterior.ReabertoPor} em {DataHora(anterior.ReabertoEmUtc)}: {anterior.Motivo}"));
         Grelha(l, "Dia de operação", fechado ? null : "ainda aberto", ["Descrição", "Valor"], dia);
         if (!fechado)
         {

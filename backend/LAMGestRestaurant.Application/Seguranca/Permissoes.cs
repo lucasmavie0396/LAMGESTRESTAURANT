@@ -43,6 +43,8 @@ public static class Permissoes
     public const string CaixaVerTodas = "caixa.ver-todas";
     public const string CaixaDia = "caixa.dia";
     public const string CaixaDiaAnular = "caixa.dia-anular";
+    /// <summary>Reabrir um dia fechado por engano: por omissão só o Administrador (o Gerente não a recebe).</summary>
+    public const string CaixaDiaReabrir = "caixa.dia-reabrir";
 
     public const string StockVer = "stock.ver";
     public const string StockGerir = "stock.gerir";
@@ -92,7 +94,7 @@ public static class Permissoes
     public static readonly IReadOnlySet<string> BloqueadasRemoto = new HashSet<string>
     {
         PosUsar, PosDesconto, PosCancelarItem, PosCancelarPedido, PosTransferirMesa, PosTabelaPrecos, PosMesasOutros, PosConsumoInterno, PosPrecoLivre,
-        PagamentosRegistar, PagamentosAnular, CaixaOperar, CaixaMovimentos, CaixaDia, CaixaDiaAnular,
+        PagamentosRegistar, PagamentosAnular, CaixaOperar, CaixaMovimentos, CaixaDia, CaixaDiaAnular, CaixaDiaReabrir,
         CozinhaActualizar, CartoesGerir, CartoesCliente,
     };
 
@@ -126,6 +128,7 @@ public static class Permissoes
         [CaixaVerTodas] = "Consultar sessões de caixa de todos os utilizadores",
         [CaixaDia] = "Abrir e fechar o dia (fecho do dia de todos os caixas)",
         [CaixaDiaAnular] = "Anular um dia aberto por engano (sem caixas nem vendas)",
+        [CaixaDiaReabrir] = "Reabrir um dia fechado por engano (o fecho anterior fica guardado)",
         [StockVer] = "Consultar stock",
         [StockGerir] = "Gerir artigos e movimentos de stock",
         [StockAjustar] = "Ajustes, perdas e inventários",
@@ -208,7 +211,7 @@ public static class PerfisPadrao
     {
         [Administrador] = [.. Permissoes.Todas.Keys],
         [Gerente] = [.. Permissoes.Todas.Keys.Where(p => p is not Permissoes.UtilizadoresGerir and not Permissoes.PerfisGerir and not Permissoes.ConfiguracoesGerir
-            and not Permissoes.AcessoRemoto)],
+            and not Permissoes.AcessoRemoto and not Permissoes.CaixaDiaReabrir)],
         [Caixa] =
         [
             Permissoes.DashboardVer, Permissoes.ProdutosVer, Permissoes.PosUsar, Permissoes.MesasVer,

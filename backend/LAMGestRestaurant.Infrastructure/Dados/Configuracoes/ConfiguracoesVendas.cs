@@ -343,6 +343,20 @@ public class DiaOperacaoConfig : IEntityTypeConfiguration<DiaOperacao>
         e.HasIndex(x => x.Numero).IsUnique().HasFilter("[Numero] IS NOT NULL");
         e.Property(x => x.Numero).HasMaxLength(30);
         e.Property(x => x.Resumo).HasColumnType("nvarchar(max)");
+        e.Property(x => x.MotivoReabertura).HasMaxLength(500);
+    }
+}
+
+public class FechoDiaAnteriorConfig : IEntityTypeConfiguration<FechoDiaAnterior>
+{
+    public void Configure(EntityTypeBuilder<FechoDiaAnterior> e)
+    {
+        e.ToTable("FechosDiaAnteriores");
+        e.HasOne(x => x.DiaOperacao).WithMany(x => x.FechosAnteriores).HasForeignKey(x => x.DiaOperacaoId).OnDelete(DeleteBehavior.Restrict);
+        e.Property(x => x.Numero).HasMaxLength(30);
+        e.Property(x => x.Resumo).HasColumnType("nvarchar(max)");
+        e.Property(x => x.ObservacoesFecho).HasMaxLength(1000);
+        e.Property(x => x.MotivoReabertura).HasMaxLength(500);
     }
 }
 
