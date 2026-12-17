@@ -140,11 +140,12 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
             await db.Produtos.Where(p => p.CategoriaId == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.CategoriaId, destino!.Id), ct);
         var artigos = await db.Artigos.Where(a => a.CategoriaId == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.CategoriaId, destino != null ? destino.Id : null), ct);
         var menus = await db.MenusCategorias.Where(m => m.CategoriaId == id).ExecuteDeleteAsync(ct);
+        var acompanhamentos = await db.CategoriasGruposAcompanhamentos.Where(c => c.CategoriaId == id).ExecuteDeleteAsync(ct);
         await db.CategoriasPostos.Where(p => p.CategoriaId == id).ExecuteDeleteAsync(ct);
         db.Categorias.Remove(categoria);
         auditoria.Registar("categoria.apagar", "Categoria", id, new
         {
-            categoria.Nome, Principal = categoria.CategoriaPaiId, Produtos = produtos, Artigos = artigos, Menus = menus,
+            categoria.Nome, Principal = categoria.CategoriaPaiId, Produtos = produtos, Artigos = artigos, Menus = menus, Acompanhamentos = acompanhamentos,
             Destino = destino?.Nome,
         });
         await db.SaveChangesAsync(ct);
@@ -421,7 +422,8 @@ public class ServicoCatalogo(IAppDbContext db, IUtilizadorActual actual, IAudito
         p.ControlaStock,
         db.Receitas.Where(r => r.ProdutoId == p.Id && r.Activa && r.Itens.Count == 1).Select(r => (int?)r.Itens.First().ArtigoId).FirstOrDefault(),
         p.UnidadeMedidaId, p.UnidadeMedida != null ? p.UnidadeMedida.Codigo : "un", p.ArmazemId, p.Armazem != null ? p.Armazem.Nome : null, p.PedeQuantidade, p.CodigoBalanca,
-        db.ProdutosGruposAcompanhamentos.Any(pg => pg.ProdutoId == p.Id && pg.Grupo.Activo && pg.Grupo.Opcoes.Any(o => o.Activo)),
+        db.GruposAcompanhamentos.Any(g => g.Activo && g.Opcoes.Any(o => o.Activo) && (g.Produtos.Any(x => x.ProdutoId == p.Id)
+            || (g.Categorias.Any(c => c.CategoriaId == p.CategoriaId || c.CategoriaId == p.Categoria.CategoriaPaiId) && !g.Excepcoes.Any(e => e.ProdutoId == p.Id)))),
         db.PrecosProdutos.Where(pp => pp.ProdutoId == p.Id && pp.TabelaPreco.Activo).Select(pp => new PrecoTabelaDto(pp.TabelaPrecoId, pp.Preco)).ToList(),
         p.PedePreco));
 

@@ -99,6 +99,10 @@ export interface GrupoAcompanhamentos {
   activo: boolean
   opcoes: { id: number; nome: string; linhas: OpcaoAcompanhamentoLinha[] }[]
   produtos: { id: number; nome: string }[]
+  /** Categorias (com as subcategorias) cujos pratos pedem o grupo; `pratos`: quantos pratos activos abrange. */
+  categorias?: { id: number; nome: string; pratos: number }[] | null
+  /** Pratos dessas categorias que não pedem o grupo. */
+  excepcoes?: { id: number; nome: string }[] | null
 }
 /** Grupo de acompanhamentos de um prato, como o POS o mostra. */
 export interface GrupoPos { id: number; nome: string; minimo: number; maximo: number; opcoes: { id: number; nome: string }[] }

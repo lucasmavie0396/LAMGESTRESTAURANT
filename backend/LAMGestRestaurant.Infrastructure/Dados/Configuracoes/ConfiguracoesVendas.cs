@@ -466,6 +466,29 @@ public class ProdutoGrupoAcompanhamentosConfig : IEntityTypeConfiguration<Produt
     }
 }
 
+public class CategoriaGrupoAcompanhamentosConfig : IEntityTypeConfiguration<CategoriaGrupoAcompanhamentos>
+{
+    public void Configure(EntityTypeBuilder<CategoriaGrupoAcompanhamentos> e)
+    {
+        e.ToTable("CategoriasGruposAcompanhamentos");
+        e.HasKey(x => new { x.CategoriaId, x.GrupoId });
+        // Ao apagar a categoria, o serviço retira-a dos grupos.
+        e.HasOne(x => x.Categoria).WithMany().HasForeignKey(x => x.CategoriaId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(x => x.Grupo).WithMany(x => x.Categorias).HasForeignKey(x => x.GrupoId);
+    }
+}
+
+public class ExcepcaoGrupoAcompanhamentosConfig : IEntityTypeConfiguration<ExcepcaoGrupoAcompanhamentos>
+{
+    public void Configure(EntityTypeBuilder<ExcepcaoGrupoAcompanhamentos> e)
+    {
+        e.ToTable("ExcepcoesGruposAcompanhamentos");
+        e.HasKey(x => new { x.ProdutoId, x.GrupoId });
+        e.HasOne(x => x.Produto).WithMany().HasForeignKey(x => x.ProdutoId);
+        e.HasOne(x => x.Grupo).WithMany(x => x.Excepcoes).HasForeignKey(x => x.GrupoId);
+    }
+}
+
 public class PromocaoConfig : IEntityTypeConfiguration<Promocao>
 {
     public void Configure(EntityTypeBuilder<Promocao> e)

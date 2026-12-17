@@ -1107,6 +1107,21 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.ToTable("Categorias");
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.CategoriaGrupoAcompanhamentos", b =>
+                {
+                    b.Property<int>("CategoriaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GrupoId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CategoriaId", "GrupoId");
+
+                    b.HasIndex("GrupoId");
+
+                    b.ToTable("CategoriasGruposAcompanhamentos", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.CategoriaPosto", b =>
                 {
                     b.Property<int>("Id")
@@ -1158,6 +1173,21 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .IsUnique();
 
                     b.ToTable("EstacoesPreparacao");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.ExcepcaoGrupoAcompanhamentos", b =>
+                {
+                    b.Property<int>("ProdutoId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GrupoId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProdutoId", "GrupoId");
+
+                    b.HasIndex("GrupoId");
+
+                    b.ToTable("ExcepcoesGruposAcompanhamentos", (string)null);
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.GrupoAcompanhamentos", b =>
@@ -5122,6 +5152,25 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Navigation("Impressora");
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.CategoriaGrupoAcompanhamentos", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Categoria", "Categoria")
+                        .WithMany()
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.GrupoAcompanhamentos", "Grupo")
+                        .WithMany("Categorias")
+                        .HasForeignKey("GrupoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Categoria");
+
+                    b.Navigation("Grupo");
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.CategoriaPosto", b =>
                 {
                     b.HasOne("LAMGestRestaurant.Domain.Catalogo.Categoria", null)
@@ -5145,6 +5194,25 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Armazem");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.ExcepcaoGrupoAcompanhamentos", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.GrupoAcompanhamentos", "Grupo")
+                        .WithMany("Excepcoes")
+                        .HasForeignKey("GrupoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Produto", "Produto")
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Grupo");
+
+                    b.Navigation("Produto");
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.GrupoAcompanhamentos", b =>
@@ -6333,6 +6401,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Catalogo.GrupoAcompanhamentos", b =>
                 {
+                    b.Navigation("Categorias");
+
+                    b.Navigation("Excepcoes");
+
                     b.Navigation("Opcoes");
 
                     b.Navigation("Produtos");

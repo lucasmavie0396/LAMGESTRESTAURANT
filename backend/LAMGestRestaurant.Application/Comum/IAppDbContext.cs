@@ -33,6 +33,8 @@ public interface IAppDbContext
     DbSet<GrupoAcompanhamentos> GruposAcompanhamentos { get; }
     DbSet<OpcaoAcompanhamento> OpcoesAcompanhamento { get; }
     DbSet<ProdutoGrupoAcompanhamentos> ProdutosGruposAcompanhamentos { get; }
+    DbSet<CategoriaGrupoAcompanhamentos> CategoriasGruposAcompanhamentos { get; }
+    DbSet<ExcepcaoGrupoAcompanhamentos> ExcepcoesGruposAcompanhamentos { get; }
 
     DbSet<Zona> Zonas { get; }
     DbSet<ZonaPosto> ZonasPostos { get; }

@@ -42,6 +42,8 @@ public class AppDbContext(
     public DbSet<GrupoAcompanhamentos> GruposAcompanhamentos => Set<GrupoAcompanhamentos>();
     public DbSet<OpcaoAcompanhamento> OpcoesAcompanhamento => Set<OpcaoAcompanhamento>();
     public DbSet<ProdutoGrupoAcompanhamentos> ProdutosGruposAcompanhamentos => Set<ProdutoGrupoAcompanhamentos>();
+    public DbSet<CategoriaGrupoAcompanhamentos> CategoriasGruposAcompanhamentos => Set<CategoriaGrupoAcompanhamentos>();
+    public DbSet<ExcepcaoGrupoAcompanhamentos> ExcepcoesGruposAcompanhamentos => Set<ExcepcaoGrupoAcompanhamentos>();
 
     // Sala
     public DbSet<Zona> Zonas => Set<Zona>();

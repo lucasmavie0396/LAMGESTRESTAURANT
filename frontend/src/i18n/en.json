@@ -1,4 +1,12 @@
 {"textos":{
+"Categorias que pedem estes acompanhamentos":"Categories that ask for these sides",
+"Nenhuma categoria escolhida.":"No category chosen.",
+"Acrescentar categoria":"Add category",
+"Acrescentar categoria ou subcategoria…":"Add category or subcategory…",
+"Todos os pratos da categoria pedem estes acompanhamentos, também os criados depois. Uma categoria principal inclui as subcategorias.":"All dishes in the category ask for these sides, including those created later. A main category includes its subcategories.",
+"Excepto estes pratos (das categorias escolhidas)":"Except these dishes (from the chosen categories)",
+"Nenhuma excepção.":"No exceptions.",
+"Procurar prato que não pede…":"Search for a dish that does not ask…",
 "A categoria":"The category",
 "tem subcategorias (":"has subcategories (",
 "): apague-as primeiro.":"): delete them first.",

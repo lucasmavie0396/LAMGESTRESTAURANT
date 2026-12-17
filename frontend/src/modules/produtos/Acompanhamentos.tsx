@@ -6,7 +6,7 @@ import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { useAtraso } from '../../hooks/useAtraso'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { Armazem, Artigo, GrupoAcompanhamentos, Pagina, Produto, Unidade } from '../../types/api'
+import type { Armazem, Artigo, Categoria, GrupoAcompanhamentos, Pagina, Produto, Unidade } from '../../types/api'
 import { n3 } from '../stock/comum'
 import { OpcoesArtigos } from '../stock/OpcoesArtigos'
 
@@ -57,9 +57,7 @@ export function Acompanhamentos({ podeGerir }: { podeGerir: boolean }) {
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">{g.nome} <span className="text-sm font-normal text-slate-500">({regraEscolha(g.minimo, g.maximo)})</span></p>
                 <p className="text-sm text-slate-700">{g.opcoes.map((o) => o.nome).join(' · ')}</p>
-                <p className="text-xs text-slate-500">
-                  {g.produtos.length === 0 ? 'Ainda não está em nenhum prato.' : `Pratos: ${g.produtos.map((p) => p.nome).join(', ')}`}
-                </p>
+                <p className="text-xs text-slate-500">{ondeSePede(g)}</p>
               </div>
               {!g.activo && <Etiqueta cor="cinza">Inactivo</Etiqueta>}
               {podeGerir && (
@@ -91,6 +89,63 @@ export function Acompanhamentos({ podeGerir }: { podeGerir: boolean }) {
   )
 }
 
+/** Resumo de onde o grupo se pede: categorias (com quantos pratos), pratos escolhidos e excepções. */
+function ondeSePede(g: GrupoAcompanhamentos) {
+  const partes: string[] = []
+  if (g.categorias?.length) partes.push(`Categorias: ${g.categorias.map((c) => `${c.nome} (${c.pratos} pratos)`).join(', ')}`)
+  if (g.produtos.length) partes.push(`Pratos: ${g.produtos.map((p) => p.nome).join(', ')}`)
+  if (g.categorias?.length && g.excepcoes?.length) partes.push(`Excepto: ${g.excepcoes.map((p) => p.nome).join(', ')}`)
+  return partes.length ? partes.join(' · ') : 'Ainda não está em nenhum prato.'
+}
+
+/** Pratos escolhidos (etiquetas com «Retirar») e pesquisa para acrescentar mais. */
+function EscolherPratos({ id, rotulo, vazio, pratos, aoMudar }: {
+  id: string; rotulo: string; vazio: string; pratos: { id: number; nome: string }[]; aoMudar: (p: { id: number; nome: string }[]) => void
+}) {
+  const [pesquisa, setPesquisa] = useState('')
+  const pesquisaAtrasada = useAtraso(pesquisa, 300)
+  const encontrados = useDados(
+    () => (pesquisaAtrasada.trim().length < 2 ? Promise.resolve(null) : api.get<Pagina<Produto>>('/api/produtos' + query({ pesquisa: pesquisaAtrasada.trim(), activo: true, tamanho: 20 }))),
+    [pesquisaAtrasada],
+  )
+  return (
+    <>
+      <div className="mb-2 flex flex-wrap gap-2">
+        {pratos.length === 0 && <span className="text-sm text-slate-500">{vazio}</span>}
+        {pratos.map((p) => (
+          <span key={p.id} className="inline-flex items-center gap-1 rounded-full bg-primaria-50 px-3 py-1 text-sm text-primaria-800">
+            {p.nome}
+            <button type="button" aria-label={`Retirar ${p.nome}`} onClick={() => aoMudar(pratos.filter((x) => x.id !== p.id))}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        ))}
+      </div>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+        <input id={id} className="campo pl-9" placeholder={rotulo} value={pesquisa} onChange={(e) => setPesquisa(e.target.value)} aria-label={rotulo} />
+      </div>
+      {encontrados.dados && (
+        <ul className="mt-1 max-h-48 overflow-auto rounded-lg border border-slate-200">
+          {encontrados.dados.itens.length === 0 && <li className="p-2 text-sm text-slate-500">Nenhum produto encontrado.</li>}
+          {encontrados.dados.itens.map((p) => {
+            const escolhido = pratos.some((x) => x.id === p.id)
+            return (
+              <li key={p.id}>
+                <button type="button" className="flex min-h-10 w-full items-center justify-between px-3 text-left text-sm hover:bg-slate-50 disabled:opacity-50"
+                  disabled={escolhido} onClick={() => aoMudar([...pratos, { id: p.id, nome: p.nome }])}>
+                  <span>{p.nome} <span className="text-slate-500">· {p.categoriaNome}</span></span>
+                  <span className="text-xs text-primaria-700">{escolhido ? 'já está' : 'Acrescentar'}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </>
+  )
+}
+
 /** armazemId 0 = automático (o armazém do prato). */
 type LinhaOpcao = { artigoId: number; quantidade: string; unidadeId: number; armazemId: number }
 type Opcao = { id: number | null; nome: string; linhas: LinhaOpcao[] }
@@ -109,12 +164,12 @@ function EditorGrupo({ grupo, aoFechar, aoGuardar }: { grupo?: GrupoAcompanhamen
       ?? [{ id: null, nome: '', linhas: [] }],
   )
   const [pratos, setPratos] = useState<{ id: number; nome: string }[]>(grupo?.produtos ?? [])
-  const [pesquisa, setPesquisa] = useState('')
-  const pesquisaAtrasada = useAtraso(pesquisa, 300)
-  const encontrados = useDados(
-    () => (pesquisaAtrasada.trim().length < 2 ? Promise.resolve(null) : api.get<Pagina<Produto>>('/api/produtos' + query({ pesquisa: pesquisaAtrasada.trim(), activo: true, tamanho: 20 }))),
-    [pesquisaAtrasada],
-  )
+  const todasCategorias = useDados(() => api.get<Categoria[]>('/api/categorias'), [])
+  const [categorias, setCategorias] = useState<{ id: number; nome: string }[]>(grupo?.categorias ?? [])
+  const [excepcoes, setExcepcoes] = useState<{ id: number; nome: string }[]>(grupo?.excepcoes ?? [])
+  const nomeCategoria = (c: Categoria) => (c.categoriaPaiNome ? `${c.categoriaPaiNome} › ${c.nome}` : c.nome)
+  const categoriasPorEscolher = (todasCategorias.dados ?? []).filter((c) => !categorias.some((x) => x.id === c.id))
+    .sort((a, b) => nomeCategoria(a).localeCompare(nomeCategoria(b), 'pt'))
   const [erro, setErro] = useState<string | null>(null)
   const [aGuardar, setAGuardar] = useState(false)
 
@@ -134,6 +189,8 @@ function EditorGrupo({ grupo, aoFechar, aoGuardar }: { grupo?: GrupoAcompanhamen
     if (maximo < 1 || minimo < 0 || maximo < minimo) return setErro('O máximo tem de ser pelo menos 1 e não pode ser menor que o mínimo.')
     if (validas.some((o) => o.linhas.some((l) => !l.artigoId || !(Number(l.quantidade) > 0) || !l.unidadeId)))
       return setErro('Cada artigo de uma opção precisa de quantidade positiva e unidade.')
+    const nosDois = pratos.find((p) => categorias.length > 0 && excepcoes.some((e) => e.id === p.id))
+    if (nosDois) return setErro(`${nosDois.nome} está nos pratos e nas excepções: escolha um dos dois.`)
     setErro(null)
     setAGuardar(true)
     const corpo = {
@@ -146,6 +203,9 @@ function EditorGrupo({ grupo, aoFechar, aoGuardar }: { grupo?: GrupoAcompanhamen
         linhas: o.linhas.map((l) => ({ artigoId: l.artigoId, quantidade: Number(l.quantidade), unidadeMedidaId: l.unidadeId, armazemId: l.armazemId || null })),
       })),
       produtoIds: pratos.map((p) => p.id),
+      categoriaIds: categorias.map((c) => c.id),
+      // Sem categorias, as excepções não servem para nada.
+      excepcaoIds: categorias.length > 0 ? excepcoes.map((p) => p.id) : [],
     }
     try {
       if (grupo) await api.put(`/api/acompanhamentos/${grupo.id}`, corpo)
@@ -247,39 +307,41 @@ function EditorGrupo({ grupo, aoFechar, aoGuardar }: { grupo?: GrupoAcompanhamen
         </fieldset>
 
         <fieldset>
-          <legend className="rotulo">Pratos que pedem estes acompanhamentos</legend>
+          <legend className="rotulo">Categorias que pedem estes acompanhamentos</legend>
           <div className="mb-2 flex flex-wrap gap-2">
-            {pratos.length === 0 && <span className="text-sm text-slate-500">Nenhum prato escolhido.</span>}
-            {pratos.map((p) => (
-              <span key={p.id} className="inline-flex items-center gap-1 rounded-full bg-primaria-50 px-3 py-1 text-sm text-primaria-800">
-                {p.nome}
-                <button type="button" aria-label={`Retirar ${p.nome}`} onClick={() => setPratos((ps) => ps.filter((x) => x.id !== p.id))}>
+            {categorias.length === 0 && <span className="text-sm text-slate-500">Nenhuma categoria escolhida.</span>}
+            {categorias.map((c) => (
+              <span key={c.id} className="inline-flex items-center gap-1 rounded-full bg-primaria-50 px-3 py-1 text-sm text-primaria-800">
+                {c.nome}
+                <button type="button" aria-label={`Retirar ${c.nome}`} onClick={() => setCategorias((cs) => cs.filter((x) => x.id !== c.id))}>
                   <X className="h-3.5 w-3.5" />
                 </button>
               </span>
             ))}
           </div>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-            <input className="campo pl-9" placeholder="Procurar prato para acrescentar…" value={pesquisa} onChange={(e) => setPesquisa(e.target.value)} aria-label="Procurar prato" />
-          </div>
-          {encontrados.dados && (
-            <ul className="mt-1 max-h-48 overflow-auto rounded-lg border border-slate-200">
-              {encontrados.dados.itens.length === 0 && <li className="p-2 text-sm text-slate-500">Nenhum produto encontrado.</li>}
-              {encontrados.dados.itens.map((p) => {
-                const escolhido = pratos.some((x) => x.id === p.id)
-                return (
-                  <li key={p.id}>
-                    <button type="button" className="flex min-h-10 w-full items-center justify-between px-3 text-left text-sm hover:bg-slate-50 disabled:opacity-50"
-                      disabled={escolhido} onClick={() => setPratos((ps) => [...ps, { id: p.id, nome: p.nome }])}>
-                      <span>{p.nome} <span className="text-slate-500">· {p.categoriaNome}</span></span>
-                      <span className="text-xs text-primaria-700">{escolhido ? 'já está' : 'Acrescentar'}</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+          <select className="campo" value="" aria-label="Acrescentar categoria" disabled={!todasCategorias.dados}
+            onChange={(e) => {
+              const c = todasCategorias.dados?.find((x) => x.id === Number(e.target.value))
+              if (c) setCategorias((cs) => [...cs, { id: c.id, nome: nomeCategoria(c) }])
+            }}>
+            <option value="">Acrescentar categoria ou subcategoria…</option>
+            {categoriasPorEscolher.map((c) => <option key={c.id} value={c.id}>{nomeCategoria(c)}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-slate-500">
+            Todos os pratos da categoria pedem estes acompanhamentos, também os criados depois. Uma categoria principal inclui as subcategorias.
+          </p>
+        </fieldset>
+
+        {categorias.length > 0 && (
+          <fieldset>
+            <legend className="rotulo">Excepto estes pratos (das categorias escolhidas)</legend>
+            <EscolherPratos id="pesquisaExcepcoes" rotulo="Procurar prato que não pede…" vazio="Nenhuma excepção." pratos={excepcoes} aoMudar={setExcepcoes} />
+          </fieldset>
+        )}
+
+        <fieldset>
+          <legend className="rotulo">Pratos que pedem estes acompanhamentos</legend>
+          <EscolherPratos id="pesquisaPratos" rotulo="Procurar prato para acrescentar…" vazio="Nenhum prato escolhido." pratos={pratos} aoMudar={setPratos} />
         </fieldset>
         {grupo && grupo.opcoes.some((o) => o.linhas.length > 0) && (
           <p className="text-xs text-slate-500">

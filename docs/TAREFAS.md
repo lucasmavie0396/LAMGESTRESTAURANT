@@ -1021,3 +1021,11 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
   - com produtos (activos e inactivos): escolhe-se a categoria para onde passam; os artigos de stock passam também (ou ficam sem categoria)
   - sai dos menus e dos postos; as vendas já feitas não mudam (guardam o produto, não a categoria); numa transacção, com auditoria (`categoria.apagar`)
 - [x] Testes: backend (`CategoriasApagarTests`), Vitest (`Categorias.test.tsx`) e traduções inglesas
+
+## Acompanhamentos por categoria e subcategoria (17/12/2026)
+- [x] Produtos → Acompanhamentos: no grupo, «Categorias que pedem estes acompanhamentos» (categoria principal inclui as subcategorias) e «Excepto estes pratos»; os pratos escolhidos um a um continuam e somam-se
+- [x] Regra no servidor (diálogo do POS, «tem acompanhamentos» e validação ao lançar): pratos do grupo, ou categoria do prato (ou a principal dela) nas categorias do grupo e o prato fora das excepções; pratos criados depois na categoria pedem logo
+- [x] Cartão do grupo: «Categorias: X (n pratos) · Pratos: … · Excepto: …»; um prato não pode estar nos pratos e nas excepções; auditoria com as categorias e excepções
+- [x] Apagar uma categoria tira-a dos grupos de acompanhamentos
+- [x] Migration `AcompanhamentosPorCategoria` só com acréscimos (tabelas `CategoriasGruposAcompanhamentos` e `ExcepcoesGruposAcompanhamentos`)
+- [x] Testes: backend (`AcompanhamentosCategoriaTests`), Vitest (`Acompanhamentos.test.tsx`) e traduções inglesas

@@ -16,6 +16,10 @@ public class GrupoAcompanhamentos : EntidadeAuditavel, IDesactivavel
     public bool Activo { get; set; } = true;
     public List<OpcaoAcompanhamento> Opcoes { get; set; } = [];
     public List<ProdutoGrupoAcompanhamentos> Produtos { get; set; } = [];
+    /// <summary>Categorias (com as subcategorias) cujos pratos pedem o grupo, mesmo os criados depois.</summary>
+    public List<CategoriaGrupoAcompanhamentos> Categorias { get; set; } = [];
+    /// <summary>Pratos dessas categorias que não pedem o grupo.</summary>
+    public List<ExcepcaoGrupoAcompanhamentos> Excepcoes { get; set; } = [];
 }
 
 /// <summary>Opção de um grupo (ex.: «Batata frita»). Usada num pedido, nunca se apaga: desactiva-se.</summary>
@@ -43,6 +47,24 @@ public class OpcaoAcompanhamentoItem : Entidade
     /// <summary>Armazém de onde sai na venda. Vazio = automático (o do prato).</summary>
     public int? ArmazemId { get; set; }
     public Armazem? Armazem { get; set; }
+}
+
+/// <summary>Categoria (ou subcategoria) cujos pratos pedem o grupo; uma categoria principal inclui as subcategorias.</summary>
+public class CategoriaGrupoAcompanhamentos
+{
+    public int CategoriaId { get; set; }
+    public Categoria Categoria { get; set; } = null!;
+    public int GrupoId { get; set; }
+    public GrupoAcompanhamentos Grupo { get; set; } = null!;
+}
+
+/// <summary>Prato de uma categoria do grupo que não pede o grupo.</summary>
+public class ExcepcaoGrupoAcompanhamentos
+{
+    public int ProdutoId { get; set; }
+    public Produto Produto { get; set; } = null!;
+    public int GrupoId { get; set; }
+    public GrupoAcompanhamentos Grupo { get; set; } = null!;
 }
 
 /// <summary>Pratos que pedem o grupo de acompanhamentos.</summary>
