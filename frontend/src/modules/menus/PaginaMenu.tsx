@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { MenuGerado, PapelMenu } from '../../types/api'
 import { MenuVisual } from './MenuVisual'
 import { fundoModelo, rotaMenu, tamanhoPagina } from './modelos'
@@ -69,13 +69,16 @@ export function PaginaMenu() {
     document.body.style.margin = '0'
   }, [menu])
 
+  // O mesmo objecto enquanto o menu e o papel não mudam (a paginação só se refaz quando mudam).
+  const comPapel = useMemo(() => (menu && rota?.tipo === 'imprimir' && papel && papel !== menu.papel ? { ...menu, papel } : menu), [menu, papel, rota?.tipo])
+
   if (!rota) return <Aviso texto="Endereço de menu inválido." />
   if (!menu) return erro ? <Aviso texto={erro} /> : <Aviso texto="A carregar o menu…" />
 
   const imprimir = rota.tipo === 'imprimir'
   const tv = rota.tipo === 'publico' && rota.tv
   const folha = imprimir && papel ? papel : menu.papel
-  const desenhado = folha === menu.papel ? menu : { ...menu, papel: folha }
+  const desenhado = comPapel ?? menu
   const papeis = menu.papel === 'Ecra' ? [...PAPEIS_IMPRESSAO, 'Ecra' as const] : PAPEIS_IMPRESSAO
   const nomePapel = (p: PapelMenu) => (p === 'Ecra' ? 'Ecrã (A4 horizontal)' : menu.modelo === 'Triptico' ? `${p} horizontal` : p)
 
@@ -136,7 +139,7 @@ export function PaginaMenu() {
         </>
       )}
       <main style={{ maxWidth: imprimir || tv ? undefined : 900, margin: '0 auto' }}>
-        <MenuVisual menu={desenhado} ecraCheio={tv} telemovel={!imprimir && !tv && telemovel} />
+        <MenuVisual menu={desenhado} ecraCheio={tv} telemovel={!imprimir && !tv && telemovel} paginado={imprimir} />
       </main>
     </>
   )

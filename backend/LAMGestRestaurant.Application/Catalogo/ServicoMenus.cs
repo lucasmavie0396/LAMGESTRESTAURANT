@@ -12,7 +12,8 @@ public record MenuDto(
     bool MostrarDescricoes, bool MostrarFotografias, bool MostrarQr, bool EsconderIndisponiveis,
     int? TabelaPrecoId, string? TabelaPreco, bool Publico, string ChavePublica, bool Activo,
     IReadOnlyList<int> Categorias, IReadOnlyList<int> ProdutosOcultos,
-    string? CorDestaque = null, bool LetraGrande = false, int? PratoDoDiaId = null, IReadOnlyList<int>? PratosDoDia = null);
+    string? CorDestaque = null, bool LetraGrande = false, int? PratoDoDiaId = null, IReadOnlyList<int>? PratosDoDia = null,
+    bool AjustarPagina = false);
 
 public record GuardarMenu(
     [Required(ErrorMessage = "Indique o nome do menu.")][StringLength(100, ErrorMessage = "O nome não pode exceder 100 caracteres.")] string Nome,
@@ -34,7 +35,9 @@ public record GuardarMenu(
     /// <summary>Antigo (um só prato do dia): usado só quando <paramref name="PratosDoDia"/> não vem.</summary>
     int? PratoDoDiaId = null,
     /// <summary>Produtos da caixa «Prato(s) do dia» no topo, por esta ordem (até <see cref="Menu.MaxPratosDoDia"/>); vazio = sem destaque.</summary>
-    IReadOnlyList<int>? PratosDoDia = null);
+    IReadOnlyList<int>? PratosDoDia = null,
+    /// <summary>Ajusta a letra à folha (menos páginas, ou encher a folha quando sobra espaço).</summary>
+    bool AjustarPagina = false);
 
 /// <summary>Produto no menu, com o preço de hoje (da tabela do menu ou o normal).</summary>
 public record ItemMenu(int Id, string Nome, string? Descricao, decimal Preco, string? Imagem);
@@ -47,7 +50,8 @@ public record MenuGerado(
     int Id, string Nome, string? Titulo, string? Rodape, ModeloMenu Modelo, PapelMenu Papel,
     bool MostrarDescricoes, bool MostrarFotografias, bool MostrarQr,
     string Estabelecimento, string? Logotipo, string SimboloMoeda, string? ChavePublica, IReadOnlyList<SeccaoMenu> Seccoes,
-    string? CorDestaque = null, bool LetraGrande = false, ItemMenu? PratoDoDia = null, IReadOnlyList<ItemMenu>? PratosDoDia = null);
+    string? CorDestaque = null, bool LetraGrande = false, ItemMenu? PratoDoDia = null, IReadOnlyList<ItemMenu>? PratosDoDia = null,
+    bool AjustarPagina = false);
 
 /// <summary>Ficheiro de imagem servido sem sessão (logotipo ou fotografia de um produto de um menu público).</summary>
 public record ImagemMenu(byte[] Dados, string Tipo);
@@ -73,7 +77,7 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
         return [.. menus.Select(x => new MenuDto(x.Menu.Id, x.Menu.Nome, x.Menu.Titulo, x.Menu.Rodape, x.Menu.Modelo, x.Menu.Papel,
             x.Menu.MostrarDescricoes, x.Menu.MostrarFotografias, x.Menu.MostrarQr, x.Menu.EsconderIndisponiveis,
             x.Menu.TabelaPrecoId, x.Tabela, x.Menu.Publico, x.Menu.ChavePublica, x.Menu.Activo, x.Categorias, x.Ocultos,
-            x.Menu.CorDestaque, x.Menu.LetraGrande, x.Pratos.Count > 0 ? x.Pratos[0] : null, x.Pratos))];
+            x.Menu.CorDestaque, x.Menu.LetraGrande, x.Pratos.Count > 0 ? x.Pratos[0] : null, x.Pratos, x.Menu.AjustarPagina))];
     }
 
     public async Task<MenuDto> CriarAsync(GuardarMenu dados)
@@ -254,7 +258,7 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
             menu.MostrarDescricoes, menu.MostrarFotografias, menu.MostrarQr,
             await config.TextoAsync(ChavesConfiguracao.NomeEstabelecimento), logotipo,
             await config.TextoAsync(ChavesConfiguracao.SimboloMoeda, "MT"),
-            menu.Publico ? menu.ChavePublica : null, seccoes, menu.CorDestaque, menu.LetraGrande, pratos.Count > 0 ? pratos[0] : null, pratos);
+            menu.Publico ? menu.ChavePublica : null, seccoes, menu.CorDestaque, menu.LetraGrande, pratos.Count > 0 ? pratos[0] : null, pratos, menu.AjustarPagina);
     }
 
     /// <summary>
@@ -367,13 +371,14 @@ public class ServicoMenus(IAppDbContext db, IAuditoria auditoria, ConfiguracoesS
         menu.Publico = dados.Publico;
         menu.CorDestaque = string.IsNullOrWhiteSpace(dados.CorDestaque) ? null : dados.CorDestaque.Trim().ToUpperInvariant();
         menu.LetraGrande = dados.LetraGrande;
+        menu.AjustarPagina = dados.AjustarPagina;
         menu.PratoDoDiaId = pratos.Count > 0 ? pratos[0] : null;
     }
 
     private static object Resumo(Menu menu, int categorias, int ocultos, List<int> pratos) => new
     {
         menu.Nome, Modelo = menu.Modelo.ToString(), Papel = menu.Papel.ToString(), menu.TabelaPrecoId, menu.Publico,
-        menu.CorDestaque, menu.LetraGrande, PratosDoDia = pratos,
+        menu.CorDestaque, menu.LetraGrande, menu.AjustarPagina, PratosDoDia = pratos,
         Categorias = categorias, ProdutosOcultos = ocultos,
     };
 

@@ -1039,3 +1039,14 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Verificado com o servidor E2E: PDF A5 e A3 com o tamanho certo, fundo escuro e texto
 - [ ] Verificar no servidor instalado (o serviço corre com a conta «NT SERVICE\LAMGestRestaurant»)
 - [x] Testes: backend (`MenusPdfTests`) e Vitest (`PaginaMenu.test.tsx`)
+
+## Menus em páginas e 6 modelos novos (17/12/2026)
+- [x] Menu impresso (impressão, PDF e pré-visualização) montado em páginas com o tamanho exacto da folha (`paginacao.ts`): cabeçalho em todas as páginas (completo na primeira, compacto nas outras), «Página 1 de 2», rodapé e QR no fim da última
+- [x] Colunas cheias de cima a baixo; categoria comprida continua na coluna ou página seguinte com «(cont.)»; título nunca fica sozinho no fim da coluna (vai com 2 produtos); última página equilibrada (um resto pequeno fica numa coluna)
+- [x] Categoria principal uma vez como título e as subcategorias como subtítulos (em vez de «Pratos · Grelhados»)
+- [x] Alinhamento: preços à direita com algarismos da mesma largura e separador de milhares («1 250,00»), nome comprido quebra sem empurrar o preço, descrições por baixo do nome, espaços iguais; cartões das fotografias com a mesma altura
+- [x] «Ajustar à página» (migration `MenusAjustarPagina`, só acréscimo): encolhe a letra até 80 % para poupar uma página, ou aumenta até 160 % quando sobra espaço
+- [x] Modelos novos: Barra lateral, Lista de preços, Fotos em lista, Gourmet, Capulana, Bistrô em caixas
+- [x] Telemóvel e televisor continuam numa página contínua, com os mesmos títulos e alinhamentos
+- [x] Verificado com o servidor E2E: 40 produtos em 5 categorias e 8 subcategorias, A4, A5 e A3, PDF com o mesmo número de páginas que o ecrã
+- [x] Testes: `paginacao.test.ts`, `MenusModelosTests`

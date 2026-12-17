@@ -21,7 +21,7 @@ describe('menus', () => {
   })
 
   it('cada modelo tem estilo e nome; o tríptico imprime-se deitado', () => {
-    expect(MODELOS).toHaveLength(11)
+    expect(MODELOS).toHaveLength(17)
     for (const m of MODELOS) expect(ESTILOS[m.valor].fundo).toMatch(/^#[0-9A-F]{6}$/)
     expect(tamanhoPagina('A4', 'Triptico')).toBe('A4 landscape')
     expect(tamanhoPagina('A4', 'Jornal')).toBe('A4')

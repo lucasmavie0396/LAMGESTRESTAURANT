@@ -54,7 +54,8 @@ describe('menu: imprimir e descarregar PDF', () => {
     window.history.pushState({}, '', '/menu/imprimir/5?papel=A5&ficha=abc%2B1')
     const { pedidos } = servidorFalso({ 'GET /api/menus/5/gerado-pdf': { ...menu, nome: 'Almoço PDF' } })
     render(<PaginaMenu />)
-    expect(await screen.findByText('Frango grelhado')).toBeInTheDocument()
+    // Impresso, o menu vem em páginas do tamanho da folha.
+    await waitFor(() => expect(document.querySelector('.folha-menu')).toHaveTextContent('Frango grelhado'))
     expect(pedidos[0].url).toBe('/api/menus/5/gerado-pdf?ficha=abc%2B1')
     expect(screen.queryByRole('button', { name: 'Descarregar PDF' })).not.toBeInTheDocument()
     expect(document.querySelector('style')?.textContent).toContain('size: A5')

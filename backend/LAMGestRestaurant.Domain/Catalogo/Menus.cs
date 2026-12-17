@@ -4,7 +4,7 @@ namespace LAMGestRestaurant.Domain.Catalogo;
 
 /// <summary>Aspecto do menu: o conteúdo é o mesmo, muda só o desenho.</summary>
 /// <remarks>Guardado como texto: os novos acrescentam-se no fim.</remarks>
-public enum ModeloMenu { Classico, Escuro, Fotografias, Cafe, Ecra, Minimalista, Giz, Costa, Rustico, Jornal, Triptico }
+public enum ModeloMenu { Classico, Escuro, Fotografias, Cafe, Ecra, Minimalista, Giz, Costa, Rustico, Jornal, Triptico, BarraLateral, ListaPrecos, FotosLista, Gourmet, Capulana, Bistro }
 
 /// <summary>Tamanho da folha (ou ecrã 16:9, para um televisor).</summary>
 public enum PapelMenu { A4, A5, A3, Ecra }
@@ -39,6 +39,8 @@ public class Menu : EntidadeAuditavel, IDesactivavel
     public string? CorDestaque { get; set; }
     /// <summary>Letra maior (menus de parede, A3).</summary>
     public bool LetraGrande { get; set; }
+    /// <summary>Ajusta o tamanho da letra à folha: encolhe um pouco para caber em menos páginas, ou cresce quando sobra espaço.</summary>
+    public bool AjustarPagina { get; set; }
     /// <summary>
     /// O primeiro dos <see cref="PratosDoDia"/> (vazio = nenhum). Era o único prato do dia antes de haver vários; continua
     /// preenchido para quem ainda o lê.

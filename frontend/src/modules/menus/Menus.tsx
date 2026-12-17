@@ -10,7 +10,7 @@ import { obterTodasPaginas } from '../../utils/exportarLista'
 import { alternarCategoria, categoriasVisiveis } from '../../utils/menus'
 import { svgQr } from '../../utils/qrPagamento'
 import { MenuVisual } from './MenuVisual'
-import { ESTILOS, MODELOS, PAPEIS, enderecoPublico } from './modelos'
+import { ESTILOS, MODELOS, PAPEIS, dimensoesFolha, enderecoPublico } from './modelos'
 
 const nomeModelo = (m: ModeloMenu) => MODELOS.find((x) => x.valor === m)?.nome ?? m
 
@@ -116,6 +116,7 @@ interface Formulario {
   /** null = a cor do modelo. */
   corDestaque: string | null
   letraGrande: boolean
+  ajustarPagina: boolean
   /** Pratos do dia pela ordem (até MAX_PRATOS). */
   pratosDoDia: number[]
 }
@@ -139,15 +140,12 @@ const formularioDe = (m: Menu | null): Formulario => ({
   produtosOcultos: m?.produtosOcultos ?? [],
   corDestaque: m?.corDestaque ?? null,
   letraGrande: m?.letraGrande ?? false,
+  ajustarPagina: m?.ajustarPagina ?? false,
   pratosDoDia: m?.pratosDoDia ?? (m?.pratoDoDiaId ? [m.pratoDoDiaId] : []),
 })
 
 const corpoDe = (f: Formulario) => ({ ...f, nome: f.nome.trim() || 'Menu', titulo: f.titulo.trim() || null, rodape: f.rodape.trim() || null })
 
-/** Largura da folha em píxeis (96 ppp), para reduzir a pré-visualização à largura do painel. */
-const LARGURA: Record<PapelMenu, number> = { A4: 794, A5: 559, A3: 1123, Ecra: 1280 }
-/** Folha deitada (tríptico): a largura é a altura da folha em pé. */
-const LARGURA_DEITADA: Record<PapelMenu, number> = { A4: 1123, A5: 794, A3: 1587, Ecra: 1280 }
 
 function EditorMenu({ menu, aoFechar }: { menu: Menu | null; aoFechar: (ok?: boolean) => void }) {
   const avisos = useAvisos()
@@ -236,6 +234,9 @@ function EditorMenu({ menu, aoFechar }: { menu: Menu | null; aoFechar: (ok?: boo
             <label className="flex items-center gap-2"><input type="checkbox" checked={f.mostrarFotografias} onChange={(e) => mudar('mostrarFotografias', e.target.checked)} /> Fotografias</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={f.esconderIndisponiveis} onChange={(e) => mudar('esconderIndisponiveis', e.target.checked)} /> Esconder os esgotados</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={f.letraGrande} onChange={(e) => mudar('letraGrande', e.target.checked)} /> Letra maior</label>
+            <label className="flex items-center gap-2" title="Encolhe um pouco a letra para caber em menos páginas, ou aumenta-a quando sobra espaço na folha">
+              <input type="checkbox" checked={f.ajustarPagina} onChange={(e) => mudar('ajustarPagina', e.target.checked)} /> Ajustar à página
+            </label>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -292,6 +293,9 @@ const AMOSTRA: Record<ModeloMenu, string> = {
   Classico: '#FBF7EE', Escuro: '#1E1E1C', Fotografias: 'linear-gradient(90deg,#F0997B 0 33%,#FAC775 33% 66%,#97C459 66%)', Cafe: '#FBEAF0', Ecra: '#444441',
   Minimalista: 'linear-gradient(#FFFFFF 0 45%,#2C2C2A 45% 50%,#FFFFFF 50%)', Giz: '#2B3A2E', Costa: 'linear-gradient(#185FA5 0 40%,#E6F1FB 40% 80%,#FAC775 80%)',
   Rustico: '#D9C3A0', Jornal: 'repeating-linear-gradient(90deg,#FFFFFF 0 30%,#888780 30% 32%)', Triptico: 'linear-gradient(90deg,#F1EFE8 0 66%,#993C1D 66%)',
+  BarraLateral: 'linear-gradient(90deg,#0F6E56 0 28%,#FFFFFF 28%)', ListaPrecos: 'repeating-linear-gradient(#FFFFFF 0 4px,#F1EFE8 4px 8px)',
+  FotosLista: 'radial-gradient(circle at 25% 50%,#D85A30 0 18%,#FFFDF8 19%)', Gourmet: 'linear-gradient(#1F1B2D 0 46%,#C9A45C 46% 52%,#1F1B2D 52%)',
+  Capulana: 'linear-gradient(#D85A30 0 15%,#0F6E56 15% 25%,#FAEEDA 25% 75%,#EF9F27 75% 85%,#D85A30 85%)', Bistro: 'linear-gradient(#993C1D 0 22%,#FFFFFF 22% 78%,#993C1D 78%)',
 }
 
 /** O menu reduzido à largura do painel (a folha tem a largura real do papel). */
@@ -305,11 +309,12 @@ function Previa({ menu }: { menu: MenuGerado }) {
     o.observe(el)
     return () => o.disconnect()
   }, [])
-  const folha = (menu.modelo === 'Triptico' ? LARGURA_DEITADA : LARGURA)[menu.papel]
+  // Largura da folha em píxeis (96 ppp), para reduzir a pré-visualização à largura do painel.
+  const folha = Math.round(dimensoesFolha(menu.papel, menu.modelo)[0] * 96 / 25.4)
   return (
     <div ref={caixa} className="max-h-[75vh] overflow-auto rounded-lg border border-slate-200" data-testid="previa-menu">
       <div style={{ width: folha, zoom: Math.min(1, largura / folha) }}>
-        <MenuVisual menu={menu} />
+        <MenuVisual menu={menu} paginado />
       </div>
     </div>
   )

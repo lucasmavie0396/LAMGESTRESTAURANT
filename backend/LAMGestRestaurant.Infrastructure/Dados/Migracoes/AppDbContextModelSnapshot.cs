@@ -1295,6 +1295,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<bool>("Activo")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("AjustarPagina")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("AlteradoEmUtc")
                         .HasColumnType("datetime2");
 

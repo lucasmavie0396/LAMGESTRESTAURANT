@@ -25,7 +25,8 @@ namespace LAMGestRestaurant.Tests;
 public class RelatoriosOperacaoTests(AplicacaoTeste app)
 {
     private static DateOnly Hoje() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Africa/Maputo")));
-    private static string Periodo() => $"desde={Hoje():yyyy-MM-dd}&ate={Hoje():yyyy-MM-dd}";
+    // Desde ontem: os tempos de cozinha marcados 30 minutos atrás caem no dia anterior logo a seguir à meia-noite.
+    private static string Periodo() => $"desde={Hoje().AddDays(-1):yyyy-MM-dd}&ate={Hoje():yyyy-MM-dd}";
 
     private static async Task<CompraDto> CompraConfirmadaAsync(CenarioVenda c, DateOnly? vencimento)
     {
