@@ -140,7 +140,17 @@ try
     if (args.Contains(PostoServidor.Comando))
         return await PostoServidor.ExecutarAsync(app.Services, args);
 
-    await PrepararBaseDadosAsync(app);
+    // Como serviço do Windows a base é preparada depois do arranque (ver PreparacaoBaseDados); na consola e nos testes, antes.
+    if (comoServico || app.Configuration.GetValue<bool>("Arranque:BaseDadosEmSegundoPlano"))
+    {
+        var falhas = 0;
+        app.Lifetime.ApplicationStarted.Register(() => _ = PreparacaoBaseDados.TentarAteConseguirAsync(
+            // O erro completo fica no registo na primeira falha e depois de 5 em 5 minutos (não enche o ficheiro).
+            ct => PrepararBaseDadosAsync(app, registarErro: falhas++ % 30 == 0, ct),
+            PreparacaoBaseDados.Intervalo, app.Lifetime.ApplicationStopping));
+    }
+    else
+        await PrepararBaseDadosAsync(app, registarErro: true, CancellationToken.None);
 
     // Primeiro o registo dos pedidos: assim regista o estado final (ex.: 422), não a excepção antes de ser tratada.
     app.UseSerilogRequestLogging();
@@ -224,19 +234,19 @@ finally
 }
 
 // As migrations NÃO são aplicadas automaticamente (aplicação controlada, ver README.md).
-// Se a base estiver actualizada, semeia os dados de referência em falta.
-static async Task PrepararBaseDadosAsync(WebApplication app)
+// Se a base estiver actualizada, semeia os dados de referência em falta. Devolve false se a base não respondeu.
+static async Task<bool> PrepararBaseDadosAsync(WebApplication app, bool registarErro, CancellationToken ct)
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     try
     {
-        var pendentes = (await db.Database.GetPendingMigrationsAsync()).ToList();
+        var pendentes = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
         if (pendentes.Count > 0)
         {
             Log.Warning("Existem {Total} migrations por aplicar ({Lista}). Operações de gravação ficarão indisponíveis até serem aplicadas.",
                 pendentes.Count, string.Join(", ", pendentes));
-            return;
+            return true;
         }
         await scope.ServiceProvider.GetRequiredService<SemeadorDados>().ExecutarAsync();
         // Produtos que controlam stock e ainda não têm artigo (criados antes desta regra): passam a aparecer no Stock.
@@ -249,10 +259,17 @@ static async Task PrepararBaseDadosAsync(WebApplication app)
             Log.Warning("Licença: {Estado}. {Mensagem}", licenca.Estado, licenca.Mensagem);
         else
             Log.Information("Licença: {Estado} — {Nome} (NUIT {Nuit}), válida até {ValidaAte}", licenca.Estado, licenca.NomeComercial, licenca.Nuit, licenca.ValidaAte);
+        return true;
     }
-    catch (Exception ex)
+    catch (Exception ex) when (!ct.IsCancellationRequested)
     {
-        Log.Error(ex, "Não foi possível preparar a base de dados no arranque. A API vai arrancar, mas sem acesso a dados.");
+        if (registarErro)
+            Log.Error(ex, "Não foi possível preparar a base de dados no arranque. A API vai arrancar, mas sem acesso a dados.");
+        return false;
+    }
+    catch (OperationCanceledException)
+    {
+        return true;
     }
 }
 

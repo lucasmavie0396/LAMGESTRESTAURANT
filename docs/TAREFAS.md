@@ -1050,3 +1050,8 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Telemóvel e televisor continuam numa página contínua, com os mesmos títulos e alinhamentos
 - [x] Verificado com o servidor E2E: 40 produtos em 5 categorias e 8 subcategorias, A4, A5 e A3, PDF com o mesmo número de páginas que o ecrã
 - [x] Testes: `paginacao.test.ts`, `MenusModelosTests`
+
+## Serviço arranca sem esperar pelo SQL Server (18/12/2026)
+- [x] Diagnóstico: depois de reiniciar o servidor o SQL Server levou ~3 minutos a aceitar ligações; o serviço esperava por ele antes de avisar o Windows, que o parou ao fim de 30 segundos («tempo limite de 30000 ms», eventos 7009/7000) e não o voltou a arrancar (a recuperação automática só vale para quedas depois do arranque)
+- [x] Como serviço do Windows, a API arranca logo e prepara a base em segundo plano (`PreparacaoBaseDados`), com nova tentativa de 10 em 10 segundos até o SQL Server responder; na consola e nos testes continua antes do arranque
+- [x] Testes: `ArranqueSemBaseDadosTests` (arranque em menos de 10 s com o SQL Server sem responder; sem a correcção levava 23 s)
