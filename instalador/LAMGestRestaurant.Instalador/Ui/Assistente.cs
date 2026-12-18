@@ -725,8 +725,9 @@ public sealed class Assistente : Form
         return await OcupadoAsync(resultadoPosto, $"A contactar {servidor}:{p}…", async () =>
         {
             var estado = await InstalacaoPosto.TestarServidorAsync(servidor, p);
-            postoEncontrado = await InstalacaoPosto.ObterPostoAsync(servidor, p, numero);
-            var linhaHttps = await VerificarHttpsPostoAsync(servidor);
+            // Primeiro o HTTPS: um servidor «só HTTPS» reencaminha o resto e este computador ainda não confia no certificado dele.
+            var linhaHttps = await VerificarHttpsPostoAsync(servidor, p);
+            postoEncontrado = await InstalacaoPosto.ObterPostoAsync(servidor, p, numero, httpsPosto);
             Resultado(resultadoPosto, (postoEncontrado is null
                 ? $"✔ {estado}\n⚠ O posto {numero} não está registado (registe-o em Caixa → Terminais)."
                 : $"✔ {estado}\n✔ Posto {numero}: {postoEncontrado.Nome}") + "\n" + linhaHttps, true);
@@ -734,39 +735,16 @@ public sealed class Assistente : Form
         });
     }
 
-    /// <summary>
-    /// HTTPS do servidor: lê a autoridade local (em HTTP) e confirma que o certificado serve para este endereço.
-    /// Sem HTTPS no servidor (ou com o certificado sem este endereço), o posto fica em HTTP.
-    /// </summary>
-    private async Task<string> VerificarHttpsPostoAsync(string servidor)
+    /// <summary>HTTPS do servidor para este posto. Com um servidor «só HTTPS», a opção não se pode desligar.</summary>
+    private async Task<string> VerificarHttpsPostoAsync(string servidor, int porta)
     {
         httpsPosto = null;
         usarHttpsPosto.Enabled = usarHttpsPosto.Checked = false;
-        HttpsServidor? h;
-        try
-        {
-            h = await Certificados.LerDoServidorAsync(servidor, (int)portaPosto.Value);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
-        {
-            return "⚠ Não foi possível confirmar o HTTPS do servidor: o posto fica em HTTP. " + ex.Message;
-        }
-        if (h is null)
-            return "ℹ O servidor não tem ligação cifrada (HTTPS): o posto fica em HTTP.";
-        try
-        {
-            using var http = Certificados.Cliente(h, TimeSpan.FromSeconds(6));
-            using var r = await http.GetAsync(InstalacaoPosto.Endereco(servidor, h.Porta, "api/saude", https: true));
-            r.EnsureSuccessStatusCode();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            return $"⚠ O servidor tem HTTPS (porta {h.Porta}), mas o certificado não serve para «{servidor}» ou a porta está fechada. "
-                + "Volte a correr o Setup no servidor ou use o IP mostrado no fim dessa instalação. O posto fica em HTTP.";
-        }
+        var (h, linha) = await InstalacaoPosto.VerificarHttpsAsync(servidor, porta);
         httpsPosto = h;
-        usarHttpsPosto.Enabled = usarHttpsPosto.Checked = true;
-        return $"✔ Ligação cifrada (HTTPS, porta {h.Porta}). Autoridade local: {Certificados.Legivel(h.ImpressaoDigital)}";
+        usarHttpsPosto.Checked = h is not null;
+        usarHttpsPosto.Enabled = h is { SoHttps: false };
+        return linha;
     }
 
     private HttpsServidor? HttpsEscolhido => usarHttpsPosto.Checked ? httpsPosto : null;

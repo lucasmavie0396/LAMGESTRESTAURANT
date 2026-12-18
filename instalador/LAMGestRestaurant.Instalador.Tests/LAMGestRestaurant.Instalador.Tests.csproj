@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Comum.Tests\ServidorCifradoFalso.cs" Link="ServidorCifradoFalso.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\LAMGestRestaurant.Instalador\LAMGestRestaurant.Instalador.csproj" />
   </ItemGroup>
 

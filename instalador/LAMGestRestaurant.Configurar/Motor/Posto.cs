@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -118,18 +119,52 @@ public static class ConfiguracaoPosto
         if (Json.Obter(saude, "baseDados") is not true)
             throw new InvalidOperationException("O servidor LAMGest responde, mas está sem ligação à base de dados.");
 
-        using var posto = await http.GetAsync(Endereco(servidor, porta, $"api/postos/{numero}"));
+        // Servidor «só HTTPS»: reencaminha o HTTP, e este computador pode ainda não confiar na autoridade local dele.
+        var h = await LerHttpsAsync(servidor, porta);
+        var cifrado = h is { SoHttps: true };
+        using var clientePosto = cifrado ? ClienteCifrado(h!.Value.Ca) : new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+        HttpResponseMessage resposta;
+        try
+        {
+            resposta = await clientePosto.GetAsync(Endereco(servidor, cifrado ? h!.Value.Porta : porta, $"api/postos/{numero}", cifrado));
+        }
+        catch (Exception ex) when (cifrado && ex is HttpRequestException or TaskCanceledException)
+        {
+            throw new InvalidOperationException(ErroSoHttps(servidor, h!.Value.Porta), ex);
+        }
+        using var posto = resposta;
         if (posto.StatusCode == HttpStatusCode.NotFound)
             throw new InvalidOperationException($"O posto {numero} não está registado neste servidor. Registe-o no LAMGest em Caixa → Terminais (campo «N.º posto»).");
         posto.EnsureSuccessStatusCode();
         return Json.Texto(Json.LerObjecto(await posto.Content.ReadAsStringAsync()), "nome") ?? $"Posto {numero}";
     }
 
+    private static string ErroSoHttps(string servidor, int porta) =>
+        $"O servidor só aceita ligações cifradas (HTTPS), mas não foi possível ligar a {servidor.Trim()} na porta {porta}: o certificado não serve para este endereço ou a porta está fechada. "
+        + "Use o IP mostrado no fim da instalação do servidor; se o IP do servidor mudou, volte a correr o Setup no servidor.";
+
+    /// <summary>Cliente que aceita só certificados assinados por esta autoridade local e com o endereço usado (antes de ela estar instalada no computador).</summary>
+    private static HttpClient ClienteCifrado(X509Certificate2 ca) => new(new HttpClientHandler
+    {
+        ServerCertificateCustomValidationCallback = (_, certificado, _, erros) =>
+        {
+            if (certificado is null || (erros & ~SslPolicyErrors.RemoteCertificateChainErrors) != SslPolicyErrors.None)
+                return false;
+            using var cadeia = new X509Chain();
+            cadeia.ChainPolicy.ExtraStore.Add(ca);
+            cadeia.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            cadeia.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
+            // Aceita uma raiz desconhecida do Windows, mas só se for exactamente esta.
+            return cadeia.Build(certificado) && cadeia.ChainElements.Count > 1
+                && cadeia.ChainElements[cadeia.ChainElements.Count - 1].Certificate.RawData.SequenceEqual(ca.RawData);
+        },
+    }) { Timeout = TimeSpan.FromSeconds(6) };
+
     /// <summary>
     /// HTTPS do servidor (igual ao instalador): lê em HTTP a autoridade local e confirma a impressão digital. Null se o servidor
     /// só tiver HTTP ou for de uma versão anterior.
     /// </summary>
-    public static async Task<(int Porta, X509Certificate2 Ca, string Impressao)?> LerHttpsAsync(string servidor, int porta)
+    public static async Task<(int Porta, X509Certificate2 Ca, string Impressao, bool SoHttps)?> LerHttpsAsync(string servidor, int porta)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
         using var r = await http.GetAsync(Endereco(servidor, porta, "api/sistema/certificado"));
@@ -143,7 +178,7 @@ public static class ConfiguracaoPosto
         var impressao = ImpressaoDigital(ca);
         if (!string.Equals(impressao, Json.Texto(d, "impressaoDigital"), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("O certificado recebido do servidor não confere. Tente de novo; se repetir, verifique a rede.");
-        return (portaHttps, ca, impressao);
+        return (portaHttps, ca, impressao, Json.Obter(d, "soHttps") is true);
     }
 
     public static string ImpressaoDigital(X509Certificate2 c)
@@ -251,6 +286,8 @@ public static class ConfiguracaoPosto
                     portaHttps = h.Porta;
                     Passo($"Ligação cifrada (HTTPS, porta {h.Porta}). Autoridade local do servidor: {Legivel(h.Impressao)}");
                 }
+                else if (h.SoHttps)
+                    throw new InvalidOperationException(ErroSoHttps(p.Servidor, h.Porta));
                 else
                     progresso.Report($"⚠ O servidor tem HTTPS (porta {h.Porta}), mas o certificado não serve para «{p.Servidor.Trim()}» ou a porta está fechada: o posto fica em HTTP.");
             }

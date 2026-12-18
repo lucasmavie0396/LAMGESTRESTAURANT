@@ -1070,3 +1070,8 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Recarregar (F5) e abrir uma segunda janela com o sistema ainda aberto mantêm a sessão
 - [x] Testes: `SessaoContext.test.tsx` e E2E em `01-entrada.spec.ts`
 - [x] Correcção: ao começar um Take Away ou Delivery com outro pedido aberto, a actualização em tempo real podia trazer o pedido anterior de volta ao ecrã (e os produtos seguintes iam para ele)
+
+## Instalar um posto com o servidor «Só HTTPS» (18/12/2026)
+- [x] Correcção: com «Só HTTPS» no servidor, o instalador do posto e o configurador perguntavam pelo posto em HTTP, eram reencaminhados para HTTPS e falhavam («The SSL connection could not be established»), porque o computador ainda não confia na autoridade local do servidor. Agora lêem primeiro a autoridade local e perguntam já em HTTPS, a confiar só nela
+- [x] Certificado que não serve para o endereço (ou porta fechada) num servidor «Só HTTPS»: pára com a explicação do que fazer, em vez de dizer que o posto fica em HTTP; a opção «Ligação cifrada (HTTPS)» não se pode desligar nesse caso
+- [x] Testes: `PostoSoHttpsTests` (instalador e configurador, com `ServidorCifradoFalso`) e `ServidorTests` com a API verdadeira em «Só HTTPS»

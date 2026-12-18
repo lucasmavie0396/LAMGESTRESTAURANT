@@ -82,6 +82,7 @@ public class ServidorTests : IAsyncLifetime
         inicio.Environment["Kestrel__Certificates__Default__Password"] = cert.Senha;
         inicio.Environment["Seguranca__PortaHttps"] = portaHttps.ToString(System.Globalization.CultureInfo.InvariantCulture);
         inicio.Environment["Seguranca__CertificadoCa"] = cert.FicheiroCa;
+        inicio.Environment["Seguranca__SoHttps"] = "true"; // o caso mais exigente: o HTTP só reencaminha
         using var api = Process.Start(inicio)!;
         api.OutputDataReceived += (_, _) => { };
         api.ErrorDataReceived += (_, _) => { };
@@ -96,8 +97,13 @@ public class ServidorTests : IAsyncLifetime
                 catch (InvalidOperationException) { await Task.Delay(1000); }
             }
             Assert.Equal("Servidor LAMGest a funcionar.", estado);
-            Assert.Equal("Caixa Bar", (await InstalacaoPosto.ObterPostoAsync("localhost", porta, 7))?.Nome);
-            Assert.Null(await InstalacaoPosto.ObterPostoAsync("localhost", porta, 8));
+            // Sem confiar ainda na autoridade local, o reencaminhamento para HTTPS falha (com uma mensagem que se percebe).
+            var semConfianca = await Assert.ThrowsAsync<InvalidOperationException>(() => InstalacaoPosto.ObterPostoAsync("localhost", porta, 7));
+            Assert.Contains("ligação cifrada", semConfianca.Message);
+            var (verificado, linha) = await InstalacaoPosto.VerificarHttpsAsync("localhost", porta);
+            Assert.True(verificado is { SoHttps: true }, linha);
+            Assert.Equal("Caixa Bar", (await InstalacaoPosto.ObterPostoAsync("localhost", porta, 7, verificado))?.Nome);
+            Assert.Null(await InstalacaoPosto.ObterPostoAsync("localhost", porta, 8, verificado));
 
             // HTTPS: o posto lê a autoridade em HTTP, confia só nela e entra já com a palavra-passe cifrada.
             var https = await Certificados.LerDoServidorAsync("localhost", porta);

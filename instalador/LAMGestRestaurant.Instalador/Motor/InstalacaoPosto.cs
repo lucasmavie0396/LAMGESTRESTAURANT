@@ -102,15 +102,65 @@ public static class InstalacaoPosto
             : "O servidor LAMGest responde, mas está sem ligação à base de dados.";
     }
 
-    /// <summary>Posto registado no servidor com este número, ou null se não existir.</summary>
-    public static async Task<PostoServidor?> ObterPostoAsync(string servidor, int porta, int numero, CancellationToken ct = default)
+    /// <summary>
+    /// HTTPS do servidor: lê a autoridade local (em HTTP) e confirma que o certificado serve para este endereço. Sem HTTPS (ou com
+    /// o certificado sem este endereço) o posto fica em HTTP; se o servidor for «só HTTPS», não há HTTP para onde ir e a
+    /// instalação pára com a explicação. Devolve também a linha a mostrar a quem instala.
+    /// </summary>
+    public static async Task<(HttpsServidor? Https, string Linha)> VerificarHttpsAsync(string servidor, int porta, CancellationToken ct = default)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-        using var resposta = await http.GetAsync(Endereco(servidor, porta, $"api/postos/{numero}"), ct);
-        if (resposta.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        resposta.EnsureSuccessStatusCode();
-        return await resposta.Content.ReadFromJsonAsync<PostoServidor>(cancellationToken: ct);
+        HttpsServidor? h;
+        try
+        {
+            h = await Certificados.LerDoServidorAsync(servidor, porta, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
+        {
+            return (null, "⚠ Não foi possível confirmar o HTTPS do servidor: o posto fica em HTTP. " + ex.Message);
+        }
+        if (h is null)
+            return (null, "ℹ O servidor não tem ligação cifrada (HTTPS): o posto fica em HTTP.");
+        try
+        {
+            using var http = Certificados.Cliente(h, TimeSpan.FromSeconds(6));
+            using var r = await http.GetAsync(Endereco(servidor, h.Porta, "api/saude", https: true), ct);
+            r.EnsureSuccessStatusCode();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            if (h.SoHttps)
+                throw new InvalidOperationException(ErroSoHttps(servidor, h.Porta), ex);
+            return (null, $"⚠ O servidor tem HTTPS (porta {h.Porta}), mas o certificado não serve para «{servidor}» ou a porta está fechada. "
+                + "Volte a correr o Setup no servidor ou use o IP mostrado no fim dessa instalação. O posto fica em HTTP.");
+        }
+        return (h, $"✔ Ligação cifrada (HTTPS, porta {h.Porta}). Autoridade local: {Certificados.Legivel(h.ImpressaoDigital)}");
+    }
+
+    private static string ErroSoHttps(string servidor, int porta) =>
+        $"O servidor só aceita ligações cifradas (HTTPS), mas não foi possível ligar a {servidor} na porta {porta}: o certificado não serve para este endereço ou a porta está fechada. "
+        + "Use o IP mostrado no fim da instalação do servidor; se o IP do servidor mudou, volte a correr o Setup no servidor.";
+
+    /// <summary>
+    /// Posto registado no servidor com este número, ou null se não existir. Com HTTPS pergunta logo em HTTPS, a confiar na
+    /// autoridade local do servidor: um servidor «só HTTPS» reencaminha o HTTP e este computador ainda não confia nela.
+    /// </summary>
+    public static async Task<PostoServidor?> ObterPostoAsync(string servidor, int porta, int numero, HttpsServidor? https = null, CancellationToken ct = default)
+    {
+        using var http = Certificados.Cliente(https, TimeSpan.FromSeconds(6));
+        var caminho = $"api/postos/{numero}";
+        try
+        {
+            using var resposta = await http.GetAsync(https is null ? Endereco(servidor, porta, caminho) : Endereco(servidor, https.Porta, caminho, https: true), ct);
+            if (resposta.StatusCode == HttpStatusCode.NotFound)
+                return null;
+            resposta.EnsureSuccessStatusCode();
+            return await resposta.Content.ReadFromJsonAsync<PostoServidor>(cancellationToken: ct);
+        }
+        catch (HttpRequestException ex) when (ex.InnerException is System.Security.Authentication.AuthenticationException)
+        {
+            throw new InvalidOperationException($"O servidor {servidor} pediu uma ligação cifrada (HTTPS), mas não foi possível confirmar o certificado dele. "
+                + "Carregue em «Testar ligação e posto» outra vez; se repetir, volte a correr o Setup no servidor.", ex);
+        }
     }
 
     /// <summary>
