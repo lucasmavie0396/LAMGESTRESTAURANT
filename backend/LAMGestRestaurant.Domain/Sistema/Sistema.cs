@@ -153,6 +153,9 @@ public static class ChavesConfiguracao
     public const string PosTabelaRetalho = "pos.tabela-retalho";
     /// <summary>Sugestões rápidas dos comentários dos produtos no POS, uma por linha.</summary>
     public const string PosSugestoesComentario = "pos.sugestoes-comentario";
+    /// <summary>Nome do cliente ao abrir uma mesa: «nao» (não pede), «opcional» (pede, pode ficar em branco) ou «obrigatorio».</summary>
+    public const string PosNomeClienteMesa = "pos.nome-cliente-mesa";
+    public static readonly IReadOnlyList<string> ModosNomeClienteMesa = ["nao", "opcional", "obrigatorio"];
     /// <summary>
     /// Endereço do servidor fora do restaurante (VPN), ex.: http://100.101.102.103:8080. Os tablets emparelhados no Wi-Fi do restaurante
     /// recebem-no e usam-no quando a rede local não responde (dados móveis). Vazio = só rede local.

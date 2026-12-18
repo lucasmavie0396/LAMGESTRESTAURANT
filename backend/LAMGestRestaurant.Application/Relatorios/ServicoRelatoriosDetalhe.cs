@@ -79,6 +79,19 @@ public record GorjetaPagamento(int PedidoId, string Pedido, DateTime DataUtc, st
 public record RelatorioGorjetas(DateOnly Desde, DateOnly Ate, decimal Total, int Pagamentos, IReadOnlyList<LinhaValor> PorEmpregado,
     IReadOnlyList<LinhaValor> PorMetodo, IReadOnlyList<VendaDia> PorDia, IReadOnlyList<GorjetaPagamento> Lista, bool Activas);
 
+// ---------- Descontos ----------
+
+/// <summary>Um pedido pago com desconto: o valor antes, o desconto, a percentagem escrita (se foi em %) e quem o deu.</summary>
+public record PedidoComDesconto(int PedidoId, string Pedido, DateTime DataUtc, TipoPedido Tipo, string? Mesa, string? Cliente, decimal Subtotal,
+    decimal Desconto, decimal Percentagem, decimal Total, string? DadoPor, string? PercentagemEscrita);
+
+/// <summary>
+/// Descontos dados à mão no POS (permissão pos.desconto) nos pedidos pagos do período (pela data do fecho): total, por quem o deu,
+/// pedido a pedido; à parte, o desconto das promoções nas linhas (automático).
+/// </summary>
+public record RelatorioDescontos(DateOnly Desde, DateOnly Ate, decimal Total, int Pedidos, decimal VendasAntes, IReadOnlyList<LinhaValor> PorOperador,
+    IReadOnlyList<PedidoComDesconto> Lista, decimal Promocoes, int LinhasPromocao);
+
 public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual, IConsultaUtilizadores utilizadores, ConfiguracoesSistema config)
 {
     public const int MaximoLinhas = 20_000;
@@ -296,6 +309,37 @@ public class ServicoRelatoriosDetalhe(IAppDbContext db, IUtilizadorActual actual
                 .Select(d => porDia.TryGetValue(d, out var v) ? new VendaDia(d, v.Total, v.N) : new VendaDia(d, 0m, 0))],
             lista,
             await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.Gorjetas, padrao: false));
+    }
+
+    /// <summary>Descontos manuais nos pedidos pagos do período; quem o deu é o último a alterar o desconto do pedido.</summary>
+    public async Task<RelatorioDescontos> DescontosAsync(DateOnly desde, DateOnly ate, CancellationToken ct = default)
+    {
+        ServicoRelatorios.ValidarPeriodo(desde, ate);
+        var (inicio, fim) = await config.IntervaloUtcAsync(desde, ate);
+        var pagos = db.Pedidos.AsNoTracking().Where(p => p.Estado == EstadoPedido.Pago && p.FechadoEmUtc >= inicio && p.FechadoEmUtc < fim);
+        var pedidos = await pagos.Where(p => p.Desconto > 0)
+            .OrderBy(p => p.FechadoEmUtc).ThenBy(p => p.Id)
+            .Select(p => new
+            {
+                p.Id, p.Numero, Data = p.FechadoEmUtc!.Value, p.Tipo, Mesa = p.Mesa != null ? p.Mesa.Nome : null,
+                Cliente = p.NomeEntrega ?? (p.Cliente != null ? p.Cliente.Nome : null), p.Subtotal, p.Desconto, p.Total,
+                Ultimo = db.HistoricoPedidos.Where(h => h.PedidoId == p.Id && h.Accao == "desconto").OrderByDescending(h => h.Id)
+                    .Select(h => new { h.UtilizadorId, h.Detalhes }).FirstOrDefault(),
+            })
+            .Take(MaximoLinhas + 1).ToListAsync(ct);
+        if (pedidos.Count > MaximoLinhas)
+            throw new RegraNegocioException($"O período tem mais de {MaximoLinhas} pedidos com desconto: escolha um período mais curto.");
+        var promocoes = await db.PedidoItens.AsNoTracking()
+            .Where(i => !i.Cancelado && i.Desconto > 0 && i.Pedido.Estado == EstadoPedido.Pago && i.Pedido.FechadoEmUtc >= inicio && i.Pedido.FechadoEmUtc < fim)
+            .GroupBy(_ => 1).Select(g => new { Total = g.Sum(i => i.Desconto), Linhas = g.Count() })
+            .FirstOrDefaultAsync(ct);
+        var nomes = await utilizadores.NomesAsync(pedidos.Where(p => p.Ultimo != null).Select(p => p.Ultimo!.UtilizadorId).OfType<int>().Distinct(), ct);
+        var lista = pedidos.Select(p => new PedidoComDesconto(p.Id, p.Numero, p.Data, p.Tipo, p.Mesa, p.Cliente, p.Subtotal, p.Desconto,
+            p.Subtotal == 0 ? 0m : Math.Round(p.Desconto * 100m / p.Subtotal, 1, MidpointRounding.AwayFromZero), p.Total,
+            p.Ultimo?.UtilizadorId is int u ? nomes.GetValueOrDefault(u) : null, p.Ultimo?.Detalhes)).ToList();
+        return new RelatorioDescontos(desde, ate, lista.Sum(l => l.Desconto), lista.Count, lista.Sum(l => l.Subtotal),
+            ServicoRelatorios.PorGrupo(lista.Select(l => (l.DadoPor ?? "(desconhecido)", l.Desconto))),
+            lista, promocoes?.Total ?? 0m, promocoes?.Linhas ?? 0);
     }
 
     public async Task<RelatorioAnulacoes> AnulacoesAsync(DateOnly desde, DateOnly ate, CancellationToken ct = default)

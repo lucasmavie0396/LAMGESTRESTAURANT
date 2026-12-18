@@ -192,6 +192,18 @@ export interface RelatorioGorjetas {
   activas: boolean
 }
 
+/** Pedido pago com desconto dado no POS (relatório «Descontos»). */
+export interface PedidoComDesconto {
+  pedidoId: number; pedido: string; dataUtc: string; tipo: TipoPedido; mesa: string | null; cliente: string | null
+  subtotal: number; desconto: number; percentagem: number; total: number; dadoPor: string | null
+  /** Percentagem escrita no POS (ex.: «10%»), se o desconto foi dado em percentagem. */
+  percentagemEscrita: string | null
+}
+export interface RelatorioDescontos {
+  desde: string; ate: string; total: number; pedidos: number; vendasAntes: number
+  porOperador: LinhaValor[]; lista: PedidoComDesconto[]; promocoes: number; linhasPromocao: number
+}
+
 export interface ArtigoValor { artigoId: number; codigo: string; artigo: string; unidade: string; quantidade: number; valor: number; armazem?: string | null }
 export interface RelatorioStock {
   desde: string

@@ -21,6 +21,7 @@ export interface AccoesPedido {
   remover: (item: PedidoItem) => void
   observacoes: (item: PedidoItem) => void
   comentarioPedido: () => void
+  nomeCliente: () => void
   cancelarItem: (item: PedidoItem) => void
   enviarCozinha: () => void
   desconto: () => void
@@ -67,6 +68,7 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
   // Opções menos usadas: no menu «⋯» do topo, para a lista do pedido ter mais espaço (ecrãs de 1024x768).
   const opcoesMenu: (OpcaoMenu | null)[] = pedido && aberto ? [
     { texto: pedido.clienteNome ? 'Mudar o cliente' : 'Associar cliente (fidelização)', icone: <UserRound className="h-4 w-4" />, accao: accoes.cliente, desactivada: bloqueado },
+    { texto: pedido.nomeEntrega ? 'Corrigir o nome do cliente' : 'Escrever o nome do cliente', icone: <UserRound className="h-4 w-4" />, accao: accoes.nomeCliente, desactivada: bloqueado },
     { texto: 'Comentário do pedido', icone: <MessageSquare className="h-4 w-4" />, accao: accoes.comentarioPedido, desactivada: bloqueado },
     null,
     enviados > 0 ? { texto: 'Reimprimir talões', icone: <Printer className="h-4 w-4" />, accao: accoes.reimprimirTaloes, desactivada: bloqueado,

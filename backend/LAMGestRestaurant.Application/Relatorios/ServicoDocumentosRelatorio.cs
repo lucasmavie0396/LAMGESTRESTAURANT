@@ -22,7 +22,7 @@ public enum TipoDocumentoRelatorio
     FacturasCredito, HistoricoCliente, ExtratoCliente, DescargasCartoes, FechoDia, FolhaContagem,
     Acompanhamentos, Existencias, Transferencias, Adiantamentos, ExtratoAdiantamentos,
     ContasPagar, VendasPorHora, Cotacoes, Cozinha, Delivery, Mesas, Pontos, Reservas, Gorjetas, ConsumoInterno,
-    EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal,
+    EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal, Descontos,
 }
 
 /// <summary>
@@ -76,7 +76,7 @@ public partial class ServicoDocumentosRelatorio(
         TipoDocumentoRelatorio.Pagamentos or TipoDocumentoRelatorio.Vendas or TipoDocumentoRelatorio.Produtos or TipoDocumentoRelatorio.ListaVendas
             or TipoDocumentoRelatorio.Clientes or TipoDocumentoRelatorio.Impostos or TipoDocumentoRelatorio.Anulacoes or TipoDocumentoRelatorio.Acompanhamentos
             or TipoDocumentoRelatorio.VendasPorHora or TipoDocumentoRelatorio.Cozinha or TipoDocumentoRelatorio.Delivery or TipoDocumentoRelatorio.Mesas
-            or TipoDocumentoRelatorio.Pontos or TipoDocumentoRelatorio.Reservas or TipoDocumentoRelatorio.Gorjetas
+            or TipoDocumentoRelatorio.Pontos or TipoDocumentoRelatorio.Reservas or TipoDocumentoRelatorio.Gorjetas or TipoDocumentoRelatorio.Descontos
             or TipoDocumentoRelatorio.ConsumoInterno or TipoDocumentoRelatorio.EngenhariaMenu or TipoDocumentoRelatorio.ComparacaoPeriodo
             or TipoDocumentoRelatorio.ComparacaoAno => Permissoes.RelatoriosVendas,
         TipoDocumentoRelatorio.ContasPagar => Permissoes.RelatoriosFinanceiros,
@@ -135,6 +135,7 @@ public partial class ServicoDocumentosRelatorio(
             TipoDocumentoRelatorio.Impostos => await ImpostosAsync(desde, ate, ct),
             TipoDocumentoRelatorio.Anulacoes => await AnulacoesAsync(desde, ate, ct),
             TipoDocumentoRelatorio.Gorjetas => await GorjetasAsync(desde, ate, ct),
+            TipoDocumentoRelatorio.Descontos => await DescontosAsync(desde, ate, ct),
             TipoDocumentoRelatorio.ConsumoInterno => await ConsumoInternoAsync(desde, ate, ct),
             TipoDocumentoRelatorio.EngenhariaMenu => await EngenhariaMenuAsync(desde, ate, ct),
             TipoDocumentoRelatorio.ComparacaoPeriodo => await ComparacaoAsync(desde, ate, BaseComparacao.PeriodoAnterior, ct),

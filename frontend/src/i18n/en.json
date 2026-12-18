@@ -1,4 +1,13 @@
 {"textos":{
+"Não pedir":"Do not ask",
+"Pedir (pode ficar em branco)":"Ask (may be left blank)",
+"Obrigatório":"Required",
+"Ao abrir uma mesa no POS aparece o campo «Nome do cliente» (com o nome da reserva, se houver). Sai no mapa das mesas, nos talões da cozinha e na conta; corrige-se no menu ⋯ do pedido.":"When a table is opened in the POS, a «Customer name» field appears (with the reservation name, if any). It shows on the table map, the kitchen tickets and the bill; correct it in the order ⋯ menu.",
+"Sem nome":"No name",
+"Ex.: Sr. João":"E.g.: Mr. João",
+"Nenhum desconto no período.":"No discounts in the period.",
+"Dado por":"Given by",
+"Pedidos pagos pela data do fecho. Desconto = o dado à mão no POS (permissão «Aplicar descontos»), em valor ou percentagem; «Dado por» é quem o aplicou pela última vez nesse pedido. O desconto das promoções é automático (regras dos produtos) e aparece só no total à parte. Pedidos cancelados ou estornados não contam (ver Anulações).":"Paid orders by closing date. Discount = the one given manually in the POS («Apply discounts» permission), as an amount or a percentage; «Given by» is whoever last applied it to that order. Promotion discounts are automatic (product rules) and only appear in the separate total. Cancelled or refunded orders do not count (see Cancellations).",
 "Encolhe um pouco a letra para caber em menos páginas, ou aumenta-a quando sobra espaço na folha":"Shrinks the text slightly to fit fewer pages, or enlarges it when there is room left on the sheet",
 "(cont.)":"(cont.)",
 "Ajustar à página":"Fit to page",

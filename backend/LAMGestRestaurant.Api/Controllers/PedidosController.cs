@@ -83,6 +83,11 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     [ExigePermissao(Permissoes.PosUsar)]
     public Task<PedidoDto> ComentarPedido(int id, Comentario dados) => pedidos.ComentarPedidoAsync(id, dados);
 
+    /// <summary>Escreve ou corrige o nome do cliente do pedido (mesa, take away ou delivery).</summary>
+    [HttpPost("{id:int}/nome-cliente")]
+    [ExigePermissao(Permissoes.PosUsar)]
+    public Task<PedidoDto> NomeCliente(int id, NomeClientePedido dados) => pedidos.AlterarNomeClienteAsync(id, dados);
+
     /// <summary>Passa a mesa a outro utilizador responsável (mudança de turno).</summary>
     [HttpPost("{id:int}/responsavel")]
     [ExigePermissao(Permissoes.PosMesasOutros)]

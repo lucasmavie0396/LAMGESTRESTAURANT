@@ -1055,3 +1055,12 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Diagnóstico: depois de reiniciar o servidor o SQL Server levou ~3 minutos a aceitar ligações; o serviço esperava por ele antes de avisar o Windows, que o parou ao fim de 30 segundos («tempo limite de 30000 ms», eventos 7009/7000) e não o voltou a arrancar (a recuperação automática só vale para quedas depois do arranque)
 - [x] Como serviço do Windows, a API arranca logo e prepara a base em segundo plano (`PreparacaoBaseDados`), com nova tentativa de 10 em 10 segundos até o SQL Server responder; na consola e nos testes continua antes do arranque
 - [x] Testes: `ArranqueSemBaseDadosTests` (arranque em menos de 10 s com o SQL Server sem responder; sem a correcção levava 23 s)
+
+## Nome do cliente ao abrir a mesa e relatório de descontos (18/12/2026)
+- [x] Configurações → Documentos e POS → «Nome do cliente ao abrir a mesa»: Não pedir / Pedir (pode ficar em branco) / Obrigatório (`pos.nome-cliente-mesa`, validada no servidor)
+- [x] Ao abrir uma mesa no POS aparece o campo «Nome do cliente», com o nome da reserva da mesa (4 horas antes ou depois) já escrito; obrigatório: o servidor recusa abrir sem nome (salvo com cliente associado)
+- [x] O nome fica no pedido (mesmo campo do nome de Take Away/Delivery, sem coluna nova) e sai no cabeçalho do POS («Mesa 4 · Sr. João»), nos cartões das mesas (página Mesas e escolha de mesa no POS), nos talões da cozinha/bar e na conta; procura-se na lista de pedidos
+- [x] Menu ⋯ do pedido → «Escrever/Corrigir o nome do cliente» (`POST /api/pedidos/{id}/nome-cliente`, com versão e histórico)
+- [x] Relatórios → Descontos: descontos dados no POS nos pedidos pagos (pela data do fecho), por quem os deu e pedido a pedido (antes, desconto, %, total, cliente, mesa), com o das promoções à parte; documento para imprimir e exportação
+- [x] Correcção: comentário do pedido ou do produto com mais de 30 caracteres dava erro ao gravar (o histórico só levava 30); passa a ficar nos detalhes do histórico
+- [x] Testes: `NomeClienteMesaTests`, `DialogoNomeCliente.test.tsx`; traduções inglesas

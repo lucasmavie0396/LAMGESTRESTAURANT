@@ -350,6 +350,7 @@ export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arra
         className={`flex flex-col items-center justify-center overflow-hidden border-2 px-1 ${cores[m.estado]} disabled:cursor-not-allowed ${naPlanta ? `h-full w-full ${redonda ? 'rounded-full' : 'rounded-lg'}` : 'min-h-20 rounded-xl'}`}>
         <span className={`${naPlanta ? 'text-base' : 'text-lg'} font-bold leading-tight`}>{m.nome}</span>
         <span className="max-w-full truncate text-xs">{m.estado === 'Ocupada' ? (deOutro ? 'Ocupada' : formatarMoeda(m.totalAberto)) : m.estado === 'Indisponivel' ? 'Indisponível' : m.estado}</span>
+        {m.nomeCliente && <span className="max-w-full truncate text-[11px] font-semibold">{m.nomeCliente}</span>}
         {m.responsavel && (
           <span className="flex max-w-full items-center gap-1 truncate text-[11px] text-slate-600">
             {deOutro && <Lock className="h-3 w-3 shrink-0" aria-hidden />}{m.responsavel}
@@ -389,6 +390,43 @@ export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arra
       })}
       {mover && <MoverConta origem={mover.origem} destino={mover.destino} aoFechar={() => setMover(null)} />}
     </>
+  )
+}
+
+/**
+ * Nome do cliente de uma conta: ao abrir uma mesa (configuração «Nome do cliente ao abrir a mesa») ou para o corrigir depois.
+ * Obrigatório: não deixa continuar sem nome. Com `aoSaltar` (mesa nova, opcional) mostra «Sem nome».
+ */
+export function DialogoNomeCliente({ titulo, inicial = '', obrigatorio, aviso, aoConfirmar, aoSaltar, aoFechar }: {
+  titulo: string
+  inicial?: string
+  obrigatorio: boolean
+  aviso?: string
+  aoConfirmar: (nome: string) => void | Promise<void>
+  aoSaltar?: () => void
+  aoFechar: () => void
+}) {
+  const [nome, setNome] = useState(inicial)
+  const [aProcessar, setAProcessar] = useState(false)
+  const valido = !obrigatorio || nome.trim().length > 0
+  const confirmar = () => {
+    if (!valido) return
+    setAProcessar(true)
+    void Promise.resolve(aoConfirmar(nome.trim())).finally(() => setAProcessar(false))
+  }
+  return (
+    <Modal titulo={titulo} aoFechar={aoFechar}
+      rodape={<>
+        {aoSaltar && <button type="button" className="btn-secundario mr-auto" onClick={aoSaltar}>Sem nome</button>}
+        <Botoes aoCancelar={aoFechar} texto="Continuar" aProcessar={aProcessar} desactivado={!valido} aoConfirmar={confirmar} />
+      </>}>
+      <form onSubmit={(e) => { e.preventDefault(); confirmar() }}>
+        {aviso && <p className="mb-3 text-sm text-slate-600">{aviso}</p>}
+        <label htmlFor="nomeClienteMesa" className="rotulo">Nome do cliente {obrigatorio ? '(obrigatório)' : '(opcional)'}</label>
+        <input id="nomeClienteMesa" className="campo" maxLength={150} value={nome} autoFocus autoComplete="off"
+          onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Sr. João" />
+      </form>
+    </Modal>
   )
 }
 

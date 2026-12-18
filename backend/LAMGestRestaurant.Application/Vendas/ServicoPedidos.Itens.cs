@@ -44,7 +44,8 @@ public partial class ServicoPedidos
         var anterior = item.Observacoes;
         item.Observacoes = texto;
         var enviado = item.EstadoCozinha != EstadoItemCozinha.NaoEnviado;
-        Historico(pedido, "item.comentario", anterior, texto, $"{item.NomeProduto}{(enviado ? " (já enviado)" : "")}", item.Id);
+        Historico(pedido, "item.comentario", null, null,
+            $"{item.NomeProduto}{(enviado ? " (já enviado)" : "")}: {anterior ?? "(sem comentário)"} → {texto ?? "(sem comentário)"}", item.Id);
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         if (enviado)
@@ -61,7 +62,8 @@ public partial class ServicoPedidos
         var texto = Limpar(dados.Texto);
         var anterior = pedido.Observacoes;
         pedido.Observacoes = texto;
-        Historico(pedido, "comentario", anterior, texto, null);
+        // Nos detalhes (até 1000): os campos de estado do histórico só levam 30 caracteres e o comentário vai até 300.
+        Historico(pedido, "comentario", null, null, $"{anterior ?? "(sem comentário)"} → {texto ?? "(sem comentário)"}");
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         await notificador.PedidoAlteradoAsync(id, false);

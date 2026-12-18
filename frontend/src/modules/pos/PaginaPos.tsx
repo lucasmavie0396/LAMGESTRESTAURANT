@@ -13,7 +13,7 @@ import type { Categoria, ConfiguracoesPublicas, DocumentoImpressao, Mesa, Estado
 import { precoComPromocao, precoNaTabela, type PromocaoProdutoAgora } from '../../types/catalogo'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
 import { DialogoAcompanhamentos } from './DialogoAcompanhamentos'
-import { DialogoDesconto,DialogoEntrega, DialogoMesa, DialogoMotivo, DialogoObservacoes, DialogoPassarMesa, DialogoPreco, DialogoQuantidade } from './Dialogos'
+import { DialogoDesconto, DialogoEntrega, DialogoMesa, DialogoNomeCliente, DialogoMotivo, DialogoObservacoes, DialogoPassarMesa, DialogoPreco, DialogoQuantidade } from './Dialogos'
 import { avisoMesaDeOutro, mesaDeOutro, mesasDoPosto } from '../../utils/mesas'
 import { DialogoCliente } from './DialogoCliente'
 import { BotaoCamara } from '../../components/BotaoCamara'
@@ -156,8 +156,10 @@ export function PaginaPos() {
     }
     if (mesa.estado === 'Reservada' && !confirmarReservada) return setDialogo({ tipo: 'reservada', mesa })
     setPedido(null)
+    // Configuração «Nome do cliente ao abrir a mesa»: pede o nome antes do primeiro produto.
+    if ((opcoes.nomeClienteMesa ?? 'nao') !== 'nao') return setDialogo({ tipo: 'nome-mesa', mesa, confirmarReservada })
     setRascunho({ tipo: 'Mesa', mesa, confirmarReservada, chave: novaChaveIdempotencia() })
-  }, [abrirPedido, avisos, sairDoPedido, tem, utilizador?.id])
+  }, [abrirPedido, avisos, opcoes.nomeClienteMesa, sairDoPedido, tem, utilizador?.id])
 
   // Entrada por URL: /pos?mesa=ID (a partir do mapa de mesas), /pos?pedido=ID ou /pos?tipo=TakeAway|Delivery.
   useEffect(() => {
@@ -316,10 +318,11 @@ export function PaginaPos() {
   const p = pedido
   const comPedido = <T,>(fn: (pedido: Pedido) => Promise<T>) => (p ? fn(p) : Promise.reject(new Error('Sem pedido')))
 
+  // Nome do cliente junto da mesa (ex.: «Mesa 4 · Sr. João»), se foi escrito.
   const cabecalho = p
-    ? nomeTipo(p.tipo, p.mesaNome)
+    ? nomeTipo(p.tipo, p.mesaNome) + (p.tipo === 'Mesa' && p.nomeEntrega ? ` · ${p.nomeEntrega}` : '')
     : rascunho
-      ? `${nomeTipo(rascunho.tipo, rascunho.mesa?.nome)} (novo)`
+      ? `${nomeTipo(rascunho.tipo, rascunho.mesa?.nome)}${rascunho.tipo === 'Mesa' && rascunho.nome ? ` · ${rascunho.nome}` : ''} (novo)`
       : 'Sem pedido'
 
   /**
@@ -623,6 +626,7 @@ export function PaginaPos() {
             remover: (item) => void executar(() => comPedido((x) => api.post<Pedido>(`/api/pedidos/${x.id}/itens/${item.id}/remover`, { rowVersion: x.rowVersion }))),
             observacoes: (item) => setDialogo({ tipo: 'observacoes', item }),
             comentarioPedido: () => setDialogo({ tipo: 'comentario-pedido' }),
+            nomeCliente: () => setDialogo({ tipo: 'nome-cliente' }),
             cancelarItem: (item) => setDialogo({ tipo: 'cancelar-item', item }),
             enviarCozinha: () => void executar(() => comPedido((x) => api.post<Pedido>(`/api/pedidos/${x.id}/enviar-cozinha`, { rowVersion: x.rowVersion })), 'Pedido enviado.'),
             desconto: () => setDialogo({ tipo: 'desconto' }),
@@ -656,6 +660,30 @@ export function PaginaPos() {
             <button type="button" className="btn-primario" onClick={() => void escolherMesa(dialogo.mesa, true)}>Ocupar mesmo assim</button></>}>
           <p className="text-sm">Esta mesa está reservada. Confirme que pretende ocupá-la com um novo pedido.</p>
         </Modal>
+      )}
+      {dialogo?.tipo === 'nome-mesa' && (
+        <DialogoNomeCliente titulo={`Abrir a mesa ${dialogo.mesa.nome}`} obrigatorio={opcoes.nomeClienteMesa === 'obrigatorio'}
+          inicial={dialogo.mesa.nomeReserva ?? ''} aviso={dialogo.mesa.nomeReserva ? 'Nome da reserva desta mesa; pode alterá-lo.' : 'Sai no mapa das mesas, nos talões da cozinha e na conta.'}
+          aoFechar={() => setDialogo(null)}
+          aoSaltar={opcoes.nomeClienteMesa === 'obrigatorio' ? undefined : () => {
+            setDialogo(null)
+            setRascunho({ tipo: 'Mesa', mesa: dialogo.mesa, confirmarReservada: dialogo.confirmarReservada, chave: novaChaveIdempotencia() })
+          }}
+          aoConfirmar={(nome) => {
+            setDialogo(null)
+            setRascunho({ tipo: 'Mesa', mesa: dialogo.mesa, nome: nome || undefined, confirmarReservada: dialogo.confirmarReservada, chave: novaChaveIdempotencia() })
+          }} />
+      )}
+      {dialogo?.tipo === 'nome-cliente' && p && (
+        <DialogoNomeCliente titulo={`Nome do cliente — ${nomeTipo(p.tipo, p.mesaNome)}`} inicial={p.nomeEntrega ?? ''}
+          obrigatorio={!p.clienteId && (p.tipo === 'Delivery' || (p.tipo === 'Mesa' && opcoes.nomeClienteMesa === 'obrigatorio'))}
+          aviso="Sai no mapa das mesas, nos talões da cozinha e na conta."
+          aoFechar={() => setDialogo(null)}
+          aoConfirmar={async (nome) => {
+            if (nome === (p.nomeEntrega ?? '')) return setDialogo(null)
+            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/nome-cliente`, { nome: nome || null, rowVersion: p.rowVersion }), 'Nome do cliente guardado.'))
+              setDialogo(null)
+          }} />
       )}
       {dialogo?.tipo === 'transferir' && mesasPosto && p && (
         <DialogoMesa titulo="Transferir para a mesa…" apenasLivres mesas={mesasPosto.filter((m) => m.id !== p.mesaId)} aoFechar={() => setDialogo(null)}

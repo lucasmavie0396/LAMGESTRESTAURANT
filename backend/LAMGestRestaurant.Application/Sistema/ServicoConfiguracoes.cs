@@ -37,8 +37,9 @@ public record DestinoConfigurado(int? ImpressoraId, int? Papel);
 /// <see cref="MostrarStock"/>: stock nos botões dos produtos. <see cref="Sugestoes"/>: comentários rápidos dos produtos.
 /// <see cref="EnviarAoSair"/>: enviar para a cozinha/bar o que está por enviar ao sair do pedido.
 /// </summary>
+/// <summary><see cref="NomeClienteMesa"/>: «nao», «opcional» ou «obrigatorio» (nome do cliente ao abrir uma mesa).</summary>
 public record OpcoesPos(bool Mesa, bool TakeAway, bool Delivery, bool Balcao, bool CodigoBarras, bool MostrarStock = false, IReadOnlyList<string>? Sugestoes = null,
-    bool EnviarAoSair = true);
+    bool EnviarAoSair = true, string NomeClienteMesa = "nao");
 
 public record GuardarMetodoPagamento(
     [Required(ErrorMessage = "Indique o nome.")][StringLength(100, ErrorMessage = "O nome não pode exceder 100 caracteres.")] string Nome,
@@ -73,6 +74,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         validadores[ChavesConfiguracao.EtiquetaCampos] = Impressao.ServicoEtiquetas.ValidarCampos;
         validadores[ChavesConfiguracao.EnderecoExternoTablets] = ValidarEnderecoExterno;
         validadores[ChavesConfiguracao.LojaCor] = v => System.Text.RegularExpressions.Regex.IsMatch(v, "^#[0-9a-fA-F]{6}$") ? null : "Cor inválida (use #rrggbb).";
+        validadores[ChavesConfiguracao.PosNomeClienteMesa] = v => ChavesConfiguracao.ModosNomeClienteMesa.Contains(v) ? null : "Use nao, opcional ou obrigatorio.";
         validadores[ChavesConfiguracao.PosSugestoesComentario] = v => Texto(v, 1000) ?? (Sugestoes(v).Any(s => s.Length > 60) ? "Cada sugestão tem no máximo 60 caracteres." : null);
         validadores[ChavesConfiguracao.BalancaPrefixos] = v => Caixa.FormatoEtiquetaBalanca.LerPrefixos(v) is null
             ? "Prefixos de 1 ou 2 algarismos começados por 2, separados por vírgulas (ex.: 2 ou 21,28)." : null;
@@ -149,7 +151,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
             EnderecoImagem.TentarId(Ler(ChavesConfiguracao.LogotipoUrl, ""), out _) ? Ler(ChavesConfiguracao.LogotipoUrl, "") : null,
             new OpcoesPos(Sim(ChavesConfiguracao.PosMesa), Sim(ChavesConfiguracao.PosTakeAway), Sim(ChavesConfiguracao.PosDelivery), Sim(ChavesConfiguracao.PosBalcao), Sim(ChavesConfiguracao.PosCodigoBarras),
                 Ler(ChavesConfiguracao.PosMostrarStock, "false") == "true", Sugestoes(mapa.GetValueOrDefault(ChavesConfiguracao.PosSugestoesComentario) ?? ""),
-                Sim(ChavesConfiguracao.PosEnviarAoSair)),
+                Sim(ChavesConfiguracao.PosEnviarAoSair), Ler(ChavesConfiguracao.PosNomeClienteMesa, "nao")),
             Sim(ChavesConfiguracao.Logotipo80mm),
             ChavesConfiguracao.Copias.ToDictionary(k => k[ChavesConfiguracao.PrefixoCopias.Length..],
                 k => int.TryParse(Ler(k, "1"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, 1, 10) : 1),

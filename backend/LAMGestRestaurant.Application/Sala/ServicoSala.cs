@@ -46,7 +46,11 @@ public record MesaDto(
     bool PlantaRedonda = false,
     /// <summary>Quadrícula da planta da zona (para desenhar a planta sem pedir as zonas).</summary>
     int ZonaColunas = Zona.PlantaPadraoColunas,
-    int ZonaLinhas = Zona.PlantaPadraoLinhas);
+    int ZonaLinhas = Zona.PlantaPadraoLinhas,
+    /// <summary>Nome do cliente do pedido aberto (escrito ao abrir a mesa, ou o do cliente associado).</summary>
+    string? NomeCliente = null,
+    /// <summary>Nome da reserva desta mesa para as próximas/últimas horas (sugerido ao abrir a mesa).</summary>
+    string? NomeReserva = null);
 
 /// <summary>Posição de uma mesa na planta (<see cref="X"/> e <see cref="Y"/> null = retirar da planta).</summary>
 public record PosicaoMesa(
@@ -118,7 +122,8 @@ public record SugestaoSerieMesas(string Prefixo, int ProximoNumero, string? Ulti
 /// Zonas e mesas. Os estados Ocupada/Reservada são geridos pelos pedidos e reservas;
 /// manualmente só se alterna entre Livre e Indisponível.
 /// </summary>
-public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActual actual, IConsultaUtilizadores utilizadores, INotificador notificador)
+public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActual actual, IConsultaUtilizadores utilizadores, INotificador notificador,
+    TimeProvider relogio)
 {
     /// <summary>Zonas; com <paramref name="terminalId"/> (o posto que pede), só as que aparecem nesse posto.</summary>
     /// <param name="zonasAparelho">Zonas próprias do tablet que pede (vazio/null = as do posto).</param>
@@ -558,6 +563,8 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
 
     private async Task<List<MesaDto>> Projectar(IQueryable<Mesa> consulta, CancellationToken ct = default)
     {
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        var (desde, ate) = (agora.AddHours(-4), agora.AddHours(4));
         var mesas = await consulta
             .OrderBy(m => m.Zona.Ordem).ThenBy(m => m.Zona.Nome).ThenBy(m => m.Nome.Length).ThenBy(m => m.Nome)
             .Select(m => new
@@ -567,7 +574,13 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
                     db.Pedidos.Count(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto),
                     db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).Sum(p => (decimal?)p.Total) ?? 0m,
                     m.RowVersion, null, null, m.PlantaX, m.PlantaY, m.PlantaLargura, m.PlantaAltura, m.PlantaRedonda,
-                    m.Zona.PlantaColunas, m.Zona.PlantaLinhas),
+                    m.Zona.PlantaColunas, m.Zona.PlantaLinhas,
+                    db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto)
+                        .Select(p => p.NomeEntrega ?? (p.Cliente != null ? p.Cliente.Nome : null)).FirstOrDefault(),
+                    db.Reservas.Where(r => r.MesaId == m.Id && r.InicioUtc >= desde && r.InicioUtc <= ate
+                            && (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada || r.Estado == EstadoReserva.Chegada))
+                        .OrderBy(r => r.InicioUtc)
+                        .Select(r => r.NomeCliente != "" ? r.NomeCliente : (r.Cliente != null ? r.Cliente.Nome : null)).FirstOrDefault()),
                 Responsavel = db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).Select(p => p.UtilizadorResponsavelId).FirstOrDefault(),
             })
             .ToListAsync(ct);

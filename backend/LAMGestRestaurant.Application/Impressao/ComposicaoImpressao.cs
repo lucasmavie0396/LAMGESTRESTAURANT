@@ -19,7 +19,9 @@ public sealed record DadosTalao(
     string? ObservacoesPedido,
     IReadOnlyList<ItemTalao> Itens,
     TipoTalao Talao = TipoTalao.Pedido,
-    string? Motivo = null);
+    string? Motivo = null,
+    /// <summary>Nome do cliente escrito no pedido (mesa, take away ou delivery).</summary>
+    string? Cliente = null);
 
 /// <summary>Conteúdo dos documentos impressos (recibo, talão de preparação, teste). Sem dependências de impressora.</summary>
 public static class ComposicaoImpressao
@@ -104,6 +106,7 @@ public static class ComposicaoImpressao
         var l = new List<LinhaImpressao>();
         l.Add(new("CONTA", Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true));
         l.Add(new($"Pedido {p.Numero} · {DescreverTipo(p.Tipo, p.MesaNome)}"));
+        if ((p.NomeEntrega ?? p.ClienteNome) is { Length: > 0 } cliente) l.Add(new($"Cliente: {cliente}"));
         l.Add(new(agoraLocal.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)));
         if (p.GarcomNome is not null) l.Add(new($"Garçom: {p.GarcomNome}"));
         if (p.NumeroPessoas > 0) l.Add(new($"Pessoas: {p.NumeroPessoas}"));
@@ -152,6 +155,8 @@ public static class ComposicaoImpressao
         if (t.Talao == TipoTalao.Alteracao)
             l.Add(new("*** ALTERAÇÃO ***", Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true));
         l.Add(new(DescreverTipo(t.Tipo, t.Mesa), Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true));
+        if (!string.IsNullOrWhiteSpace(t.Cliente))
+            l.Add(new($"Cliente: {t.Cliente}", Alinhamento: Alinhamento.Centro, Negrito: true));
         l.Add(new($"{t.PedidoNumero} · {t.EnviadoLocal.ToString("dd/MM HH:mm", CultureInfo.InvariantCulture)}", Alinhamento: Alinhamento.Centro));
         if (t.Garcom is not null) l.Add(new($"Garçom: {t.Garcom}", Alinhamento: Alinhamento.Centro));
         else if (t.Operador is not null) l.Add(new($"Por: {t.Operador}", Alinhamento: Alinhamento.Centro));

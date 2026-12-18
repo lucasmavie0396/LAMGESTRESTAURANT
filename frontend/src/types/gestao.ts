@@ -91,8 +91,11 @@ export interface LinhaImportacaoProduto {
 export interface AnaliseImportacaoProdutos { total: number; comErros: number; categoriasNovas: string[]; linhas: LinhaImportacaoProduto[] }
 export interface ResultadoImportacaoProdutos { importados: number; categoriasCriadas: string[] }
 
-/** `mostrarStock`: stock nos botões dos produtos. `sugestoes`: comentários rápidos dos produtos. `enviarAoSair`: enviar o que está por enviar ao sair do pedido. */
-export interface OpcoesPos { mesa: boolean; takeAway: boolean; delivery: boolean; balcao: boolean; codigoBarras: boolean; mostrarStock?: boolean; sugestoes?: string[]; enviarAoSair?: boolean }
+/** `mostrarStock`: stock nos botões dos produtos. `sugestoes`: comentários rápidos dos produtos. `enviarAoSair`: enviar o que está por enviar ao sair do pedido.
+ * `nomeClienteMesa`: pedir o nome do cliente ao abrir uma mesa. */
+export interface OpcoesPos { mesa: boolean; takeAway: boolean; delivery: boolean; balcao: boolean; codigoBarras: boolean; mostrarStock?: boolean; sugestoes?: string[]; enviarAoSair?: boolean
+  nomeClienteMesa?: NomeClienteMesa }
+export type NomeClienteMesa = 'nao' | 'opcional' | 'obrigatorio'
 /** Stock de um produto no POS (unidades vendidas); `baixo`: no mínimo ou abaixo. */
 export interface StockPos { produtoId: number; quantidade: number; baixo: boolean }
 export interface ConfiguracoesPublicas {
@@ -141,7 +144,7 @@ export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Des
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'
   | 'Acompanhamentos' | 'Existencias' | 'Transferencias' | 'Adiantamentos' | 'ExtratoAdiantamentos'
   | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas' | 'Gorjetas' | 'ConsumoInterno'
-  | 'EngenhariaMenu' | 'ComparacaoPeriodo' | 'ComparacaoAno' | 'CustoReal'
+  | 'EngenhariaMenu' | 'ComparacaoPeriodo' | 'ComparacaoAno' | 'CustoReal' | 'Descontos'
 export interface ImpressoraRelatorio { id: number; nome: string; funcao: FuncaoImpressora; larguraPapelMm: number; modo: ModoImpressora }
 
 // ---------- Limpeza de dados técnicos (Configurações → Sistema) ----------

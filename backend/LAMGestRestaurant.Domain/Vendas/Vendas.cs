@@ -39,7 +39,10 @@ public class Pedido : EntidadeAuditavel, IConcorrente
     public SessaoCaixa? SessaoCaixa { get; set; }
 
     public int NumeroPessoas { get; set; }
-    /// <summary>Delivery: nome de quem recebe (obrigatório; sem ele, o do cliente associado). Sai no recibo.</summary>
+    /// <summary>
+    /// Nome do cliente escrito no pedido. Delivery: quem recebe (obrigatório; sem ele, o do cliente associado), sai no recibo.
+    /// Take Away e Mesa: para identificar a conta (na mesa, pedido ao abrir conforme a configuração pos.nome-cliente-mesa).
+    /// </summary>
     public string? NomeEntrega { get; set; }
     public string? ContactoEntrega { get; set; }
     public string? EnderecoEntrega { get; set; }

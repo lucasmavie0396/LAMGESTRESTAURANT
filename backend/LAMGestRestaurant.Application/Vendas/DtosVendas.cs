@@ -70,7 +70,7 @@ public record PedidoDto(
     IReadOnlyList<PedidoItemDto> Itens,
     IReadOnlyList<PagamentoDto> Pagamentos,
     byte[] RowVersion,
-    /// <summary>Delivery/Take Away: nome de quem recebe.</summary>
+    /// <summary>Nome do cliente escrito no pedido (Delivery/Take Away: quem recebe; Mesa: escrito ao abrir).</summary>
     string? NomeEntrega = null,
     /// <summary>Utilizador responsável (quem abriu a mesa, ou a quem foi passada).</summary>
     int? ResponsavelId = null,
@@ -124,7 +124,7 @@ public record NovoPedido(
     /// <summary>Confirma o uso de uma mesa marcada como Reservada.</summary>
     bool ConfirmarMesaReservada,
     IReadOnlyList<NovoItem>? Itens,
-    /// <summary>Delivery: nome de quem recebe (obrigatório, salvo com cliente associado).</summary>
+    /// <summary>Nome do cliente. Delivery: quem recebe (obrigatório, salvo com cliente associado). Mesa: obrigatório se a configuração o pedir.</summary>
     [StringLength(150, ErrorMessage = "O nome não pode exceder 150 caracteres.")] string? NomeEntrega = null,
     /// <summary>Balcão: vender com a tabela de preço do retalho (permissão pos.tabela-precos).</summary>
     bool Retalho = false,
@@ -147,6 +147,9 @@ public record ComVersao(byte[]? RowVersion);
 
 /// <summary>Comentário livre (ex.: «sem batata»); vazio retira o comentário.</summary>
 public record Comentario([StringLength(300, ErrorMessage = "O comentário tem no máximo 300 caracteres.")] string? Texto, byte[]? RowVersion);
+
+/// <summary>Nome do cliente escrito no pedido (vazio = sem nome, se a regra do tipo de venda o permitir).</summary>
+public record NomeClientePedido([StringLength(150, ErrorMessage = "O nome não pode exceder 150 caracteres.")] string? Nome, byte[]? RowVersion);
 
 public record AssociarCliente(int? ClienteId, byte[]? RowVersion);
 

@@ -94,6 +94,9 @@ public partial class ServicoPedidos(
                     throw new RegraNegocioException(aparelhoActual.Aparelho is { Zonas.Count: > 0 } ap
                         ? $"A mesa {mesa.Nome} é de uma zona que não está disponível neste aparelho ({ap.Nome})."
                         : $"A mesa {mesa.Nome} é de uma zona que não está disponível neste posto.");
+                pedido.NomeEntrega = Limpar(dados.NomeEntrega);
+                if (pedido.NomeEntrega is null && dados.ClienteId is null && await NomeObrigatorioNaMesaAsync())
+                    throw new RegraNegocioException($"Indique o nome do cliente da mesa {mesa.Nome}.");
                 pedido.MesaId = mesa.Id;
                 pedido.ZonaId = mesa.ZonaId;
                 pedido.TabelaPrecoId = await TabelaDaZonaAsync(mesa.ZonaId);
@@ -151,10 +154,40 @@ public partial class ServicoPedidos(
         [EstadoEntrega.SaiuParaEntrega] = [EstadoEntrega.Entregue],
     };
 
+    private async Task<bool> NomeObrigatorioNaMesaAsync() =>
+        await config.TextoAsync(ChavesConfiguracao.PosNomeClienteMesa, "nao") == "obrigatorio";
+
+    /// <summary>Escreve ou corrige o nome do cliente do pedido aberto (sai no mapa das mesas, nos talões e na conta).</summary>
+    public async Task<PedidoDto> AlterarNomeClienteAsync(int id, NomeClientePedido dados)
+    {
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        var pedido = await CarregarAbertoAsync(id, dados.RowVersion);
+        var nome = Limpar(dados.Nome);
+        if (nome is null && pedido.ClienteId is null)
+        {
+            if (pedido.Tipo == TipoPedido.Delivery)
+                throw new RegraNegocioException("Delivery: indique o nome do cliente.");
+            if (pedido.Tipo == TipoPedido.Mesa && await NomeObrigatorioNaMesaAsync())
+                throw new RegraNegocioException("O nome do cliente da mesa é obrigatório.");
+        }
+        if (nome == pedido.NomeEntrega)
+            return await ObterAsync(id);
+        var anterior = pedido.NomeEntrega;
+        pedido.NomeEntrega = nome;
+        Historico(pedido, "nome-cliente", null, null, $"{anterior ?? "(sem nome)"} → {nome ?? "(sem nome)"}");
+        await db.SaveChangesAsync();
+        await transacao.CommitAsync();
+        await notificador.PedidoAlteradoAsync(id, false);
+        if (pedido.MesaId is not null) await notificador.MesasAlteradasAsync();
+        return await ObterAsync(id);
+    }
+
     internal void Historico(Pedido pedido, string accao, string? anterior, string? novo, string? detalhes, int? itemId = null) =>
         db.HistoricoPedidos.Add(new PedidoHistorico
         {
-            PedidoId = pedido.Id, PedidoItemId = itemId, Accao = accao, EstadoAnterior = anterior, EstadoNovo = novo,
+            // Os campos de estado levam 30 caracteres (nomes compridos de mesas ou utilizadores não podem impedir a gravação).
+            PedidoId = pedido.Id, PedidoItemId = itemId, Accao = accao, EstadoAnterior = anterior is { Length: > 30 } ? anterior[..30] : anterior,
+            EstadoNovo = novo is { Length: > 30 } ? novo[..30] : novo,
             Detalhes = detalhes is { Length: > 1000 } ? detalhes[..1000] : detalhes,
             UtilizadorId = actual.Id, DataUtc = Agora,
         });

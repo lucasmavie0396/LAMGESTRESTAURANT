@@ -46,6 +46,10 @@ export interface Mesa {
   /** Quadrícula da planta da zona da mesa. */
   zonaColunas?: number
   zonaLinhas?: number
+  /** Nome do cliente do pedido aberto (escrito ao abrir a mesa, ou o do cliente associado). */
+  nomeCliente?: string | null
+  /** Nome da reserva desta mesa para as próximas/últimas horas (sugerido ao abrir). */
+  nomeReserva?: string | null
 }
 
 export type TipoElementoPlanta = 'Parede' | 'Balcao' | 'Porta' | 'Janela' | 'CasaBanho' | 'Cozinha' | 'Planta' | 'Texto'

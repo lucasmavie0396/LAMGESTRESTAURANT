@@ -301,6 +301,29 @@ public partial class ServicoDocumentosRelatorio
         return new DocumentoImpressao("Gorjetas " + Periodo(desde, ate), l, cabecalho);
     }
 
+    /// <summary>Descontos dados no POS: por quem os deu e pedido a pedido; à parte, o das promoções.</summary>
+    private async Task<DocumentoImpressao> DescontosAsync(DateOnly desde, DateOnly ate, CancellationToken ct)
+    {
+        var r = await detalhe.DescontosAsync(desde, ate, ct);
+        var variosDias = desde != ate;
+        var l = await CabecalhoAsync("Descontos", Periodo(desde, ate));
+        l.Add(LinhaImpressao.NovoCartao($"Descontos ({r.Pedidos})", Valor(r.Total)));
+        l.Add(LinhaImpressao.NovoCartao("Sobre", Valor(r.VendasAntes)));
+        if (r.Promocoes > 0)
+            l.Add(LinhaImpressao.NovoCartao($"Promoções ({r.LinhasPromocao})", Valor(r.Promocoes)));
+        Grelha(l, "Por quem deu o desconto", null, ["Utilizador", "Pedidos", "Descontos"],
+            r.PorOperador.Select(m => Lin(m.Rotulo, Inteiro(m.Quantidade), Valor(m.Valor))),
+            subtotal: ["Total", Inteiro(r.Pedidos), Valor(r.Total)], vazio: "Sem descontos no período.");
+        Grelha(l, "Pedido a pedido", Resumo(r.Pedidos, "pedido", r.Total),
+            [variosDias ? "Data" : "Hora", "Pedido", "Por", "Antes", "Desconto", "%"],
+            r.Lista.Select(d => Lin(Hora(d.DataUtc, variosDias), d.Mesa is null ? d.Pedido : $"{d.Pedido} ({d.Mesa})", d.DadoPor ?? "—",
+                Valor(d.Subtotal), Valor(d.Desconto), d.Percentagem.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ','))),
+            subtotal: ["Total", "", "", Valor(r.VendasAntes), Valor(r.Total), ""], texto: 3, vazio: "Sem descontos no período.");
+        l.Add(new("Só os descontos dados no POS; o das promoções é automático e aparece à parte."));
+        Rodape(l);
+        return new DocumentoImpressao("Descontos " + Periodo(desde, ate), l, cabecalho);
+    }
+
     private async Task<DocumentoImpressao> ConsumoInternoAsync(DateOnly desde, DateOnly ate, CancellationToken ct)
     {
         var r = await consumo.ConsumoInternoAsync(desde, ate, ct);

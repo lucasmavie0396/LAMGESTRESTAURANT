@@ -134,6 +134,12 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     public Task<RelatorioConsumoInterno> ConsumoInterno(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosConsumo consumo, CancellationToken ct) =>
         consumo.ConsumoInternoAsync(desde, ate, ct);
 
+    /// <summary>Descontos dados no POS: total, por quem os deu e pedido a pedido; à parte, o das promoções.</summary>
+    [HttpGet("relatorios/descontos")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<RelatorioDescontos> Descontos(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosDetalhe detalhe, CancellationToken ct) =>
+        detalhe.DescontosAsync(desde, ate, ct);
+
     [HttpGet("relatorios/gorjetas")]
     [ExigePermissao(Permissoes.RelatoriosVendas)]
     public Task<RelatorioGorjetas> Gorjetas(DateOnly desde, DateOnly ate, [FromServices] ServicoRelatoriosDetalhe detalhe, CancellationToken ct) =>

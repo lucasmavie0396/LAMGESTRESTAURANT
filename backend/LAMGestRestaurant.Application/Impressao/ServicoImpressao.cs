@@ -30,7 +30,8 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
         if (impressoras.Count == 0)
             return [];
         var pedido = await db.Pedidos.AsNoTracking().Where(p => p.Id == pedidoId)
-            .Select(p => new { p.Numero, p.Tipo, Mesa = p.Mesa != null ? p.Mesa.Nome : null, Garcom = p.Garcom != null ? p.Garcom.Nome : null, p.Observacoes, p.CriadoPorId })
+            .Select(p => new { p.Numero, p.Tipo, Mesa = p.Mesa != null ? p.Mesa.Nome : null, Garcom = p.Garcom != null ? p.Garcom.Nome : null, p.Observacoes, p.CriadoPorId,
+                Cliente = p.NomeEntrega ?? (p.Cliente != null ? p.Cliente.Nome : null) })
             .FirstOrDefaultAsync(ct);
         if (pedido is null)
             return [];
@@ -68,7 +69,7 @@ public class ServicoImpressao(IAppDbContext db, ServicoPagamentos pagamentos, Se
 
         return [.. porImpressora.Select(p => new TrabalhoImpressao(p.Key.Id, p.Key.NomeWindows, p.Key.LarguraPapelMm, ComBip(p.Key, ComCorte(p.Key,
             ComposicaoImpressao.Talao(new DadosTalao(p.Key.Nome, pedido.Numero, pedido.Tipo, pedido.Mesa, pedido.Garcom, operador,
-                enviado, pedido.Observacoes, p.Value, talao, motivo))), talao), null, p.Key.Modo, p.Key.Nome, p.Key.PostoId, copias))];
+                enviado, pedido.Observacoes, p.Value, talao, motivo, pedido.Cliente))), talao), null, p.Key.Modo, p.Key.Nome, p.Key.PostoId, copias))];
     }
 
     /// <summary>Apita no talão de um pedido (novo, anulação ou alteração; a reimpressão não) se a impressora o tiver ligado e imprimir directo.</summary>

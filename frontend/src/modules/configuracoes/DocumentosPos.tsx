@@ -39,6 +39,8 @@ const LEITOR: Opcao[] = [
   { chave: 'pos.enviar-ao-sair', rotulo: 'Enviar automaticamente ao sair do pedido', ajuda: 'Ao trocar de mesa, mudar de menu ou terminar a sessão, os produtos por enviar seguem para a cozinha/bar. Desligado: o sistema pergunta.' },
 ]
 const SUGESTOES = 'pos.sugestoes-comentario'
+/** Nome do cliente ao abrir uma mesa: nao, opcional ou obrigatorio. */
+const NOME_MESA = 'pos.nome-cliente-mesa'
 /** Tabela de preço do botão «Retalho» do balcão (vazio = sem botão). */
 const RETALHO = 'pos.tabela-retalho'
 const BALANCA = {
@@ -139,7 +141,7 @@ export function DocumentosPos() {
 
   const definir = (chave: string, valor: string) => setValores((v) => ({ ...v, [chave]: valor }))
   const comDestino = COPIAS.filter((c) => !SEM_DESTINO.includes(c.documento))
-  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, RETALHO, QR_TAMANHO, ...MARGENS_NAVEGADOR.map((m) => m.chave), ...Object.values(BALANCA),
+  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, NOME_MESA, RETALHO, QR_TAMANHO, ...MARGENS_NAVEGADOR.map((m) => m.chave), ...Object.values(BALANCA),
     ...QR.flatMap((q) => [q.conteudo, q.legenda]), ...comDestino.flatMap((c) => [impressoraDe(c.documento), papelDe(c.documento)])]
   const alterados = config.dados.filter((c) => nossas.includes(c.chave) && valores[c.chave] !== undefined && valores[c.chave] !== c.valor)
   const semModos = MODOS_POS.every((m) => valores[m.chave] === 'false')
@@ -323,6 +325,15 @@ export function DocumentosPos() {
         <p className="mb-2 text-sm text-slate-600">Botões disponíveis para iniciar uma venda. Os pedidos já abertos continuam a funcionar.</p>
         <div className="grid gap-2 sm:grid-cols-2">{caixas(MODOS_POS)}</div>
         {semModos && <p className="mt-2 text-sm text-red-700">Deixe pelo menos um botão activo.</p>}
+        <div className="mt-4 max-w-md">
+          <label htmlFor="nomeClienteMesa" className="rotulo">Nome do cliente ao abrir a mesa</label>
+          <select id="nomeClienteMesa" className="campo" value={valores[NOME_MESA] || 'nao'} onChange={(e) => definir(NOME_MESA, e.target.value)}>
+            <option value="nao">Não pedir</option>
+            <option value="opcional">Pedir (pode ficar em branco)</option>
+            <option value="obrigatorio">Obrigatório</option>
+          </select>
+          <p className="mt-1 text-xs text-slate-500">Ao abrir uma mesa no POS aparece o campo «Nome do cliente» (com o nome da reserva, se houver). Sai no mapa das mesas, nos talões da cozinha e na conta; corrige-se no menu ⋯ do pedido.</p>
+        </div>
         <div className="mt-4 max-w-md">
           <label htmlFor="tabelaRetalho" className="rotulo">Botão «Normal / Retalho» no balcão</label>
           <select id="tabelaRetalho" className="campo" value={valores[RETALHO] ?? ''} onChange={(e) => definir(RETALHO, e.target.value)}>

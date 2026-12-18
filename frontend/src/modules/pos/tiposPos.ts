@@ -37,6 +37,8 @@ export type Dialogo =
   | { tipo: 'estorno' }
   | { tipo: 'cliente' }
   | { tipo: 'reservada'; mesa: Mesa }
+  | { tipo: 'nome-mesa'; mesa: Mesa; confirmarReservada: boolean }
+  | { tipo: 'nome-cliente' }
   | { tipo: 'quantidade'; produto: Produto }
   | { tipo: 'acompanhamentos'; produto: Produto; quantidade: number; preco?: number }
   | { tipo: 'preco'; produto: Produto; quantidade: number }
