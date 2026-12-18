@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, ErroApi, EVENTO_SESSAO_EXPIRADA } from '../api/cliente'
 import type { SessaoUtilizador } from '../types/api'
 import { antesDeSairDoPedido } from '../utils/saidaPedido'
+import { marcarJanela, sessaoDeJanelaFechada } from '../utils/janelaSistema'
 
 interface ValorSessao {
   utilizador: SessaoUtilizador | null
@@ -26,10 +27,16 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
 
   const recarregar = useCallback(async () => {
     try {
-      setUtilizador(await api.get<SessaoUtilizador>('/api/auth/me'))
+      const sessao = await api.get<SessaoUtilizador>('/api/auth/me')
+      // O sistema foi fechado e aberto de novo: a sessão que ficou no navegador termina e pede-se a entrada.
+      const antiga = await sessaoDeJanelaFechada()
+      if (antiga) await api.post('/api/auth/logout')
+      marcarJanela()
+      setUtilizador(antiga ? null : sessao)
       setErroArranque(null)
     } catch (e) {
       setUtilizador(null)
+      if (e instanceof ErroApi && e.estado === 401) marcarJanela()
       if (e instanceof ErroApi && e.estado !== 401) setErroArranque(e.message)
     } finally {
       setACarregar(false)

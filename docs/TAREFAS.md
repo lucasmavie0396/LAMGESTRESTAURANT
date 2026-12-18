@@ -1064,3 +1064,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Relatórios → Descontos: descontos dados no POS nos pedidos pagos (pela data do fecho), por quem os deu e pedido a pedido (antes, desconto, %, total, cliente, mesa), com o das promoções à parte; documento para imprimir e exportação
 - [x] Correcção: comentário do pedido ou do produto com mais de 30 caracteres dava erro ao gravar (o histórico só levava 30); passa a ficar nos detalhes do histórico
 - [x] Testes: `NomeClienteMesaTests`, `DialogoNomeCliente.test.tsx`; traduções inglesas
+
+## Fechar o sistema termina a sessão (18/12/2026)
+- [x] Ao voltar a abrir o sistema pede-se sempre a entrada, mesmo que o navegador tenha guardado o cookie (visor do cliente ou outro separador aberto, navegador em segundo plano, «Continuar onde parei»): a janela nova termina a sessão antiga no servidor (`utils/janelaSistema.ts`, `SessaoContext`)
+- [x] Recarregar (F5) e abrir uma segunda janela com o sistema ainda aberto mantêm a sessão
+- [x] Testes: `SessaoContext.test.tsx` e E2E em `01-entrada.spec.ts`
+- [x] Correcção: ao começar um Take Away ou Delivery com outro pedido aberto, a actualização em tempo real podia trazer o pedido anterior de volta ao ecrã (e os produtos seguintes iam para ele)

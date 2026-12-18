@@ -29,7 +29,7 @@ test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', asy
   await expect(painel.getByRole('button', { name: 'Desconto' })).toHaveCount(0)
   await painel.getByRole('button', { name: 'Mais opções do pedido' }).click()
   const opcoesPedido = painel.getByRole('menu', { name: 'Opções do pedido' })
-  await expect(opcoesPedido.getByRole('menuitem')).toHaveText(['Associar cliente (fidelização)', 'Comentário do pedido', 'Desconto', 'Transferir', 'Passar mesa', 'Consumo interno', 'Fechar sem pedido'])
+  await expect(opcoesPedido.getByRole('menuitem')).toHaveText(['Associar cliente (fidelização)', 'Escrever o nome do cliente', 'Comentário do pedido', 'Desconto', 'Transferir', 'Passar mesa', 'Consumo interno', 'Fechar sem pedido'])
   await page.keyboard.press('Escape')
   await expect(opcoesPedido).toBeHidden()
   await painel.getByRole('button', { name: /^Enviar/ }).click()

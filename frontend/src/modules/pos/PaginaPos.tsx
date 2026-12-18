@@ -719,6 +719,8 @@ export function PaginaPos() {
           aoConfirmar={(d) => void sairDoPedido().then((ok) => {
             setDialogo(null)
             if (!ok) return
+            // Como na troca de mesa: a actualização em tempo real do pedido anterior não o traz de volta ao ecrã.
+            pedidoNoEcra.current = null
             setPedido(null)
             setRascunho({ tipo: dialogo.pedido, nome: d.nome, contacto: d.contacto, endereco: d.endereco, chave: novaChaveIdempotencia() })
           })} />

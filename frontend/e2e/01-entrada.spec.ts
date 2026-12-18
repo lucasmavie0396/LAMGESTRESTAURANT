@@ -107,6 +107,29 @@ test('modo escuro: o botão da barra alterna o tema e a escolha fica neste compu
   expect(await fundo()).toBe(claro)
 })
 
+test('fechar o sistema termina a sessão: recarregar e abrir outra janela mantêm-na, voltar a abrir pede a entrada', async ({ page, context }) => {
+  await entrar(page)
+  await expect(page).not.toHaveURL(/\/login$/)
+  await page.reload()
+  await expect(page.getByRole('navigation').first()).toBeVisible()
+  await expect(page).not.toHaveURL(/\/login$/)
+  // Outra janela com o sistema ainda aberto: a mesma sessão.
+  const outra = await context.newPage()
+  await outra.goto('/pos')
+  await expect(outra.getByRole('navigation').first()).toBeVisible()
+  await expect(outra).toHaveURL(/\/pos/)
+  // Fecham-se todas as janelas do sistema, mas o navegador continua (visor do cliente aberto) e guarda o cookie.
+  const visor = await context.newPage()
+  await visor.goto('/visor')
+  await outra.close()
+  await page.close()
+  const nova = await context.newPage()
+  await nova.goto('/pos')
+  await expect(nova).toHaveURL(/\/login$/)
+  // A sessão terminou mesmo no navegador, não só no ecrã.
+  expect((await context.request.get('/api/auth/me')).status()).toBe(401)
+})
+
 test('idioma: o seletor PT/EN no login e na barra troca o ecrã e as mensagens da API para inglês', async ({ page }) => {
   await page.goto('/login')
   await page.getByRole('button', { name: 'en', exact: true }).click()

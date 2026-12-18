@@ -64,16 +64,16 @@ test('menu: criar no ecrã com categorias e produtos de fora, imprimir e abrir p
 
   // Folha para imprimir (com sessão): mostra o menu e o QR.
   await page.goto(`/menu/imprimir/${menu.id}`)
-  await expect(page.getByRole('button', { name: 'Imprimir ou guardar em PDF' })).toBeVisible()
-  await expect(page.getByText('Camarão grelhado')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Descarregar PDF' })).toBeVisible()
+  await expect(page.locator('#root').getByText('Camarão grelhado')).toBeVisible()
   await expect(page.getByRole('img', { name: 'QR do menu' })).toBeVisible()
 
   // QR / televisor: sem sessão, só o que está no menu.
   const anonimo = await browser.newContext()
   const publica = await anonimo.newPage()
   await publica.goto(`/menu/${menu.chavePublica}`)
-  await expect(publica.getByText('Ementa de jantar')).toBeVisible()
-  await expect(publica.getByText('Matapa com caranguejo')).toBeVisible()
+  await expect(publica.locator('#root').getByText('Ementa de jantar')).toBeVisible()
+  await expect(publica.locator('#root').getByText('Matapa com caranguejo')).toBeVisible()
   await expect(publica.getByText('Lagosta')).toHaveCount(0)
   await publica.goto(`/menu/${'0'.repeat(32)}`)
   await expect(publica.getByText('Este menu já não está disponível', { exact: false })).toBeVisible()
@@ -89,8 +89,8 @@ test('menu: criar no ecrã com categorias e produtos de fora, imprimir e abrir p
     expect(r.ok()).toBeTruthy()
     await page.setViewportSize(modelo === 'Ecra' || modelo === 'Triptico' ? { width: modelo === 'Ecra' ? 1280 : 1123, height: modelo === 'Ecra' ? 720 : 794 } : { width: 794, height: 1123 })
     await page.goto(`/menu/${menu.chavePublica}${modelo === 'Ecra' ? '?tv=1' : ''}`)
-    await expect(page.getByText('Camarão grelhado')).toBeVisible()
-    if (novo) await expect(page.getByText('Prato do dia')).toBeVisible()
+    await expect(page.locator('#root').getByText('Camarão grelhado')).toBeVisible()
+    if (novo) await expect(page.locator('#root').getByText('Prato do dia')).toBeVisible()
     if (CAPTURAS) await page.screenshot({ path: join(CAPTURAS, `menu-${modelo}.png`), fullPage: true })
   }
 
@@ -100,8 +100,8 @@ test('menu: criar no ecrã com categorias e produtos de fora, imprimir e abrir p
     expect(r.ok()).toBeTruthy()
     await page.setViewportSize(modelo === 'Triptico' ? { width: 1123, height: 794 } : { width: 794, height: 1123 })
     await page.goto(`/menu/${menu.chavePublica}`)
-    await expect(page.getByText('Pratos do dia')).toBeVisible()
-    await expect(page.getByText('Lagosta')).toBeVisible()
+    await expect(page.locator('#root').getByText('Pratos do dia')).toBeVisible()
+    await expect(page.locator('#root').getByText('Lagosta')).toBeVisible()
     if (CAPTURAS) await page.screenshot({ path: join(CAPTURAS, `menu-${modelo}-varios-pratos.png`), fullPage: true })
   }
 
@@ -123,7 +123,7 @@ test('menu: criar no ecrã com categorias e produtos de fora, imprimir e abrir p
   if (CAPTURAS) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/menu/${menu.chavePublica}`)
-    await expect(page.getByText('Camarão grelhado')).toBeVisible()
+    await expect(page.locator('#root').getByText('Camarão grelhado')).toBeVisible()
     await page.screenshot({ path: join(CAPTURAS, 'menu-telemovel.png'), fullPage: true })
   }
 })
