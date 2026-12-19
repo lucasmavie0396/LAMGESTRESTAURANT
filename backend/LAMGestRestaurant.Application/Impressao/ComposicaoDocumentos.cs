@@ -72,7 +72,8 @@ public static class ComposicaoDocumentos
         else
         {
             l.Add(LinhaImpressao.Tabela(["Descrição", "Qtd.", "Preço", "IVA", $"Total ({moeda})"], cabecalho: true));
-            foreach (var i in d.Linhas)
+            // Nos documentos dos pedidos, o mesmo produto pedido em várias vezes sai numa só linha, como na conta.
+            foreach (var i in d.PedidoId is null ? d.Linhas : ComposicaoImpressao.JuntarIguais(d.Linhas))
             {
                 var descricao = i.Desconto > 0 ? $"{i.Descricao} (desc. {ComposicaoImpressao.Numero(i.Desconto)})" : i.Descricao;
                 l.Add(LinhaImpressao.Tabela([descricao, ComposicaoImpressao.Quantidade(i.Quantidade), ComposicaoImpressao.Numero(i.PrecoUnitario),

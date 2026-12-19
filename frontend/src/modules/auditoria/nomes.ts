@@ -42,7 +42,7 @@ export const NOMES_ACCAO: Record<string, string> = {
   'compra.pagar': 'Pagou ao fornecedor', 'compra.anular-pagamento': 'Anulou um pagamento ao fornecedor',
   'despesa.registar': 'Registou uma despesa', 'despesa.anular': 'Anulou uma despesa',
   'cliente.criar': 'Criou um cliente', 'cliente.editar': 'Editou um cliente', 'cliente.ajustar-pontos': 'Ajustou os pontos',
-  'utilizador.criar': 'Criou um utilizador', 'utilizador.editar': 'Editou um utilizador', 'utilizador.desactivar': 'Desactivou um utilizador',
+  'utilizador.criar': 'Criou um utilizador', 'utilizador.postos': 'Mudou os postos de um utilizador', 'utilizador.editar': 'Editou um utilizador', 'utilizador.desactivar': 'Desactivou um utilizador',
   'utilizador.repor-palavra-passe': 'Repôs a palavra-passe', 'utilizador.alterar-palavra-passe': 'Alterou a palavra-passe', 'utilizador.desbloquear': 'Desbloqueou um utilizador',
   'perfil.criar': 'Criou um perfil', 'perfil.editar': 'Editou um perfil (permissões)', 'perfil.eliminar': 'Eliminou um perfil',
   'configuracoes.alterar': 'Alterou as configurações', 'impressora.criar': 'Criou uma impressora', 'impressora.editar': 'Editou uma impressora',

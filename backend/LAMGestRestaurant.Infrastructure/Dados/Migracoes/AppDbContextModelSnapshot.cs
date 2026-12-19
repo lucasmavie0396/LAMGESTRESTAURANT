@@ -1218,6 +1218,30 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.ToTable("Terminais");
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.UtilizadorPosto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("TerminalId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UtilizadorId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TerminalId");
+
+                    b.HasIndex("UtilizadorId", "TerminalId")
+                        .IsUnique();
+
+                    b.ToTable("UtilizadoresPostos", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Cartoes.CartaoEvento", b =>
                 {
                     b.Property<int>("Id")
@@ -5096,6 +5120,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<string>("PinHash")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("PinTamanho")
+                        .HasColumnType("int");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("nvarchar(max)");
 
@@ -5615,6 +5642,21 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Navigation("DiaOperacao");
 
                     b.Navigation("Terminal");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.UtilizadorPosto", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Caixa.Terminal", null)
+                        .WithMany()
+                        .HasForeignKey("TerminalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("UtilizadorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Cartoes.CartaoEvento", b =>

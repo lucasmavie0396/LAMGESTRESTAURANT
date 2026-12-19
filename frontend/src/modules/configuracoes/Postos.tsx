@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, Loader2, Monitor, MonitorSmartphone, Scale, Pencil, Plus, Power, Printer, RefreshCw, Server, Tablet, Unplug, Wallet } from 'lucide-react'
+import { Download, Loader2, Monitor, MonitorSmartphone, Scale, Pencil, Plus, Power, Printer, RefreshCw, Server, Tablet, Unplug, UsersRound, Wallet } from 'lucide-react'
 import { api } from '../../api/cliente'
 import { Alerta, Carregando, Etiqueta, Modal } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -14,6 +14,8 @@ import { ConfigurarEcra } from './EcraPosto'
 import { ConfigurarBalanca, ResumoBalanca } from './BalancaPosto'
 import { descreverEcra, ECRA_NORMAL } from '../../utils/ecraPosto'
 import { TabletsAparelhos } from './TabletsAparelhos'
+import { UtilizadoresPosto } from './UtilizadoresPosto'
+import { useSessao } from '../../contexts/SessaoContext'
 
 /**
  * Configurações → Postos: todos os postos registados, quais estão online (o sistema aberto no posto envia um sinal a cada minuto),
@@ -28,6 +30,8 @@ export function Postos() {
   const [visor, setVisor] = useState<PostoEstado | null>(null)
   const [ecra, setEcra] = useState<PostoEstado | null>(null)
   const [balanca, setBalanca] = useState<PostoEstado | null>(null)
+  const [utilizadores, setUtilizadores] = useState<PostoEstado | null>(null)
+  const { tem } = useSessao()
   const esteComputador = lerTerminalLocal()
 
   // Actualiza o estado a cada 30 s (online/offline muda sem recarregar a página).
@@ -137,6 +141,11 @@ export function Postos() {
                 onClick={() => void executar(() => api.post(`/api/terminais/${p.id}/activo`, { activo: !p.activo }), p.activo ? 'Posto desactivado.' : 'Posto activado.')}>
                 <Power className="h-4 w-4" aria-hidden /> {p.activo ? 'Desactivar' : 'Activar'}
               </button>
+              {p.activo && tem('utilizadores.gerir') && (
+                <button type="button" className="btn-secundario" disabled={!podeGravar} onClick={() => setUtilizadores(p)}>
+                  <UsersRound className="h-4 w-4" aria-hidden /> Utilizadores
+                </button>
+              )}
               {p.activo && (
                 <button type="button" className="btn-secundario" disabled={!podeGravar} onClick={() => setVisor(p)}>
                   <MonitorSmartphone className="h-4 w-4" aria-hidden /> Visor do cliente
@@ -200,6 +209,7 @@ export function Postos() {
       {editar && <EditarPosto posto={editar === 'novo' ? null : editar} aoFechar={(gravado) => { setEditar(null); if (gravado) void postos.recarregar() }} />}
       {ecra && <ConfigurarEcra posto={ecra} aoFechar={(gravado) => { setEcra(null); if (gravado) void postos.recarregar() }} />}
       {balanca && <ConfigurarBalanca posto={balanca} aoFechar={(gravado) => { setBalanca(null); if (gravado) void postos.recarregar() }} />}
+      {utilizadores && <UtilizadoresPosto posto={utilizadores} aoFechar={() => setUtilizadores(null)} />}
       {visor && <ConfigurarVisor posto={visor} aoFechar={(gravado) => { setVisor(null); if (gravado) void postos.recarregar() }} />}
       {codigo && <CodigoTabletsModal posto={codigo.posto} codigo={codigo.codigo} aoFechar={() => setCodigo(null)} />}
     </section>

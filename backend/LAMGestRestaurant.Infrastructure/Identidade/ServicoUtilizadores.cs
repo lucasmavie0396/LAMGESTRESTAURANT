@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Application.Seguranca;
+using LAMGestRestaurant.Domain.Caixa;
 using LAMGestRestaurant.Infrastructure.Dados;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -55,16 +56,19 @@ public class ServicoUtilizadores(
                                          where ids.Contains(ur.UserId)
                                          select new { ur.UserId, r.Name }).ToListAsync(ct);
 
+        var postos = await db.UtilizadoresPostos.AsNoTracking().Where(p => ids.Contains(p.UtilizadorId)).ToListAsync(ct);
         var agora = relogio.GetUtcNow();
         var itens = pagUtilizadores.Select(u => Resumo(u,
-            perfisPorUtilizador.Where(x => x.UserId == u.Id).Select(x => x.Name!).Order().ToList(), agora)).ToList();
+            perfisPorUtilizador.Where(x => x.UserId == u.Id).Select(x => x.Name!).Order().ToList(),
+            [.. postos.Where(p => p.UtilizadorId == u.Id).Select(p => p.TerminalId).Order()], agora)).ToList();
         return new Pagina<UtilizadorResumo>(itens, total, pagina, tamanho);
     }
 
     public async Task<UtilizadorResumo> ObterAsync(int id)
     {
         var u = await Encontrar(id);
-        return Resumo(u, [.. (await utilizadores.GetRolesAsync(u)).Order()], relogio.GetUtcNow());
+        return Resumo(u, [.. (await utilizadores.GetRolesAsync(u)).Order()],
+            await db.UtilizadoresPostos.Where(p => p.UtilizadorId == id).Select(p => p.TerminalId).Order().ToListAsync(), relogio.GetUtcNow());
     }
 
     public async Task<UtilizadorResumo> CriarAsync(CriarUtilizador dados)
@@ -83,6 +87,7 @@ public class ServicoUtilizadores(
         Verificar(await utilizadores.CreateAsync(u, dados.PalavraPasseTemporaria));
         Verificar(await utilizadores.AddToRolesAsync(u, dados.Perfis.Distinct()));
 
+        await DefinirPostosAsync(u, dados.Postos);
         auditoria.Registar("utilizador.criar", "Utilizador", u.Id, new { u.UserName, Perfis = dados.Perfis });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
@@ -110,6 +115,7 @@ public class ServicoUtilizadores(
         if (remover.Count > 0 || adicionar.Count > 0)
             Verificar(await utilizadores.UpdateSecurityStampAsync(u));
 
+        await DefinirPostosAsync(u, dados.Postos);
         auditoria.Registar("utilizador.editar", "Utilizador", u.Id, new { PerfisRemovidos = remover, PerfisAdicionados = adicionar });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
@@ -162,6 +168,66 @@ public class ServicoUtilizadores(
         Verificar(await utilizadores.ResetAccessFailedCountAsync(u));
         auditoria.Registar("utilizador.desbloquear", "Utilizador", u.Id, new { u.UserName });
         await db.SaveChangesAsync();
+    }
+
+    // ---------- Postos ----------
+
+    /// <summary>Guarda os postos do utilizador (vazio = todos; null = não mexe), dentro da transacção de quem chama.</summary>
+    private async Task DefinirPostosAsync(Utilizador u, IReadOnlyList<int>? postos)
+    {
+        if (postos is null)
+            return;
+        var novos = postos.Distinct().Order().ToList();
+        if (await db.Terminais.CountAsync(t => novos.Contains(t.Id)) != novos.Count)
+            throw new RegraNegocioException("Posto inexistente.");
+        var actuais = await db.UtilizadoresPostos.Where(p => p.UtilizadorId == u.Id).ToListAsync();
+        if (actuais.Select(p => p.TerminalId).Order().SequenceEqual(novos))
+            return;
+        db.UtilizadoresPostos.RemoveRange(actuais.Where(p => !novos.Contains(p.TerminalId)));
+        db.UtilizadoresPostos.AddRange(novos.Where(t => actuais.All(p => p.TerminalId != t)).Select(t => new UtilizadorPosto { UtilizadorId = u.Id, TerminalId = t }));
+        auditoria.Registar("utilizador.postos", "Utilizador", u.Id, new { u.UserName, Anteriores = actuais.Select(p => p.TerminalId).Order(), Novos = novos });
+    }
+
+    /// <summary>Quem pode aparecer num posto: utilizadores activos, sem os que gerem o sistema (esses entram em qualquer posto).</summary>
+    public async Task<IReadOnlyList<UtilizadorDoPosto>> ListarDoPostoAsync(int terminalId, CancellationToken ct = default)
+    {
+        if (!await db.Terminais.AnyAsync(t => t.Id == terminalId, ct))
+            throw new NaoEncontradoException("Posto não encontrado.");
+        var gestao = RegrasPin.SoComPalavraPasse.ToList();
+        var gestores = from ur in db.UserRoles
+                       join c in db.RoleClaims on ur.RoleId equals c.RoleId
+                       where c.ClaimType == Permissoes.ClaimType && gestao.Contains(c.ClaimValue!)
+                       select ur.UserId;
+        var lista = await db.Users.AsNoTracking().Where(u => u.Activo && !gestores.Contains(u.Id)).OrderBy(u => u.NomeCompleto).ThenBy(u => u.Id)
+            .Select(u => new
+            {
+                u.Id, u.NomeCompleto,
+                Perfis = (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id where ur.UserId == u.Id orderby r.Name select r.Name!).ToList(),
+                Postos = db.UtilizadoresPostos.Where(p => p.UtilizadorId == u.Id).Select(p => p.TerminalId).ToList(),
+            }).ToListAsync(ct);
+        return [.. lista.Select(u => new UtilizadorDoPosto(u.Id, u.NomeCompleto, u.Perfis, u.Postos.Count == 0 || u.Postos.Contains(terminalId), u.Postos.Count == 0))];
+    }
+
+    /// <summary>
+    /// Escolhe quem aparece num posto. Quem aparecia em todos e é tirado deste fica nos outros postos activos;
+    /// quem só tem este não se tira por aqui, porque sem nenhum posto passaria a aparecer em todos.
+    /// </summary>
+    public async Task DefinirDoPostoAsync(int terminalId, IReadOnlyList<int> escolhidos, CancellationToken ct = default)
+    {
+        await using var transacao = await db.Database.BeginTransactionAsync(ct);
+        var outros = await db.Terminais.Where(t => t.Activo && t.Id != terminalId).Select(t => t.Id).ToListAsync(ct);
+        foreach (var linha in (await ListarDoPostoAsync(terminalId, ct)).Where(l => l.Aparece != escolhidos.Contains(l.Id)))
+        {
+            var u = await Encontrar(linha.Id);
+            var postos = linha.TodosOsPostos ? outros : await db.UtilizadoresPostos.Where(p => p.UtilizadorId == u.Id && p.TerminalId != terminalId).Select(p => p.TerminalId).ToListAsync(ct);
+            if (!linha.Aparece)
+                postos = [.. postos, terminalId];
+            if (postos.Count == 0)
+                throw new RegraNegocioException($"«{u.NomeCompleto}» só aparece neste posto. Escolha-lhe outro posto em Utilizadores, ou desactive-o.");
+            await DefinirPostosAsync(u, postos);
+        }
+        await db.SaveChangesAsync(ct);
+        await transacao.CommitAsync(ct);
     }
 
     // ---------- Perfis ----------
@@ -280,10 +346,10 @@ public class ServicoUtilizadores(
             throw new RegraNegocioException($"Permissão desconhecida: {string.Join(", ", desconhecidas)}.");
     }
 
-    private static UtilizadorResumo Resumo(Utilizador u, IReadOnlyList<string> perfisUtilizador, DateTimeOffset agora) => new(
+    private static UtilizadorResumo Resumo(Utilizador u, IReadOnlyList<string> perfisUtilizador, IReadOnlyList<int> postos, DateTimeOffset agora) => new(
         u.Id, u.UserName!, u.NomeCompleto, u.Activo, u.DeveAlterarPalavraPasse,
         u.LockoutEnd > agora ? u.LockoutEnd.Value.UtcDateTime : null,
-        u.UltimoLoginUtc, perfisUtilizador, u.PinHash is not null, u.EcraTactil);
+        u.UltimoLoginUtc, perfisUtilizador, u.PinHash is not null, u.EcraTactil, postos);
 
     private static void Verificar(IdentityResult resultado)
     {

@@ -59,7 +59,7 @@ describe('separar a conta', () => {
   it('mover um produto para uma mesa com consumo: mostra o total antes e depois e entra na conta escolhida', async () => {
     const { pedidos } = servidorFalso({ ...contas(), 'POST /api/pedidos/9/separar': { origem: pedido, destino: pedido } })
     const aoSeparar = vi.fn()
-    desenhar(<DialogoSepararConta pedido={pedido} item={pedido.itens[0]} mesas={mesas} podeOutraMesa aoFechar={() => {}} aoSeparar={aoSeparar} />)
+    desenhar(<DialogoSepararConta pedido={pedido} itens={[pedido.itens[0]]} mesas={mesas} podeOutraMesa aoFechar={() => {}} aoSeparar={aoSeparar} />)
     expect(screen.getByRole('dialog', { name: 'Mover: Frango grelhado' })).toBeInTheDocument()
     expect(screen.queryByText('Refrigerante')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Menos Frango grelhado' }))
@@ -76,7 +76,7 @@ describe('separar a conta', () => {
 
   it('com duas contas na outra mesa obriga a escolher; «Conta separada» abre mais uma lá', async () => {
     const { pedidos } = servidorFalso({ ...contas([conta(30, 0, 820), conta(31, 1, 60)]), 'POST /api/pedidos/9/separar': { origem: pedido, destino: pedido } })
-    desenhar(<DialogoSepararConta pedido={pedido} item={pedido.itens[0]} mesas={mesas} podeOutraMesa aoFechar={() => {}} aoSeparar={() => {}} />)
+    desenhar(<DialogoSepararConta pedido={pedido} itens={[pedido.itens[0]]} mesas={mesas} podeOutraMesa aoFechar={() => {}} aoSeparar={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: /Outra mesa/ }))
     fireEvent.click(screen.getByRole('button', { name: /^7/ }))
     expect(await screen.findByRole('button', { name: /Juntar: Conta 2/ })).toBeInTheDocument()
@@ -147,7 +147,7 @@ describe('contas da mesa no pedido', () => {
     fireEvent.click(within(grupo).getByRole('button', { name: /Sr\. João/ }))
     expect(accoes.abrirConta).toHaveBeenCalledWith(10)
     fireEvent.click(screen.getByRole('button', { name: 'Mover Refrigerante' }))
-    expect(accoes.mover).toHaveBeenCalledWith(pedido.itens[1])
+    expect(accoes.mover).toHaveBeenCalledWith([pedido.itens[1]])
     fireEvent.click(screen.getByRole('button', { name: 'Mais opções do pedido' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Imprimir todas as contas' }))
     expect(accoes.imprimirContas).toHaveBeenCalled()

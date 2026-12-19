@@ -81,6 +81,51 @@ describe('ecrã de entrada', () => {
     expect(pedidos.find((p) => p.url.endsWith('/api/auth/login'))?.corpo).toEqual({ nomeUtilizador: 'caixa1', palavraPasse: 'segredo123' })
   })
 
+  describe('código no ecrã táctil', () => {
+    const abrir = async (algarismos: number | null, resposta: unknown) => {
+      localStorage.setItem('lamgest.loginTactil', '1')
+      localStorage.setItem('lamgest.terminalId', '7')
+      const pedidos = desenharLogin({ 'GET /api/auth/tactil*': [{ id: 3, nome: 'Ana Sala', algarismos }], 'POST /api/auth/login-pin': resposta })
+      const ana = await screen.findByRole('button', { name: /Ana Sala/ })
+      await waitFor(() => expect(ana).toBeEnabled())
+      fireEvent.click(ana)
+      return { pedidos, entradas: () => pedidos.filter((p) => p.url.endsWith('/api/auth/login-pin')) }
+    }
+    const teclar = (codigo: string) => { for (const d of codigo) fireEvent.click(screen.getByRole('button', { name: d })) }
+
+    it('código certo entra ao último algarismo, sem carregar em «Entrar», e leva o posto', async () => {
+      const { pedidos, entradas } = await abrir(5, sessao)
+      expect(pedidos.some((p) => p.url.endsWith('/api/auth/tactil?terminalId=7'))).toBe(true)
+      teclar('2580')
+      await new Promise((r) => setTimeout(r, 30))
+      expect(entradas()).toHaveLength(0) // falta um algarismo: não gasta uma tentativa
+      teclar('6')
+      expect(await screen.findByText('Página inicial')).toBeInTheDocument()
+      expect(entradas().map((p) => p.corpo)).toEqual([{ utilizadorId: 3, pin: '25806', terminalId: 7 }])
+    })
+
+    it('código errado mostra o erro, limpa e deixa tentar de novo', async () => {
+      const { entradas } = await abrir(4, (p: { corpo: unknown }) => ((p.corpo as { pin: string }).pin === '2580' ? sessao : new RespostaHttp(401, { title: 'Autenticação falhou', detail: 'Código errado.' })))
+      teclar('1357')
+      expect(await screen.findByText('Código errado.')).toBeInTheDocument()
+      expect(screen.getByLabelText('0 algarismos introduzidos')).toBeInTheDocument()
+      expect(entradas()).toHaveLength(1)
+      await waitFor(() => expect(screen.getByRole('button', { name: '2' })).toBeEnabled())
+      teclar('2580')
+      expect(await screen.findByText('Página inicial')).toBeInTheDocument()
+      expect(entradas()).toHaveLength(2)
+    })
+
+    it('código antigo, de tamanho desconhecido: espera um instante antes de verificar', async () => {
+      const { entradas } = await abrir(null, sessao)
+      teclar('2580')
+      await new Promise((r) => setTimeout(r, 200))
+      expect(entradas()).toHaveLength(0)
+      expect(await screen.findByText('Página inicial', {}, { timeout: 3000 })).toBeInTheDocument()
+      expect(entradas()).toHaveLength(1)
+    })
+  })
+
   it('sem base de dados no servidor não deixa entrar e explica porquê', async () => {
     desenharLogin({ 'GET /api/saude': { api: true, baseDados: false, migracoesPendentes: false, horaServidorUtc: '' } })
     expect(await screen.findByText(/Não é possível iniciar sessão/)).toBeInTheDocument()

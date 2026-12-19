@@ -21,13 +21,13 @@ export interface Rascunho {
 export type Dialogo =
   | { tipo: 'mesa' }
   | { tipo: 'transferir' }
-  /** Com `item`: «Mover» só desse produto. */
-  | { tipo: 'separar'; item?: PedidoItem }
+  /** Com `itens`: «Mover» só desse produto (as suas linhas). */
+  | { tipo: 'separar'; itens?: PedidoItem[] }
   | { tipo: 'passar-mesa' }
   | { tipo: 'entrega'; pedido: 'TakeAway' | 'Delivery' }
   | { tipo: 'observacoes'; item: PedidoItem }
   | { tipo: 'comentario-pedido' }
-  | { tipo: 'cancelar-item'; item: PedidoItem }
+  | { tipo: 'anular-item'; enviadas: PedidoItem[]; inicial: number }
   | { tipo: 'cancelar-pedido' }
   | { tipo: 'consumo-interno' }
   | { tipo: 'anular-consumo' }

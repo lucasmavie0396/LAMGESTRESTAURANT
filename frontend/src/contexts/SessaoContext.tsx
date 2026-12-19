@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, ErroApi, EVENTO_SESSAO_EXPIRADA } from '../api/cliente'
 import type { SessaoUtilizador } from '../types/api'
 import { antesDeSairDoPedido } from '../utils/saidaPedido'
+import { lerTerminalLocal } from '../utils/terminalLocal'
 import { marcarJanela, sessaoDeJanelaFechada } from '../utils/janelaSistema'
 
 interface ValorSessao {
@@ -54,14 +55,14 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const entrar = useCallback(async (nomeUtilizador: string, palavraPasse: string) => {
-    const sessao = await api.post<SessaoUtilizador>('/api/auth/login', { nomeUtilizador, palavraPasse })
+    const sessao = await api.post<SessaoUtilizador>('/api/auth/login', { nomeUtilizador, palavraPasse, terminalId: lerTerminalLocal() ?? undefined })
     setUtilizador(sessao)
     setErroArranque(null)
     return sessao
   }, [])
 
   const entrarComPin = useCallback(async (utilizadorId: number, pin: string) => {
-    const sessao = await api.post<SessaoUtilizador>('/api/auth/login-pin', { utilizadorId, pin })
+    const sessao = await api.post<SessaoUtilizador>('/api/auth/login-pin', { utilizadorId, pin, terminalId: lerTerminalLocal() ?? undefined })
     setUtilizador(sessao)
     setErroArranque(null)
     return sessao

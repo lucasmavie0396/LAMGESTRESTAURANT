@@ -1,7 +1,9 @@
 import { api } from '../../api/cliente'
 import type { OpcoesPos, Pedido } from '../../types/api'
+import { DialogoAnularItem } from './DialogoAnularItem'
 import { DialogoCliente } from './DialogoCliente'
 import { DialogoDesconto, DialogoMotivo, DialogoNomeCliente, DialogoObservacoes, DialogoPassarMesa } from './Dialogos'
+import { repartirAnulacao } from './linhasPedido'
 import { nomeTipo, type Dialogo } from './tiposPos'
 
 /** Diálogos que só alteram o pedido aberto (nome, comentários, desconto, cliente, cancelamentos): cada um é um pedido ao servidor. */
@@ -49,11 +51,11 @@ export function DialogosPedido({ dialogo, pedido: p, opcoes, executar, aoFechar 
               aoFechar()
           }} />
       )}
-      {dialogo.tipo === 'cancelar-item' && (
-        <DialogoMotivo titulo={`Cancelar ${dialogo.item.nomeProduto}`} texto="Cancelar item" aoFechar={aoFechar}
-          descricao="O item já foi enviado. O cancelamento fica registado com o seu nome e o motivo, e a cozinha é avisada."
-          aoConfirmar={async (motivo) => {
-            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/itens/${dialogo.item.id}/cancelar`, { motivo, rowVersion: p.rowVersion }), 'Item cancelado.'))
+      {dialogo.tipo === 'anular-item' && (
+        <DialogoAnularItem enviadas={dialogo.enviadas} inicial={dialogo.inicial} aoFechar={aoFechar}
+          aoConfirmar={async (quantidade, motivo) => {
+            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/itens/anular`,
+              { itens: repartirAnulacao(dialogo.enviadas, quantidade), motivo, rowVersion: p.rowVersion }), 'Anulação enviada.'))
               aoFechar()
           }} />
       )}

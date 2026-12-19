@@ -146,6 +146,7 @@ Nos postos com o ecrã táctil (opção «Ecrã de entrada táctil» no instalad
 - quem gere utilizadores, perfis ou configurações (ex.: **Administrador**) entra sempre com a palavra-passe («Entrar com palavra-passe»);
 - códigos fracos são recusados (1111, 1234, 4321…); 5 tentativas erradas bloqueiam a conta 15 minutos (o mesmo bloqueio da palavra-passe);
 - o código é cifrado como a palavra-passe e cada entrada fica na auditoria; nesses postos o botão de sair passa a «Trocar utilizador».
+- o código é verificado ao último algarismo: certo, entra logo; errado, mostra o erro. Em **Utilizadores** (ou em Configurações → Postos → Utilizadores) escolhem-se os postos onde cada um aparece e pode entrar; cada tablet mostra os do posto a que está ligado. Sem nenhum posto escolhido, aparece em todos.
 
 ## Fluxo de venda
 1. **Caixa:** cada terminal tem de ter o caixa aberto para receber pagamentos.

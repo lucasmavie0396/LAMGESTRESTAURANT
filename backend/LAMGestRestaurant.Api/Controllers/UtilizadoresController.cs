@@ -58,6 +58,17 @@ public class UtilizadoresController(ServicoUtilizadores servico) : ControllerBas
         return NoContent();
     }
 
+    /// <summary>Quem aparece e pode entrar num posto (e nos tablets desse posto).</summary>
+    [HttpGet("posto/{terminalId:int}")]
+    public Task<IReadOnlyList<UtilizadorDoPosto>> DoPosto(int terminalId, CancellationToken ct) => servico.ListarDoPostoAsync(terminalId, ct);
+
+    [HttpPut("posto/{terminalId:int}")]
+    public async Task<IActionResult> DefinirDoPosto(int terminalId, DefinirUtilizadoresPosto dados, CancellationToken ct)
+    {
+        await servico.DefinirDoPostoAsync(terminalId, dados.Utilizadores, ct);
+        return NoContent();
+    }
+
     [HttpPost("{id:int}/desbloquear")]
     public async Task<IActionResult> Desbloquear(int id)
     {

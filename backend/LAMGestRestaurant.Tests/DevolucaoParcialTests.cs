@@ -107,6 +107,42 @@ public class DevolucaoParcialTests(AplicacaoTeste app)
     }
 
     [Fact]
+    public async Task Conta_recibo_e_VD_juntam_os_produtos_iguais_e_a_devolucao_parcial_continua_certa()
+    {
+        var c = await CenarioVenda.CriarAsync(app);
+        var pedido = await c.AbrirMesaAsync(c.Gerente, c.Mesa1, (c.Bebida, 2));
+        // Mais pedidos, em envios diferentes: cada um com as suas linhas.
+        foreach (var itens in new[] { new[] { (c.Prato, 1m), (c.Bebida, 1m) }, [(c.Bebida, 3m)] })
+        {
+            await c.Gerente.Post($"/api/pedidos/{pedido.Id}/enviar-cozinha", new { pedido.RowVersion });
+            pedido = await c.Gerente.Obter<PedidoDto>($"/api/pedidos/{pedido.Id}");
+            pedido = await (await c.Gerente.Post($"/api/pedidos/{pedido.Id}/itens", new AdicionarItens([.. itens.Select(i => new NovoItem(i.Item1.Id, i.Item2, null))], pedido.RowVersion))
+                .Esperar(HttpStatusCode.OK)).Ler<PedidoDto>();
+        }
+        Assert.Equal(4, pedido.Itens.Count);
+
+        Assert.Equal([("Refrigerante", 6m, 360m), ("Frango grelhado", 1m, 450.50m)],
+            Application.Impressao.ComposicaoImpressao.JuntarIguais(pedido.Itens).Select(l => (l.Produto, l.Quantidade, l.Total)));
+        // Peso em que a soma não daria quantidade × preço: ficam separadas, para a conta bater certo.
+        var peso = pedido.Itens[0] with { PrecoUnitario = 0.05m, Quantidade = 0.333m, Total = 0.02m, Unidade = "kg" };
+        Assert.Equal(2, Application.Impressao.ComposicaoImpressao.JuntarIguais([peso, peso]).Count);
+        // Outros acompanhamentos: outra linha.
+        Assert.Equal(2, Application.Impressao.ComposicaoImpressao.JuntarIguais([pedido.Itens[0], pedido.Itens[0] with { Acompanhamentos = "Arroz" }]).Count);
+
+        pedido = await (await c.PagarAsync(c.Gerente, pedido.Id, "DINHEIRO", pedido.Total).Esperar(HttpStatusCode.Created)).Ler<PedidoDto>();
+        var recibo = await c.Gerente.Obter<ReciboDto>($"/api/pedidos/{pedido.Id}/recibo");
+        Assert.Equal((2, 810.50m), (recibo.Linhas.Count, recibo.Linhas.Sum(l => l.Total)));
+        var vd = TextoDocumento.De(await c.Gerente.Obter<Application.Impressao.DocumentoImpressao>($"/api/pedidos/{pedido.Id}/recibo/documento"));
+        Assert.Single(vd.Split('\n'), l => l.Contains("Refrigerante"));
+        Assert.Contains("360,00", vd);
+
+        // As linhas guardadas são as do pedido: devolve-se 1 unidade do último envio.
+        var ultima = pedido.Itens.Last(i => i.ProdutoId == c.Bebida.Id).Id;
+        var r = await (await DevolverAsync(c, pedido, "DINHEIRO", true, null, (ultima, 1)).Esperar(HttpStatusCode.Created)).Ler<ResultadoDevolucao>();
+        Assert.Equal(60m, r.Valor);
+    }
+
+    [Fact]
     public async Task Devolver_a_linha_inteira_e_para_o_cartao_que_pagou()
     {
         var c = await CenarioVenda.CriarAsync(app);

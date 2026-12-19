@@ -13,7 +13,7 @@ using LAMGestRestaurant.Api.Seguranca;
 
 namespace LAMGestRestaurant.Api.Controllers;
 
-public record PedidoLogin([Required] string NomeUtilizador, [Required] string PalavraPasse);
+public record PedidoLogin([Required] string NomeUtilizador, [Required] string PalavraPasse, int? TerminalId = null);
 
 public record PedidoAlterarPalavraPasse([Required] string PalavraPasseActual, [Required] string NovaPalavraPasse);
 
@@ -40,7 +40,7 @@ public class AuthController(
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting(LimitesPedidos.Entrada)]
-    public async Task<ActionResult<SessaoUtilizador>> Login(PedidoLogin pedido)
+    public async Task<ActionResult<SessaoUtilizador>> Login(PedidoLogin pedido, [FromServices] ServicoPin pin, [FromServices] IAparelhoActual aparelho)
     {
         var utilizador = await utilizadores.FindByNameAsync(pedido.NomeUtilizador.Trim());
 
@@ -74,6 +74,12 @@ public class AuthController(
                 detail: "Este utilizador não pode entrar pelo acesso remoto. Peça ao administrador a permissão «Entrar pelo acesso remoto».");
         }
 
+        if (!remoto && !await pin.PodeEntrarNoPostoAsync(utilizador.Id, aparelho.Aparelho?.TerminalId ?? pedido.TerminalId))
+        {
+            await signIn.SignOutAsync();
+            return await OutroPosto(utilizador);
+        }
+
         utilizador.UltimoLoginUtc = relogio.GetUtcNow().UtcDateTime;
         await utilizadores.UpdateAsync(utilizador);
         auditoria.Registar("login", "Utilizador", utilizador.Id, remoto ? new { utilizador.UserName, Via = "acesso remoto" } : new { utilizador.UserName });
@@ -82,17 +88,17 @@ public class AuthController(
         return await CriarSessao(utilizador);
     }
 
-    /// <summary>Botões do ecrã de entrada táctil (só nomes de quem tem código e foi marcado pelo administrador).</summary>
+    /// <summary>Botões do ecrã de entrada táctil (só nomes de quem tem código e foi marcado pelo administrador). Num tablet, os do posto dele.</summary>
     [HttpGet("tactil")]
     [AllowAnonymous]
-    public async Task<IReadOnlyList<UtilizadorTactil>> Tactil([FromServices] ServicoPin pin, CancellationToken ct) =>
-        PedidoRemoto.EhRemoto(HttpContext) ? [] : await pin.ListarTactilAsync(ct); // de fora não se mostram os nomes nem se entra com código
+    public async Task<IReadOnlyList<UtilizadorTactil>> Tactil([FromServices] ServicoPin pin, [FromServices] IAparelhoActual aparelho, CancellationToken ct, int? terminalId = null) =>
+        PedidoRemoto.EhRemoto(HttpContext) ? [] : await pin.ListarTactilAsync(aparelho.Aparelho?.TerminalId ?? terminalId, ct); // de fora não se mostram os nomes nem se entra com código
 
     /// <summary>Entrada com código no ecrã táctil. Erros contam para o mesmo bloqueio da palavra-passe.</summary>
     [HttpPost("login-pin")]
     [AllowAnonymous]
     [EnableRateLimiting(LimitesPedidos.Entrada)]
-    public async Task<ActionResult<SessaoUtilizador>> LoginPin(LoginPin pedido, [FromServices] ServicoPin pin)
+    public async Task<ActionResult<SessaoUtilizador>> LoginPin(LoginPin pedido, [FromServices] ServicoPin pin, [FromServices] IAparelhoActual aparelho)
     {
         var (resultado, utilizador) = await pin.VerificarAsync(pedido.UtilizadorId, pedido.Pin);
         switch (resultado)
@@ -112,12 +118,23 @@ public class AuthController(
         }
 
         var u = utilizador!;
+        if (!await pin.PodeEntrarNoPostoAsync(u.Id, aparelho.Aparelho?.TerminalId ?? pedido.TerminalId))
+            return await OutroPosto(u);
         await signIn.SignInAsync(u, isPersistent: false);
         u.UltimoLoginUtc = relogio.GetUtcNow().UtcDateTime;
         await utilizadores.UpdateAsync(u);
         auditoria.Registar("login", "Utilizador", u.Id, new { u.UserName, Via = "código" });
         await db.SaveChangesAsync();
         return await CriarSessao(u);
+    }
+
+    /// <summary>Credenciais certas, mas num posto que não é o do utilizador.</summary>
+    private async Task<ActionResult<SessaoUtilizador>> OutroPosto(Utilizador u)
+    {
+        auditoria.Registar("login.falhado", "Utilizador", u.Id, new { u.UserName, Motivo = "posto não permitido" });
+        await db.SaveChangesAsync();
+        return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Posto",
+            detail: "Este utilizador não pode entrar neste posto. O administrador escolhe os postos em Utilizadores.");
     }
 
     /// <summary>O utilizador muda o seu código de entrada (confirma com a palavra-passe).</summary>

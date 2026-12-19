@@ -1109,3 +1109,16 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Migration `AgendaMarcacoes` (só acréscimo); a limpeza dos dados de teste apaga as marcações e mantém serviços e profissionais
 - [x] Testes: `MarcacoesTests`, `marcacoes.test.tsx` e E2E `07-marcacoes.spec.ts`; traduções inglesas
 - [ ] Fase 2 (por decidir): sinal na marcação, comissões dos profissionais, pacotes pré-pagos e lembretes por SMS ou WhatsApp
+
+## Botões − e + nos produtos já enviados (19/12/2026)
+- [x] O «+» fica no produto mesmo depois de enviado: acrescenta uma unidade por enviar, com os mesmos acompanhamentos e comentário (ao preço actual), e «Enviar» leva só a diferença (`POST /api/pedidos/{id}/itens/{itemId}/mais`)
+- [x] O «−» tira primeiro o que está por enviar; com tudo enviado, abre a anulação com a quantidade e o motivo (motivos prontos a tocar), com a permissão «Cancelar itens já enviados» (`POST /api/pedidos/{id}/itens/anular`, tudo ou nada). A parte anulada fica numa linha cancelada, com auditoria, e a cozinha/bar recebe a anulação só dessa quantidade; nunca abaixo do que já foi pago
+- [x] No ecrã do pedido, as linhas iguais juntam-se numa só, com a quantidade em cada estado («2 · Pendente», «1 · Por enviar»); no servidor e nos talões continuam por envio
+- [x] Testes: `DocumentosImpressaoTests`, `AcompanhamentosTests`, `maisMenos.test.tsx` e E2E em `02-vendas.spec.ts`; traduções inglesas
+
+## Conta com produtos iguais juntos, utilizadores por posto e código directo (19/12/2026)
+- [x] Conta, recibo e venda a dinheiro impressos: o mesmo produto pedido em vários envios sai numa só linha (mesmo preço, promoção e acompanhamentos). É só na apresentação: as linhas guardadas da VD continuam uma por item, porque a devolução parcial depende delas
+- [x] Utilizadores por posto (`UtilizadoresPostos`; sem nenhum = todos): escolhem-se na ficha do utilizador ou em Configurações → Postos → Utilizadores. O ecrã de entrada mostra só os do posto; num tablet manda o posto do aparelho. O servidor recusa a entrada noutro posto (código ou palavra-passe), com auditoria; quem gere o sistema entra em qualquer posto
+- [x] Ecrã táctil: o código é verificado ao último algarismo, sem carregar em «Entrar»; errado, mostra o erro e limpa. O tamanho do código fica guardado (`PinTamanho`); nos códigos antigos aprende-se na primeira entrada (até lá, verifica 0,9 s depois da última tecla)
+- [x] Migração `UtilizadoresPostos` (só acrescenta uma tabela e uma coluna)
+- [x] Testes: `UtilizadoresPostosTests`, `DevolucaoParcialTests`, `Login.test.tsx` e E2E em `01-entrada.spec.ts`; traduções inglesas

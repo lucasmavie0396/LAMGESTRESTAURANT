@@ -21,14 +21,25 @@ public class ServicoPin(
     IUtilizadorActual actual,
     IAuditoria auditoria)
 {
-    /// <summary>Utilizadores com botão no ecrã táctil: activos, com código, marcados e autorizados a usar código.</summary>
-    public async Task<IReadOnlyList<UtilizadorTactil>> ListarTactilAsync(CancellationToken ct)
+    /// <summary>Utilizadores com botão no ecrã táctil: activos, com código, marcados, autorizados a usar código e deste posto (se for conhecido).</summary>
+    public async Task<IReadOnlyList<UtilizadorTactil>> ListarTactilAsync(int? terminalId, CancellationToken ct)
     {
         var candidatos = await db.Users.AsNoTracking()
             .Where(u => u.Activo && u.EcraTactil && u.PinHash != null)
-            .OrderBy(u => u.NomeCompleto).Select(u => new UtilizadorTactil(u.Id, u.NomeCompleto)).ToListAsync(ct);
+            .Where(u => terminalId == null || !db.UtilizadoresPostos.Any(p => p.UtilizadorId == u.Id)
+                        || db.UtilizadoresPostos.Any(p => p.UtilizadorId == u.Id && p.TerminalId == terminalId))
+            .OrderBy(u => u.NomeCompleto).Select(u => new UtilizadorTactil(u.Id, u.NomeCompleto, u.PinTamanho)).ToListAsync(ct);
         var excluidos = await SoPalavraPasseAsync(candidatos.Select(c => c.Id).ToList(), ct);
         return [.. candidatos.Where(c => !excluidos.Contains(c.Id))];
+    }
+
+    /// <summary>O utilizador pode entrar neste posto? Sem posto conhecido, sem postos escolhidos ou a gerir o sistema (ex.: Administrador), sim.</summary>
+    public async Task<bool> PodeEntrarNoPostoAsync(int utilizadorId, int? terminalId)
+    {
+        if (terminalId is null)
+            return true;
+        var postos = await db.UtilizadoresPostos.Where(p => p.UtilizadorId == utilizadorId).Select(p => p.TerminalId).ToListAsync();
+        return postos.Count == 0 || postos.Contains(terminalId.Value) || (await SoPalavraPasseAsync([utilizadorId], default)).Count > 0;
     }
 
     /// <summary>Verifica o código; erros contam para o bloqueio da conta. Não inicia a sessão.</summary>
@@ -47,6 +58,7 @@ public class ServicoPin(
             await utilizadores.AccessFailedAsync(u);
             return (await utilizadores.IsLockedOutAsync(u) ? ResultadoPin.Bloqueado : ResultadoPin.Invalido, u);
         }
+        u.PinTamanho = pin.Length;
         await utilizadores.ResetAccessFailedCountAsync(u);
         return (ResultadoPin.Valido, u);
     }
@@ -60,6 +72,7 @@ public class ServicoPin(
         if (dados.Retirar)
         {
             u.PinHash = null;
+            u.PinTamanho = null;
             u.EcraTactil = false;
             accao = "utilizador.retirar-pin";
         }
@@ -71,6 +84,7 @@ public class ServicoPin(
                 if ((await SoPalavraPasseAsync([u.Id], default)).Count > 0)
                     throw new RegraNegocioException("Este utilizador gere utilizadores, perfis ou configurações: entra só com a palavra-passe.");
                 u.PinHash = cifra.HashPassword(u, dados.Pin);
+                u.PinTamanho = dados.Pin.Length;
             }
             if (dados.EcraTactil && u.PinHash is null)
                 throw new RegraNegocioException("Defina primeiro o código para o utilizador aparecer no ecrã táctil.");
@@ -93,6 +107,7 @@ public class ServicoPin(
         if ((await SoPalavraPasseAsync([u.Id], default)).Count > 0)
             throw new RegraNegocioException("O seu perfil gere utilizadores, perfis ou configurações: entra só com a palavra-passe.");
         u.PinHash = cifra.HashPassword(u, dados.NovoPin);
+        u.PinTamanho = dados.NovoPin.Length;
         Verificar(await utilizadores.UpdateAsync(u));
         auditoria.Registar("utilizador.alterar-pin", "Utilizador", u.Id, new { u.UserName });
         await db.SaveChangesAsync();

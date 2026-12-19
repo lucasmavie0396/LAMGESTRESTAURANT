@@ -79,6 +79,12 @@ public class AcompanhamentosTests(AplicacaoTeste app)
         var conta = ComposicaoImpressao.Conta(pedido, new DadosEstabelecimento("Teste", null, null, null, "MT"), DateTime.Now);
         Assert.Contains(conta.Linhas, l => l.Texto == "   + Arroz, Salada fria");
 
+        // «+» depois do envio leva os mesmos acompanhamentos; retirada antes do envio, não gasta nada.
+        pedido = await (await g.Post($"/api/pedidos/{pedido.Id}/enviar-cozinha", new ComVersao(pedido.RowVersion)).Esperar(HttpStatusCode.OK)).Ler<PedidoDto>();
+        pedido = await (await g.Post($"/api/pedidos/{pedido.Id}/itens/{item.Id}/mais", new MaisUmItem(pedido.RowVersion)).Esperar(HttpStatusCode.OK)).Ler<PedidoDto>();
+        Assert.Equal((1m, "Arroz, Salada fria"), (pedido.Itens[1].Quantidade, pedido.Itens[1].Acompanhamentos));
+        pedido = await (await g.Post($"/api/pedidos/{pedido.Id}/itens/{pedido.Itens[1].Id}/remover", new ComVersao(pedido.RowVersion)).Esperar(HttpStatusCode.OK)).Ler<PedidoDto>();
+
         await c.PagarAsync(g, pedido.Id, "DINHEIRO", pedido.Total).Esperar(HttpStatusCode.Created);
         await using (var db = app.CriarContexto())
         {
@@ -99,7 +105,7 @@ public class AcompanhamentosTests(AplicacaoTeste app)
         Assert.Empty(editado.Opcoes.Single(o => o.Nome == "Batata frita").Linhas);
         Assert.Equal(2, Assert.Single(await g.Obter<List<GrupoPos>>($"/api/acompanhamentos/produto/{c.Prato.Id}")).Opcoes.Count);
         // O pedido antigo mantém o nome copiado no momento da venda.
-        Assert.Equal("Arroz, Salada fria", Assert.Single((await g.Obter<PedidoDto>($"/api/pedidos/{pedido.Id}")).Itens).Acompanhamentos);
+        Assert.Equal("Arroz, Salada fria", Assert.Single((await g.Obter<PedidoDto>($"/api/pedidos/{pedido.Id}")).Itens, i => !i.Cancelado).Acompanhamentos);
 
         // Grupo desactivado: o prato deixa de pedir acompanhamentos.
         await g.Post($"/api/acompanhamentos/{grupo.Id}/activo", new { activo = false }).Esperar(HttpStatusCode.NoContent);

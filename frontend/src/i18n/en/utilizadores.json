@@ -55,7 +55,11 @@
   "Utilizador actualizado.": "User updated.",
   "Utilizador criado. Comunique-lhe a palavra-passe temporária.": "User created. Give them the temporary password.",
   "Utilizador desactivado.": "User deactivated.",
-  "volta a poder iniciar sessão.": "can sign in again."
+  "volta a poder iniciar sessão.": "can sign in again.",
+  "Postos onde aparece": "Stations where the user appears",
+  "Só aparece e entra nos postos marcados e nos tablets ligados a eles. Sem nenhum marcado, em todos. Quem gere o sistema (ex.: Administrador) entra sempre em qualquer posto.": "Appears and signs in only at the ticked stations and the tablets linked to them. With none ticked, at all of them. Anyone who manages the system (e.g. Administrator) can always sign in at any station.",
+  "Só em {0}": "Only at {0}",
+  "{0} postos": "{0} stations"
  },
  "modelos": {
   "Código do ecrã táctil · {0}": "Touch screen code · {0}",

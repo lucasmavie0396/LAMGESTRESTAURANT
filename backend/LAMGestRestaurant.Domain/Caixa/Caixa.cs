@@ -237,6 +237,13 @@ public class SerieDocumento : Entidade, IConcorrente
     public byte[] RowVersion { get; set; } = [];
 }
 
+/// <summary>Posto onde um utilizador aparece e pode entrar (e nos tablets desse posto). Sem nenhum, aparece em todos.</summary>
+public class UtilizadorPosto : Entidade
+{
+    public int UtilizadorId { get; set; }
+    public int TerminalId { get; set; }
+}
+
 /// <summary>
 /// Tablet ou telemóvel com a app de venda, emparelhado com um posto. Recebe um token próprio no emparelhamento (aqui só o hash),
 /// enviado em todos os pedidos: bloqueado ou removido, o servidor recusa-o. Pode ter zonas de mesas próprias.

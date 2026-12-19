@@ -12,6 +12,8 @@ public class Utilizador : IdentityUser<int>
     public DateTime? UltimoLoginUtc { get; set; }
     /// <summary>Código numérico (4 a 6 algarismos) para o ecrã de entrada táctil, cifrado como a palavra-passe. Null = sem código.</summary>
     public string? PinHash { get; set; }
+    /// <summary>Algarismos do código, para o ecrã táctil entrar logo ao último. Null = ainda não se sabe (código antigo): fica sabido na entrada seguinte.</summary>
+    public int? PinTamanho { get; set; }
     /// <summary>Aparece como botão no ecrã de entrada táctil dos postos.</summary>
     public bool EcraTactil { get; set; }
 }

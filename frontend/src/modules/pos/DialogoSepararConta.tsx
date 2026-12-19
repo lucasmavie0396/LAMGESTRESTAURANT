@@ -19,10 +19,10 @@ export type AccaoSeparar = 'separar' | 'imprimir' | 'pagar' | 'mover'
  * uma conta separada que fica na mesa, outra conta dela, ou outra mesa, livre ou com consumo. Com tudo escolhido, passa a conta inteira.
  * O servidor valida e recalcula tudo; a chave de idempotência é a mesma enquanto o diálogo está aberto.
  */
-export function DialogoSepararConta({ pedido, item, mesas, podeOutraMesa, podePagar = true, aoFechar, aoSeparar }: {
+export function DialogoSepararConta({ pedido, itens: escolhidos, mesas, podeOutraMesa, podePagar = true, aoFechar, aoSeparar }: {
   pedido: Pedido
-  /** «Mover» de um produto: abre com ele já escolhido e só com ele na lista. */
-  item?: PedidoItem
+  /** «Mover» de um produto (as suas linhas): abre com ele já escolhido e só com ele na lista. */
+  itens?: PedidoItem[]
   /** Mesas do posto (para «Outra mesa»); vazio esconde a opção. */
   mesas: Mesa[] | null
   podeOutraMesa: boolean
@@ -32,9 +32,9 @@ export function DialogoSepararConta({ pedido, item, mesas, podeOutraMesa, podePa
   aoSeparar: (resultado: { origem: Pedido | null; destino: Pedido }, accao: AccaoSeparar, onde: string) => void
 }) {
   const itens = pedido.itens.filter((i) => !i.cancelado)
-  const visiveis = item ? itens.filter((i) => i.id === item.id) : itens
-  const [escolha, setEscolha] = useState<Record<number, number>>(item ? { [item.id]: item.quantidade } : {})
-  const [destino, setDestino] = useState<Destino | null>(item ? null : { tipo: 'nova' })
+  const visiveis = escolhidos ? itens.filter((i) => escolhidos.some((e) => e.id === i.id)) : itens
+  const [escolha, setEscolha] = useState<Record<number, number>>(Object.fromEntries((escolhidos ?? []).map((i) => [i.id, i.quantidade])))
+  const [destino, setDestino] = useState<Destino | null>(escolhidos ? null : { tipo: 'nova' })
   const [nome, setNome] = useState('')
   const contas = useDados(() => lerContasMesa(pedido.mesaId!), [pedido.mesaId])
   const [aGravar, setAGravar] = useState(false)
@@ -70,7 +70,7 @@ export function DialogoSepararConta({ pedido, item, mesas, podeOutraMesa, podePa
   }
 
   return (
-    <Modal titulo={item ? `Mover: ${item.nomeProduto}` : 'Separar a conta'} aoFechar={aoFechar} largura="max-w-3xl"
+    <Modal titulo={escolhidos?.length ? `Mover: ${escolhidos[0].nomeProduto}` : 'Separar a conta'} aoFechar={aoFechar} largura="max-w-3xl"
       rodape={(
         <>
           <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>

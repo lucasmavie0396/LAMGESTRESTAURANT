@@ -28,14 +28,70 @@ test('ecrã de entrada táctil: tocar no nome e escrever o código no teclado do
 
   const teclado = posto.getByLabel('Teclado numérico')
   const escrever = async (codigo: string) => { for (const d of codigo) await teclado.getByRole('button', { name: d, exact: true }).click() }
+  // Sem carregar em «Entrar»: o código é verificado ao último algarismo.
   await escrever('1357')
-  await teclado.getByRole('button', { name: 'Entrar' }).click()
   await expect(posto.getByText('Código errado.')).toBeVisible()
 
+  await expect(teclado.getByRole('button', { name: '2', exact: true })).toBeEnabled()
   await escrever('2580')
-  await teclado.getByRole('button', { name: 'Entrar' }).click()
   // Palavra-passe temporária: entra e é levado a defini-la.
   await expect(posto).toHaveURL(/\/alterar-palavra-passe$/)
+})
+
+test('utilizadores por posto: cada posto mostra e deixa entrar só os seus', async ({ page, browser }) => {
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const n = Date.now()
+  const sala = await criar<{ id: number }>(page.request, '/api/terminais', { nome: `Sala ${n}`, descricao: null })
+  const bar = await criar<{ id: number }>(page.request, '/api/terminais', { nome: `Bar ${n}`, descricao: null })
+  for (const [chave, nome] of [['ana', 'Ana'], ['rui', 'Rui']]) {
+    const u = await criar<{ id: number }>(page.request, '/api/utilizadores',
+      { nomeUtilizador: `${chave}.${n}`, nomeCompleto: `${nome} ${n}`, palavraPasseTemporaria: 'temporaria1', perfis: ['Garçom'] })
+    expect((await page.request.post(`/api/utilizadores/${u.id}/pin`, { data: { pin: '2580', ecraTactil: true, retirar: false } })).status()).toBe(204)
+  }
+
+  // Na ficha da Ana: só a Sala.
+  await page.goto('/utilizadores')
+  await page.getByLabel('Pesquisar utilizadores').fill(`ana.${n}`)
+  await page.getByRole('button', { name: `Editar Ana ${n}` }).click()
+  const ficha = page.getByRole('dialog')
+  await ficha.getByRole('checkbox', { name: `Sala ${n}` }).check()
+  if (process.env.POS_CAPTURAS) await ficha.screenshot({ path: `${process.env.POS_CAPTURAS}/up-1-ficha.png` })
+  await ficha.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText(`Só em Sala ${n}`)).toBeVisible()
+
+  // No posto da Sala: tirar o Rui, que aparecia em todos.
+  await page.goto('/configuracoes?aba=postos')
+  await page.getByRole('listitem', { name: `Posto Sala ${n}` }).getByRole('button', { name: 'Utilizadores' }).click()
+  const lista = page.getByRole('dialog')
+  await expect(lista.getByRole('checkbox', { name: new RegExp(`Ana ${n}`) })).toBeChecked()
+  await lista.getByRole('checkbox', { name: new RegExp(`Rui ${n}`) }).uncheck()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/up-2-posto.png` })
+  await lista.getByRole('button', { name: 'Guardar' }).click()
+  await expect(lista).toBeHidden()
+
+  const abrir = async (terminal: number) => {
+    const ctx = await browser.newContext()
+    await ctx.addInitScript((id) => localStorage.setItem('lamgest.terminalId', String(id)), terminal)
+    const p = await ctx.newPage()
+    await p.goto('/login?tactil=1')
+    await expect(p.getByRole('heading', { name: 'Quem vai entrar?' })).toBeVisible()
+    return p
+  }
+  const naSala = await abrir(sala.id)
+  await expect(naSala.getByRole('button', { name: new RegExp(`Ana ${n}`) })).toBeVisible()
+  await expect(naSala.getByRole('button', { name: new RegExp(`Rui ${n}`) })).toHaveCount(0)
+  if (process.env.POS_CAPTURAS) await naSala.screenshot({ path: `${process.env.POS_CAPTURAS}/up-3-sala.png` })
+  const noBar = await abrir(bar.id)
+  await expect(noBar.getByRole('button', { name: new RegExp(`Rui ${n}`) })).toBeVisible()
+  await expect(noBar.getByRole('button', { name: new RegExp(`Ana ${n}`) })).toHaveCount(0)
+
+  // Com a palavra-passe certa, a Ana também não entra no Bar.
+  await noBar.getByRole('button', { name: 'Entrar com palavra-passe' }).click()
+  await noBar.getByLabel('Utilizador').fill(`ana.${n}`)
+  await noBar.getByLabel('Palavra-passe').fill('temporaria1')
+  await noBar.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(noBar.getByText(/não pode entrar neste posto/)).toBeVisible()
 })
 
 test('licença: estado nas Configurações e activação da renovação colando o texto', async ({ page }) => {

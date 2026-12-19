@@ -121,31 +121,119 @@ public partial class ServicoPedidos
         return await ObterAsync(id);
     }
 
-    public async Task<PedidoDto> CancelarItemAsync(int id, int itemId, ComMotivo dados)
+    /// <summary>
+    /// Botão «+»: mais uma unidade do produto, com os mesmos acompanhamentos e comentário. Antes do envio soma à linha; depois do envio
+    /// a linha enviada não muda e a unidade nova fica por enviar (na linha igual ainda por enviar ou numa nova, ao preço actual),
+    /// por isso o talão seguinte só leva o que se acrescentou.
+    /// </summary>
+    public async Task<PedidoDto> AumentarItemAsync(int id, int itemId, MaisUmItem dados)
     {
-        if (!actual.TemPermissao(Permissoes.PosCancelarItem))
-            throw new AcessoNegadoException("Não tem permissão para cancelar itens enviados.");
+        await Caixa.DiaVenda.VerificarAsync(db, config, relogio, aparelhoActual.Aparelho?.TerminalId, utilizadores);
         await using var transacao = await db.Database.BeginTransactionAsync();
         var pedido = await CarregarAbertoAsync(id, dados.RowVersion);
         var item = ItemDoPedido(pedido, itemId);
         if (item.Cancelado)
-            throw new RegraNegocioException("O item já está cancelado.");
-        item.Cancelado = true;
-        item.CanceladoEmUtc = Agora;
-        item.CanceladoPorId = actual.Id;
-        item.MotivoCancelamento = dados.Motivo.Trim();
+            throw new RegraNegocioException("O item está cancelado.");
+        var porEnviar = item.EstadoCozinha == EstadoItemCozinha.NaoEnviado
+            ? item
+            : pedido.Itens.FirstOrDefault(i => !i.Cancelado && i.EstadoCozinha == EstadoItemCozinha.NaoEnviado && i.ProdutoId == item.ProdutoId
+                && i.Observacoes == item.Observacoes && i.Acompanhamentos == item.Acompanhamentos && i.PrecoIndicado == item.PrecoIndicado
+                && (!item.PrecoIndicado || i.PrecoUnitario == item.PrecoUnitario));
+        if (porEnviar is not null)
+        {
+            var anterior = porEnviar.Quantidade;
+            if (!CalculoPedido.QuantidadeValida(anterior + 1))
+                throw new RegraNegocioException("Quantidade inválida (positiva, até 999 e no máximo 3 casas decimais).");
+            porEnviar.Quantidade = anterior + 1;
+            CalculoPedido.Recalcular(pedido);
+            Historico(pedido, "item.alterar", null, null, $"{porEnviar.NomeProduto}: {anterior:0.###} → {porEnviar.Quantidade:0.###}", porEnviar.Id);
+            await db.SaveChangesAsync();
+        }
+        else
+        {
+            var opcoes = await db.PedidoItensAcompanhamentos.AsNoTracking().Where(o => o.PedidoItemId == itemId).Select(o => o.OpcaoAcompanhamentoId).ToListAsync();
+            var novos = await AdicionarItensInterno(pedido,
+                [new NovoItem(item.ProdutoId, 1, item.Observacoes, opcoes, item.PrecoIndicado ? item.PrecoUnitario : null)],
+                dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId);
+            CalculoPedido.Recalcular(pedido);
+            await db.SaveChangesAsync();
+            foreach (var i in novos)
+                Historico(pedido, "item.adicionar", null, null, $"{i.Quantidade:0.###} × {i.NomeProduto}{(i.Acompanhamentos is null ? "" : $" ({i.Acompanhamentos})")}", i.Id);
+            await db.SaveChangesAsync();
+        }
+        await transacao.CommitAsync();
+        await notificador.PedidoAlteradoAsync(id, false);
+        await NotificarMesaSeAplicavel(pedido);
+        return await ObterAsync(id);
+    }
+
+    /// <summary>Cancela a linha toda (com permissão e motivo).</summary>
+    public Task<PedidoDto> CancelarItemAsync(int id, int itemId, ComMotivo dados) =>
+        AnularAsync(id, [(itemId, null)], dados.Motivo, dados.RowVersion);
+
+    /// <summary>
+    /// Anula só algumas unidades, de uma ou mais linhas, tudo ou nada. A parte anulada passa para uma linha cancelada (com o motivo, para o
+    /// histórico e os relatórios) e o centro de produção recebe a anulação só dessa quantidade.
+    /// </summary>
+    public Task<PedidoDto> AnularItensAsync(int id, AnularItens dados)
+    {
+        if (dados.Itens.Select(i => i.ItemId).Distinct().Count() != dados.Itens.Count)
+            throw new RegraNegocioException("Há itens repetidos na anulação.");
+        return AnularAsync(id, [.. dados.Itens.Select(i => (i.ItemId, (decimal?)i.Quantidade))], dados.Motivo, dados.RowVersion);
+    }
+
+    /// <summary>Quantidade vazia = a linha toda.</summary>
+    private async Task<PedidoDto> AnularAsync(int id, IReadOnlyList<(int ItemId, decimal? Quantidade)> linhas, string motivoIndicado, byte[]? versao)
+    {
+        if (!actual.TemPermissao(Permissoes.PosCancelarItem))
+            throw new AcessoNegadoException("Não tem permissão para cancelar itens enviados.");
+        var motivo = motivoIndicado.Trim();
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        var pedido = await CarregarAbertoAsync(id, versao);
+        var anulados = new List<PedidoItem>();
+        foreach (var (itemId, pedida) in linhas)
+        {
+            var item = ItemDoPedido(pedido, itemId);
+            if (item.Cancelado)
+                throw new RegraNegocioException("O item já está cancelado.");
+            var quantidade = pedida ?? item.Quantidade;
+            if (!CalculoPedido.QuantidadeValida(quantidade) || quantidade > item.Quantidade)
+                throw new RegraNegocioException($"{item.NomeProduto}: só se podem anular até {item.Quantidade:0.###}.");
+            var anulado = item;
+            if (quantidade < item.Quantidade)
+            {
+                var opcoes = await db.PedidoItensAcompanhamentos.AsNoTracking().Where(o => o.PedidoItemId == itemId).ToListAsync();
+                anulado = CopiarLinha(item, quantidade, opcoes);
+                // A linha cancelada já não entra no recálculo do pedido: fica com a sua parte do desconto da promoção.
+                anulado.Desconto = CalculoPedido.Arredondar(item.Desconto * quantidade / item.Quantidade);
+                CalculoPedido.CalcularItem(anulado);
+                item.Quantidade -= quantidade;
+                pedido.Itens.Add(anulado);
+            }
+            anulado.Cancelado = true;
+            anulado.CanceladoEmUtc = Agora;
+            anulado.CanceladoPorId = actual.Id;
+            anulado.MotivoCancelamento = motivo;
+            anulados.Add(anulado);
+        }
         CalculoPedido.Recalcular(pedido);
         if (pedido.TotalPago > pedido.Total)
             throw new RegraNegocioException("O valor já pago excede o novo total. Anule primeiro um pagamento.");
-        Historico(pedido, "item.cancelar", item.EstadoCozinha.ToString(), "Cancelado", $"{item.NomeProduto}: {item.MotivoCancelamento}", item.Id);
-        auditoria.Registar("pedido.cancelar-item", "Pedido", id, new { pedido.Numero, item.NomeProduto, item.Quantidade, Motivo = item.MotivoCancelamento });
-        await FecharSeVaziaAsync(pedido, item.MotivoCancelamento);
+        // As linhas divididas precisam de Id antes do histórico e do talão.
+        await db.SaveChangesAsync();
+        foreach (var item in anulados)
+        {
+            Historico(pedido, "item.cancelar", item.EstadoCozinha.ToString(), "Cancelado", $"{item.Quantidade:0.###} × {item.NomeProduto}: {motivo}", item.Id);
+            auditoria.Registar("pedido.cancelar-item", "Pedido", id, new { pedido.Numero, item.NomeProduto, item.Quantidade, Motivo = motivo });
+        }
+        await FecharSeVaziaAsync(pedido, motivo);
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         // O centro de produção já recebeu o talão: recebe agora a anulação.
-        if (item.EstadoCozinha != EstadoItemCozinha.NaoEnviado)
-            impressao.Enfileirar(new Impressao.ImprimirTaloes(id, [item.Id], Impressao.TipoTalao.Anulacao, item.MotivoCancelamento));
-        await notificador.PedidoAlteradoAsync(id, item.EnviaCozinha && item.EstadoCozinha != EstadoItemCozinha.NaoEnviado);
+        var enviados = anulados.Where(i => i.EstadoCozinha != EstadoItemCozinha.NaoEnviado).ToList();
+        if (enviados.Count > 0)
+            impressao.Enfileirar(new Impressao.ImprimirTaloes(id, [.. enviados.Select(i => i.Id)], Impressao.TipoTalao.Anulacao, motivo));
+        await notificador.PedidoAlteradoAsync(id, enviados.Any(i => i.EnviaCozinha));
         await NotificarMesaSeAplicavel(pedido);
         return await ObterAsync(id);
     }

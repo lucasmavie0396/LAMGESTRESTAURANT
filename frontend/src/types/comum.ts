@@ -40,6 +40,8 @@ export interface UtilizadorResumo {
   temPin: boolean
   /** Aparece como botão no ecrã de entrada táctil. */
   ecraTactil: boolean
+  /** Postos onde aparece e pode entrar (vazio = todos). */
+  postos?: number[] | null
 }
 
 /** Valida; AExpirar (≤ 15 dias); Tolerancia (expirou há ≤ 7 dias); Expirada, Inexistente, Invalida e Suspensa (pela LAM Company) bloqueiam as gravações. */
@@ -66,7 +68,11 @@ export interface VerificacaoRemotaDto { consultado: boolean; mensagem: string; e
 export interface LicencaDto { licencaId: string; nomeComercial: string; nuit: string; emitidaEm: string; validaAte: string; activadaEmUtc: string; activadaPor: string | null }
 
 /** Botão do ecrã de entrada táctil. */
-export interface UtilizadorTactil { id: number; nome: string }
+/** `algarismos`: tamanho do código, para entrar logo ao último; null = não se sabe (código antigo). */
+export interface UtilizadorTactil { id: number; nome: string; algarismos?: number | null }
+
+/** Utilizador na escolha de quem aparece num posto. */
+export interface UtilizadorDoPosto { id: number; nome: string; perfis: string[]; aparece: boolean; todosOsPostos: boolean }
 
 export interface PerfilResumo {
   id: number

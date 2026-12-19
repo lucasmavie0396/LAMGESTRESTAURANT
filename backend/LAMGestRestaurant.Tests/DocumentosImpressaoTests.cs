@@ -74,6 +74,65 @@ public class DocumentosImpressaoTests(AplicacaoTeste app)
     }
 
     [Fact]
+    public async Task Mais_e_menos_depois_do_envio_a_cozinha_so_recebe_a_diferenca()
+    {
+        var c = await CenarioVenda.CriarAsync(app);
+        var g = c.Gerente;
+        var cozinha = await ImpressoraAsync(g, FuncaoImpressora.Cozinha, ImpressorasTeste.Cozinha);
+        try
+        {
+            Task<PedidoDto> Enviar(PedidoDto p) => Alterar(p, "enviar-cozinha", new ComVersao(p.RowVersion));
+            async Task<PedidoDto> Alterar(PedidoDto p, string caminho, object corpo) =>
+                await (await g.Post($"/api/pedidos/{p.Id}/{caminho}", corpo).Esperar(HttpStatusCode.OK)).Ler<PedidoDto>();
+
+            var pedido = await Enviar(await c.AbrirMesaAsync(g, c.Mesa1, (c.Prato, 2)));
+            var enviado = pedido.Itens.Single();
+            await app.Impressoras.EsperarAsync(pedido.Numero);
+
+            // «+» duas vezes: uma só linha nova, por enviar; a enviada não muda.
+            var versaoVelha = pedido.RowVersion;
+            pedido = await Alterar(pedido, $"itens/{enviado.Id}/mais", new MaisUmItem(pedido.RowVersion));
+            await g.Post($"/api/pedidos/{pedido.Id}/itens/{enviado.Id}/mais", new MaisUmItem(versaoVelha)).Esperar(HttpStatusCode.Conflict);
+            pedido = await Alterar(pedido, $"itens/{enviado.Id}/mais", new MaisUmItem(pedido.RowVersion));
+            Assert.Equal([(2m, EstadoItemCozinha.Pendente), (2m, EstadoItemCozinha.NaoEnviado)], pedido.Itens.Select(i => (i.Quantidade, i.EstadoCozinha)));
+            Assert.Equal(1802m, pedido.Total);
+            pedido = await Alterar(pedido, $"itens/{pedido.Itens[1].Id}/mais", new MaisUmItem(pedido.RowVersion));
+            pedido = await Enviar(pedido);
+            Assert.Single(await app.Impressoras.EsperarAsync("3 x Frango grelhado"), i => i.Texto.Contains(pedido.Numero));
+
+            // Anular de mais, repetido ou sem permissão: recusado.
+            var (a, b) = (pedido.Itens[0].Id, pedido.Itens[1].Id);
+            AnularItens Anular(string motivo, params LinhaAnular[] itens) => new(itens, motivo, pedido.RowVersion);
+            var rota = $"/api/pedidos/{pedido.Id}/itens/anular";
+            await g.Post(rota, Anular("Engano", new LinhaAnular(a, 2.5m))).Esperar(HttpStatusCode.UnprocessableEntity);
+            await g.Post(rota, Anular("Engano", new LinhaAnular(a, 1), new LinhaAnular(a, 1))).Esperar(HttpStatusCode.UnprocessableEntity);
+            await g.Post(rota, Anular("", new LinhaAnular(a, 1))).Esperar(HttpStatusCode.BadRequest);
+            var (garcom, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Garcom);
+            await garcom.Post(rota, Anular("Engano", new LinhaAnular(a, 1))).Esperar(HttpStatusCode.Forbidden);
+
+            // Uma das três da segunda linha: a linha fica com 2 e a anulada vai para uma linha cancelada.
+            pedido = await Alterar(pedido, "itens/anular", Anular("Mesa pediu a mais", new LinhaAnular(b, 1)));
+            Assert.Equal([(2m, false), (2m, false), (1m, true)], pedido.Itens.Select(i => (i.Quantidade, i.Cancelado)));
+            Assert.Equal((450.50m, "Mesa pediu a mais"), (pedido.Itens[2].Total, pedido.Itens[2].MotivoCancelamento));
+            Assert.Equal(1802m, pedido.Total);
+            var talao = Assert.Single(await app.Impressoras.EsperarAsync("Mesa pediu a mais"));
+            Assert.Contains("NÃO FAZER 1 x Frango grelhado", talao.Texto);
+            await using (var db = app.CriarContexto())
+                Assert.Equal(1, db.RegistosAuditoria.Count(x => x.Accao == "pedido.cancelar-item" && x.EntidadeId == pedido.Id.ToString()));
+
+            // Abaixo do que já foi pago: recusado, e nada muda.
+            await c.PagarAsync(g, pedido.Id, "DINHEIRO", 1000m).Esperar(HttpStatusCode.Created);
+            pedido = await g.Obter<PedidoDto>($"/api/pedidos/{pedido.Id}");
+            await g.Post(rota, Anular("Desistiu", new LinhaAnular(a, 2))).Esperar(HttpStatusCode.UnprocessableEntity);
+            Assert.Equal(1802m, (await g.Obter<PedidoDto>($"/api/pedidos/{pedido.Id}")).Total);
+        }
+        finally
+        {
+            await DesactivarAsync(g, cozinha);
+        }
+    }
+
+    [Fact]
     public async Task Outro_centro_de_producao_so_recebe_o_que_lhe_e_atribuido()
     {
         var c = await CenarioVenda.CriarAsync(app);

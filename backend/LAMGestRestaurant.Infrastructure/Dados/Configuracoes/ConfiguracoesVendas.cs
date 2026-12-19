@@ -120,6 +120,17 @@ public class ZonaPostoConfig : IEntityTypeConfiguration<ZonaPosto>
     }
 }
 
+public class UtilizadorPostoConfig : IEntityTypeConfiguration<UtilizadorPosto>
+{
+    public void Configure(EntityTypeBuilder<UtilizadorPosto> e)
+    {
+        e.ToTable("UtilizadoresPostos");
+        e.HasOne<Identidade.Utilizador>().WithMany().HasForeignKey(x => x.UtilizadorId).OnDelete(DeleteBehavior.Cascade);
+        e.HasOne<Terminal>().WithMany().HasForeignKey(x => x.TerminalId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.UtilizadorId, x.TerminalId }).IsUnique();
+    }
+}
+
 public class TabelaPrecoConfig : IEntityTypeConfiguration<TabelaPreco>
 {
     public void Configure(EntityTypeBuilder<TabelaPreco> e)

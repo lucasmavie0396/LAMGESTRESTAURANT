@@ -201,7 +201,22 @@
   "Valor recebido (MT)": "Amount received (MT)",
   "Venda rápida": "Quick sale",
   "Vista da venda": "Sale view",
-  "Volta a imprimir nos centros de produção o que já foi enviado": "Reprints in the production centres what has already been sent"
+  "Volta a imprimir nos centros de produção o que já foi enviado": "Reprints in the production centres what has already been sent",
+  "Voltar": "Back",
+  "Já foi enviado: a cozinha/bar recebe a anulação só desta quantidade, e fica registado com o seu nome e o motivo.": "Already sent: the kitchen/bar is told to void only this quantity, and it is recorded with your name and the reason.",
+  "Anular menos": "Void fewer",
+  "Anular mais": "Void more",
+  "Ou escreva outro motivo": "Or write another reason",
+  "Quantidade a anular": "Quantity to void",
+  "Cliente desistiu": "Customer changed their mind",
+  "Erro no pedido": "Order mistake",
+  "Produto em falta": "Product unavailable",
+  "Demorou muito": "Took too long",
+  "Anulação enviada.": "Void sent.",
+  "Enviado": "Sent",
+  "Já foi enviado: precisa da permissão «Cancelar itens já enviados»": "Already sent: needs the «Cancel items already sent» permission",
+  "Já foi enviado: pede o motivo e avisa a cozinha/bar": "Already sent: asks for the reason and tells the kitchen/bar",
+  "Mais uma unidade: fica por enviar, e a cozinha/bar recebe só a diferença": "One more unit: it stays to be sent, and the kitchen/bar only gets the difference"
  },
  "modelos": {
   "· com consumo ({0})": "· with orders ({0})",
@@ -242,6 +257,15 @@
   "Saldo insuficiente no cartão: {0}.": "Insufficient balance on the card: {0}.",
   "Separada, na mesa {0}": "Separate, on table {0}",
   "Talões reenviados para a produção ({0} {1}).": "Tickets resent to production ({0} {1}).",
-  "Transferir: mesa {0}": "Transfer: table {0}"
+  "Transferir: mesa {0}": "Transfer: table {0}",
+  "Anular {0}": "Void {0}",
+  "Escreva uma quantidade até {0}.": "Enter a quantity up to {0}.",
+  "Cancelar item {0}": "Cancel item {0}",
+  "{0} · Por enviar": "{0} · To send",
+  "{0} · Pendente": "{0} · Pending",
+  "{0} · Em preparação": "{0} · Preparing",
+  "{0} · Pronto": "{0} · Ready",
+  "{0} · Entregue": "{0} · Delivered",
+  "{0} · Enviado": "{0} · Sent"
  }
 }

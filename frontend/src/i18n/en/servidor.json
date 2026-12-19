@@ -506,7 +506,11 @@
   "Visor do cliente: mensagem quando não há venda": "Customer display: message when there is no sale",
   "Visor:": "Display:",
   "Zona inexistente ou inactiva.": "Area does not exist or is inactive.",
-  "Zona não encontrada.": "Area not found."
+  "Zona não encontrada.": "Area not found.",
+  "Há itens repetidos na anulação.": "There are repeated items in the void.",
+  "Este utilizador não pode entrar neste posto. O administrador escolhe os postos em Utilizadores.": "This user cannot sign in at this station. The administrator chooses the stations in Users.",
+  "«{0}» só aparece neste posto. Escolha-lhe outro posto em Utilizadores, ou desactive-o.": "«{0}» only appears at this station. Choose another station for them in Users, or deactivate them.",
+  "Posto inexistente.": "Station does not exist."
  },
  "modelos": {
   "«{0}»: cada artigo só pode aparecer uma vez. Some as quantidades numa única linha.": "«{0}»: each item can only appear once. Add the quantities into a single line.",
@@ -600,6 +604,7 @@
   "Stock insuficiente de {0}: disponível {1}, a retirar {2}.": "Insufficient stock of {0}: available {1}, to remove {2}.",
   "Transição inválida: {0} → {1}.": "Invalid transition: {0} → {1}.",
   "Unidade inválida para {0} (gerido em {1}).": "Invalid unit for {0} (managed in {1}).",
-  "Unidades incompatíveis para {0}: {1} e {2}.": "Incompatible units for {0}: {1} and {2}."
+  "Unidades incompatíveis para {0}: {1} e {2}.": "Incompatible units for {0}: {1} and {2}.",
+  "{0}: só se podem anular até {1}.": "{0}: you can void up to {1} only."
  }
 }

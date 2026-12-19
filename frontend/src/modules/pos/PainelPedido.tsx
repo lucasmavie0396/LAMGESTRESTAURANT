@@ -4,6 +4,7 @@ import { Etiqueta } from '../../components/ui'
 import type { EstadoItemCozinha, Pedido, PedidoItem, PedidoResumo } from '../../types/api'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
 import { nomeConta } from './contasMesa'
+import { agruparLinhas, somaQuantidades } from './linhasPedido'
 import { nomeConsumo } from './tiposPos'
 
 /** Quantidade com vírgula decimal (ex.: 0,485 kg). */
@@ -17,20 +18,36 @@ const ESTADO_ITEM: Record<EstadoItemCozinha, { texto: string; cor: 'cinza' | 'am
   Entregue: { texto: 'Entregue', cor: 'verde' },
 }
 
+/** Etiquetas de um produto: uma por estado, com a soma das linhas nesse estado. O que não vai à cozinha só mostra «Por enviar». */
+function estadosDoGrupo(linhas: PedidoItem[]) {
+  const estados: { texto: string; cor: 'cinza' | 'amarelo' | 'azul' | 'verde'; quantidade: number }[] = []
+  for (const i of linhas) {
+    const e = i.enviaCozinha || i.estadoCozinha === 'NaoEnviado' ? ESTADO_ITEM[i.estadoCozinha] : linhas.length > 1 ? { texto: 'Enviado', cor: 'verde' as const } : null
+    if (!e) continue
+    const igual = estados.find((x) => x.texto === e.texto)
+    if (igual) igual.quantidade = Number((igual.quantidade + i.quantidade).toFixed(3))
+    else estados.push({ ...e, quantidade: i.quantidade })
+  }
+  return estados
+}
+
 export interface AccoesPedido {
   alterarQuantidade: (item: PedidoItem, quantidade: number) => void
+  /** «+» num produto já enviado: mais uma unidade, por enviar. */
+  maisUm: (item: PedidoItem) => void
   remover: (item: PedidoItem) => void
   observacoes: (item: PedidoItem) => void
   comentarioPedido: () => void
   nomeCliente: () => void
-  cancelarItem: (item: PedidoItem) => void
+  /** Anular unidades já enviadas (as linhas do mesmo produto); `inicial` = quantidade com que a janela abre. */
+  anularItem: (enviadas: PedidoItem[], inicial: number) => void
   enviarCozinha: () => void
   desconto: () => void
   transferir: () => void
   /** «Separar a conta»: parte dos produtos para uma conta separada, para outra conta ou para outra mesa. */
   separar: () => void
   /** «Mover» um produto para outra conta ou mesa. */
-  mover: (item: PedidoItem) => void
+  mover: (linhas: PedidoItem[]) => void
   /** Abrir outra conta da mesma mesa. */
   abrirConta: (id: number) => void
   /** Imprimir todas as contas da mesa, uma a uma. */
@@ -50,10 +67,10 @@ export interface AccoesPedido {
   fechar: () => void
 }
 
-function BotaoMover({ item, bloqueado, aoMover }: { item: PedidoItem; bloqueado: boolean; aoMover: (item: PedidoItem) => void }) {
+function BotaoMover({ linhas, bloqueado, aoMover }: { linhas: PedidoItem[]; bloqueado: boolean; aoMover: (linhas: PedidoItem[]) => void }) {
   return (
     <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primaria-700 hover:bg-primaria-50"
-      disabled={bloqueado} aria-label={`Mover ${item.nomeProduto}`} title="Passar para outra conta ou outra mesa" onClick={() => aoMover(item)}>
+      disabled={bloqueado} aria-label={`Mover ${linhas[0].nomeProduto}`} title="Passar para outra conta ou outra mesa" onClick={() => aoMover(linhas)}>
       <ArrowRightLeft className="h-4 w-4" aria-hidden /> Mover
     </button>
   )
@@ -168,60 +185,56 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
 
       <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
         {itens.length === 0 && <li className="p-6 text-center text-sm text-slate-500">Toque nos produtos para adicionar.</li>}
-        {itens.map((i) => {
-          const estado = ESTADO_ITEM[i.estadoCozinha]
-          const editavel = aberto && !i.cancelado && i.estadoCozinha === 'NaoEnviado'
+        {agruparLinhas(itens).map((g) => {
+          const { porEnviar, enviadas, linhas } = g
+          const i = linhas[0]
+          const juntas = linhas.length > 1
+          // Comentário: na parte por enviar, se houver; senão na última enviada (sai um talão de alteração só dessa quantidade).
+          const ultima = porEnviar ?? linhas[linhas.length - 1]
+          const diminuir = () => {
+            if (!porEnviar) return accoes.anularItem(enviadas, 1)
+            return porEnviar.quantidade > 1 ? accoes.alterarQuantidade(porEnviar, porEnviar.quantidade - 1) : accoes.remover(porEnviar)
+          }
+          const semPermissao = !porEnviar && !permissoes.cancelarItem
           return (
-            <li key={i.id} className={`px-3 py-2 ${i.cancelado ? 'opacity-50' : ''}`}>
+            <li key={g.chave} className={`px-3 py-2 ${i.cancelado ? 'opacity-50' : ''}`}>
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <p className={`font-medium ${i.cancelado ? 'line-through' : ''}`}>{i.nomeProduto}</p>
-                  <p className="text-xs text-slate-500">{formatarMoeda(i.precoUnitario)} / {i.unidade}</p>
+                  <p className="text-xs text-slate-500">{i.cancelado && `${quantidade(g.quantidade)} × `}{formatarMoeda(i.precoUnitario)} / {i.unidade}</p>
                   {i.acompanhamentos && <p className="text-sm text-slate-700" data-testid="acompanhamentos-item">+ {i.acompanhamentos}</p>}
-                  {i.promocao && <p className="text-xs font-medium text-amber-700" data-testid="promocao-item">Promo: {i.promocao}{(i.desconto ?? 0) > 0 && ` (−${formatarMoeda(i.desconto!)})`}</p>}
+                  {i.promocao && <p className="text-xs font-medium text-amber-700" data-testid="promocao-item">Promo: {i.promocao}{g.desconto > 0 && ` (−${formatarMoeda(g.desconto)})`}</p>}
                   {i.observacoes && <p className="text-sm italic text-amber-700" data-testid="comentario-item">— {i.observacoes}</p>}
                   {i.cancelado && <p className="text-xs text-red-600">Cancelado: {i.motivoCancelamento}</p>}
                 </div>
-                <div className="text-right">
-                  <p className="font-semibold tabular-nums">{formatarMoeda(i.total)}</p>
-                  {!i.cancelado && i.enviaCozinha && <Etiqueta cor={estado.cor}>{estado.texto}</Etiqueta>}
-                  {!i.cancelado && !i.enviaCozinha && i.estadoCozinha === 'NaoEnviado' && <Etiqueta cor="cinza">Por enviar</Etiqueta>}
+                <div className="flex flex-col items-end gap-0.5 text-right">
+                  <p className="font-semibold tabular-nums">{formatarMoeda(g.total)}</p>
+                  {!i.cancelado && estadosDoGrupo(linhas).map((e) => <Etiqueta key={e.texto} cor={e.cor}>{juntas && `${quantidade(e.quantidade)} · `}{e.texto}</Etiqueta>)}
                 </div>
               </div>
               {aberto && !i.cancelado && (
-                <div className="mt-1 flex items-center gap-1">
-                  {editavel ? (
-                    <>
-                      <button type="button" className="btn-icone h-9 w-9" disabled={bloqueado} aria-label={`Diminuir ${i.nomeProduto}`}
-                        onClick={() => (i.quantidade > 1 ? accoes.alterarQuantidade(i, i.quantidade - 1) : accoes.remover(i))}>
-                        {i.quantidade > 1 ? <Minus className="h-4 w-4" /> : <Trash2 className="h-4 w-4 text-red-600" />}
-                      </button>
-                      <span className="min-w-10 text-center font-semibold tabular-nums">{quantidade(i.quantidade)}</span>
-                      <button type="button" className="btn-icone h-9 w-9" disabled={bloqueado} aria-label={`Aumentar ${i.nomeProduto}`}
-                        onClick={() => accoes.alterarQuantidade(i, i.quantidade + 1)}>
-                        <Plus className="h-4 w-4" />
-                      </button>
-                      <button type="button" className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primaria-700 hover:bg-primaria-50"
-                        disabled={bloqueado} aria-label={`Comentário de ${i.nomeProduto}`} onClick={() => accoes.observacoes(i)}>
-                        <MessageSquare className="h-4 w-4" aria-hidden /> Comentário
-                      </button>
-                      {mesa && <BotaoMover item={i} bloqueado={bloqueado} aoMover={accoes.mover} />}
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-sm text-slate-600">Qtd. {quantidade(i.quantidade)}</span>
-                      <button type="button" className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primaria-700 hover:bg-primaria-50"
-                        disabled={bloqueado} aria-label={`Comentário de ${i.nomeProduto}`} title="Depois do envio, sai um talão de alteração" onClick={() => accoes.observacoes(i)}>
-                        <MessageSquare className="h-4 w-4" aria-hidden /> Comentário
-                      </button>
-                      {mesa && <BotaoMover item={i} bloqueado={bloqueado} aoMover={accoes.mover} />}
-                      {permissoes.cancelarItem && (
-                        <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-red-700 hover:bg-red-50"
-                          disabled={bloqueado} onClick={() => accoes.cancelarItem(i)}>
-                          <Ban className="h-3.5 w-3.5" aria-hidden /> Cancelar item
-                        </button>
-                      )}
-                    </>
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <button type="button" className="btn-icone h-9 w-9 disabled:opacity-40" disabled={bloqueado || semPermissao} aria-label={`Diminuir ${i.nomeProduto}`} onClick={diminuir}
+                    title={semPermissao ? 'Já foi enviado: precisa da permissão «Cancelar itens já enviados»' : porEnviar ? undefined : 'Já foi enviado: pede o motivo e avisa a cozinha/bar'}>
+                    {porEnviar && g.quantidade <= 1 ? <Trash2 className="h-4 w-4 text-red-600" /> : <Minus className="h-4 w-4" />}
+                  </button>
+                  <span className="min-w-10 text-center font-semibold tabular-nums" data-testid="quantidade-item">{quantidade(g.quantidade)}</span>
+                  <button type="button" className="btn-icone h-9 w-9" disabled={bloqueado} aria-label={`Aumentar ${i.nomeProduto}`}
+                    title={porEnviar ? undefined : 'Mais uma unidade: fica por enviar, e a cozinha/bar recebe só a diferença'}
+                    onClick={() => (porEnviar ? accoes.alterarQuantidade(porEnviar, porEnviar.quantidade + 1) : accoes.maisUm(enviadas[enviadas.length - 1]))}>
+                    <Plus className="h-4 w-4" />
+                  </button>
+                  <button type="button" className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primaria-700 hover:bg-primaria-50"
+                    disabled={bloqueado} aria-label={`Comentário de ${i.nomeProduto}`} title={porEnviar ? undefined : 'Depois do envio, sai um talão de alteração'}
+                    onClick={() => accoes.observacoes(juntas ? { ...ultima, nomeProduto: `${quantidade(ultima.quantidade)} × ${ultima.nomeProduto}` } : ultima)}>
+                    <MessageSquare className="h-4 w-4" aria-hidden /> <span className="lg:max-xl:sr-only">Comentário</span>
+                  </button>
+                  {mesa && <BotaoMover linhas={linhas} bloqueado={bloqueado} aoMover={accoes.mover} />}
+                  {enviadas.length > 0 && permissoes.cancelarItem && (
+                    <button type="button" className="btn-icone h-9 w-9 text-red-700" aria-label={`Cancelar item ${i.nomeProduto}`} title="Cancelar item"
+                      disabled={bloqueado} onClick={() => accoes.anularItem(enviadas, somaQuantidades(enviadas))}>
+                      <Ban className="h-4 w-4" aria-hidden />
+                    </button>
                   )}
                 </div>
               )}

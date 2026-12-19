@@ -1,4 +1,5 @@
 using System.Globalization;
+using LAMGestRestaurant.Application.Facturacao;
 using LAMGestRestaurant.Application.Vendas;
 using LAMGestRestaurant.Domain.Comum;
 
@@ -57,6 +58,49 @@ public static class ComposicaoImpressao
         }
     }
 
+    /// <summary>
+    /// Produtos do pedido para o cliente (conta e recibo): o mesmo produto, lançado em vários envios, sai numa só linha.
+    /// Junta-se só com o mesmo preço, promoção e acompanhamentos, e se quantidade × preço continuar a dar o total (produtos a peso).
+    /// </summary>
+    public static IReadOnlyList<ReciboLinha> JuntarIguais(IEnumerable<PedidoItemDto> itens)
+    {
+        var linhas = new List<(PedidoItemDto Item, decimal Quantidade, decimal Desconto, decimal Total)>();
+        foreach (var i in itens.Where(i => !i.Cancelado))
+        {
+            var n = linhas.FindIndex(l => l.Item.ProdutoId == i.ProdutoId && l.Item.NomeProduto == i.NomeProduto && l.Item.PrecoUnitario == i.PrecoUnitario
+                && l.Item.Unidade == i.Unidade && l.Item.Acompanhamentos == i.Acompanhamentos && l.Item.Promocao == i.Promocao
+                && BateCerto(i.PrecoUnitario, l.Quantidade + i.Quantidade, l.Total + l.Desconto + i.Total + i.Desconto));
+            if (n < 0)
+                linhas.Add((i, i.Quantidade, i.Desconto, i.Total));
+            else
+                linhas[n] = (linhas[n].Item, linhas[n].Quantidade + i.Quantidade, linhas[n].Desconto + i.Desconto, linhas[n].Total + i.Total);
+        }
+        return [.. linhas.Select(l => new ReciboLinha(l.Item.NomeProduto, l.Quantidade, l.Item.PrecoUnitario, l.Total, l.Item.Acompanhamentos))];
+    }
+
+    /// <summary>O mesmo nas linhas de um documento de um pedido (VD): as guardadas não mudam, porque a devolução parcial conta com elas.</summary>
+    internal static IReadOnlyList<DocumentoLinhaDto> JuntarIguais(IEnumerable<DocumentoLinhaDto> documento)
+    {
+        var linhas = new List<DocumentoLinhaDto>();
+        foreach (var i in documento)
+        {
+            var n = i.ProdutoId is null ? -1 : linhas.FindIndex(l => l.ProdutoId == i.ProdutoId && l.Descricao == i.Descricao && l.PrecoUnitario == i.PrecoUnitario
+                && l.PercentagemIva == i.PercentagemIva && l.MotivoIsencao == i.MotivoIsencao
+                && BateCerto(i.PrecoUnitario, l.Quantidade + i.Quantidade, l.Total + l.Desconto + i.Total + i.Desconto));
+            if (n < 0)
+                linhas.Add(i);
+            else
+                linhas[n] = linhas[n] with
+                {
+                    Quantidade = linhas[n].Quantidade + i.Quantidade, Desconto = linhas[n].Desconto + i.Desconto, Base = linhas[n].Base + i.Base,
+                    Iva = linhas[n].Iva + i.Iva, Total = linhas[n].Total + i.Total, QuantidadeCreditavel = linhas[n].QuantidadeCreditavel + i.QuantidadeCreditavel,
+                };
+        }
+        return linhas;
+    }
+
+    private static bool BateCerto(decimal preco, decimal quantidade, decimal semDesconto) => Domain.Vendas.CalculoPedido.Arredondar(preco * quantidade) == semDesconto;
+
     /// <summary>Linhas do provedor do sistema no fim da conta e do recibo: só nos talões de 58 e 80 mm (não saem em A4).</summary>
     public static IEnumerable<LinhaImpressao> LinhasProvedor() =>
     [
@@ -112,7 +156,7 @@ public static class ComposicaoImpressao
         if (p.GarcomNome is not null) l.Add(new($"Garçom: {p.GarcomNome}"));
         if (p.NumeroPessoas > 0) l.Add(new($"Pessoas: {p.NumeroPessoas}"));
         l.Add(LinhaImpressao.Traco);
-        l.AddRange(TabelaArtigos(e.Moeda, p.Itens.Where(i => !i.Cancelado).Select(i => (i.NomeProduto, i.Quantidade, i.PrecoUnitario, i.Total, i.Acompanhamentos))));
+        l.AddRange(TabelaArtigos(e.Moeda, JuntarIguais(p.Itens).Select(i => (i.Produto, i.Quantidade, i.PrecoUnitario, i.Total, i.Acompanhamentos))));
         l.Add(LinhaImpressao.Traco);
         l.Add(new("Subtotal", Valor(p.Subtotal, e.Moeda)));
         if (p.Desconto > 0) l.Add(new("Desconto", "-" + Valor(p.Desconto, e.Moeda)));

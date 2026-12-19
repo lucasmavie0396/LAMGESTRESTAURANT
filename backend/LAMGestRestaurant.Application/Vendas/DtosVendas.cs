@@ -169,6 +169,23 @@ public record ComMotivo(
     string Motivo,
     byte[]? RowVersion);
 
+/// <summary>Mais uma unidade de um produto do pedido (botão «+»), mesmo depois de enviado.</summary>
+public record MaisUmItem(byte[]? RowVersion, int? TerminalId = null);
+
+/// <summary>Parte (ou tudo) de uma linha do pedido a anular.</summary>
+public record LinhaAnular(
+    [Range(1, int.MaxValue, ErrorMessage = "Item inválido.")] int ItemId,
+    [Range(typeof(decimal), "0.001", "999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "A quantidade deve estar entre 0,001 e 999.")] decimal Quantidade);
+
+/// <summary>Anular só algumas unidades (botão «−» depois do envio), com um motivo para todas.</summary>
+public record AnularItens(
+    [Required, MinLength(1, ErrorMessage = "Indique pelo menos um item.")] IReadOnlyList<LinhaAnular> Itens,
+    [Required(ErrorMessage = "Indique o motivo.")]
+    [StringLength(1000, MinimumLength = 3, ErrorMessage = "O motivo deve ter entre 3 e 1000 caracteres.")]
+    string Motivo,
+    byte[]? RowVersion);
+
 public record AplicarDesconto(
     [Range(typeof(decimal), "0", "999999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
         ErrorMessage = "Desconto inválido.")] decimal? Valor,

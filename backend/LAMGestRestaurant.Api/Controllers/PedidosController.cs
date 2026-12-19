@@ -52,6 +52,16 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     [ExigePermissao(Permissoes.PosUsar)]
     public Task<PedidoDto> RemoverItem(int id, int itemId, ComVersao dados) => pedidos.RemoverItemAsync(id, itemId, dados.RowVersion);
 
+    /// <summary>Botão «+»: mais uma unidade, mesmo depois de enviado (fica por enviar).</summary>
+    [HttpPost("{id:int}/itens/{itemId:int}/mais")]
+    [ExigePermissao(Permissoes.PosUsar)]
+    public Task<PedidoDto> MaisUm(int id, int itemId, MaisUmItem dados) => pedidos.AumentarItemAsync(id, itemId, dados);
+
+    /// <summary>Botão «−» depois do envio: anula só algumas unidades, com motivo.</summary>
+    [HttpPost("{id:int}/itens/anular")]
+    [ExigePermissao(Permissoes.PosCancelarItem)]
+    public Task<PedidoDto> AnularItens(int id, AnularItens dados) => pedidos.AnularItensAsync(id, dados);
+
     [HttpPost("{id:int}/itens/{itemId:int}/cancelar")]
     [ExigePermissao(Permissoes.PosCancelarItem)]
     public Task<PedidoDto> CancelarItem(int id, int itemId, ComMotivo dados) => pedidos.CancelarItemAsync(id, itemId, dados);

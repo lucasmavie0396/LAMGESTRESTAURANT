@@ -48,6 +48,7 @@ public class AppDbContext(
     // Sala
     public DbSet<Zona> Zonas => Set<Zona>();
     public DbSet<ZonaPosto> ZonasPostos => Set<ZonaPosto>();
+    public DbSet<UtilizadorPosto> UtilizadoresPostos => Set<UtilizadorPosto>();
     public DbSet<Mesa> Mesas => Set<Mesa>();
     public DbSet<ElementoPlanta> ElementosPlanta => Set<ElementoPlanta>();
     public DbSet<Reserva> Reservas => Set<Reserva>();

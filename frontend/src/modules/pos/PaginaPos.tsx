@@ -411,12 +411,14 @@ export function PaginaPos() {
             observacoes: (item) => setDialogo({ tipo: 'observacoes', item }),
             comentarioPedido: () => setDialogo({ tipo: 'comentario-pedido' }),
             nomeCliente: () => setDialogo({ tipo: 'nome-cliente' }),
-            cancelarItem: (item) => setDialogo({ tipo: 'cancelar-item', item }),
+            maisUm: (item) => void executar(() => comPedido((x) =>
+              api.post<Pedido>(`/api/pedidos/${x.id}/itens/${item.id}/mais`, { rowVersion: x.rowVersion, terminalId: lerTerminalLocal() }))),
+            anularItem: (enviadas, inicial) => setDialogo({ tipo: 'anular-item', enviadas, inicial }),
             enviarCozinha: () => void executar(() => comPedido((x) => api.post<Pedido>(`/api/pedidos/${x.id}/enviar-cozinha`, { rowVersion: x.rowVersion })), 'Pedido enviado.'),
             desconto: () => setDialogo({ tipo: 'desconto' }),
             transferir: () => setDialogo({ tipo: 'transferir' }),
             separar: () => setDialogo({ tipo: 'separar' }),
-            mover: (item) => setDialogo({ tipo: 'separar', item }),
+            mover: (itens) => setDialogo({ tipo: 'separar', itens }),
             abrirConta: (id) => void abrirPedido(id),
             imprimirContas: () => void imprimirContas(),
             passarMesa: () => setDialogo({ tipo: 'passar-mesa' }),
@@ -467,7 +469,7 @@ export function PaginaPos() {
           aoConcluir={(conta, mensagem) => { mostrarConta(conta); setDialogo(null); avisos.sucesso(mensagem) }} />
       )}
       {dialogo?.tipo === 'separar' && p && (
-        <DialogoSepararConta pedido={p} item={dialogo.item} mesas={mesasPosto} podeOutraMesa={tem('pos.transferir-mesa')} podePagar={tem('pagamentos.registar')}
+        <DialogoSepararConta pedido={p} itens={dialogo.itens} mesas={mesasPosto} podeOutraMesa={tem('pos.transferir-mesa')} podePagar={tem('pagamentos.registar')}
           aoFechar={() => setDialogo(null)}
           aoSeparar={(r, accao, onde) => {
             if (accao === 'mover' || !r.origem) {

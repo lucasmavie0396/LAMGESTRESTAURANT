@@ -1,17 +1,17 @@
 import { SeletorLoja } from '../components/SeletorLoja'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Check, Delete, KeyRound, Loader2, LogIn, RefreshCw, UsersRound } from 'lucide-react'
-import { api, ErroApi } from '../api/cliente'
+import { api, ErroApi, query } from '../api/cliente'
 import { Alerta, ErroCampo } from '../components/ui'
 import { DESCRICAO_LIGACAO, useLigacao } from '../contexts/LigacaoContext'
 import { useSessao } from '../contexts/SessaoContext'
 import { mensagemErro, useDados } from '../hooks/useDados'
 import type { SessaoUtilizador, UtilizadorTactil } from '../types/api'
-import { guardarLoginTactil, lerLoginTactil } from '../utils/terminalLocal'
+import { guardarLoginTactil, lerLoginTactil, lerTerminalLocal } from '../utils/terminalLocal'
 import { SeletorIdioma } from '../components/SeletorIdioma'
 
 const esquema = z.object({
@@ -148,8 +148,9 @@ const iniciais = (nome: string) => nome.split(/\s+/).filter(Boolean).slice(0, 2)
 function EcraTactil({ aoEntrar, aoUsarPalavraPasse }: { aoEntrar: (s: SessaoUtilizador) => void; aoUsarPalavraPasse: () => void }) {
   const { estado } = useLigacao()
   const podeGravar = estado === 'ligado'
-  const lista = useDados(() => api.get<UtilizadorTactil[]>('/api/auth/tactil'), [])
-  const [escolhido, setEscolhido] = useState<UtilizadorTactil | null>(null)
+  const lista = useDados(() => api.get<UtilizadorTactil[]>('/api/auth/tactil' + query({ terminalId: lerTerminalLocal() ?? undefined })), [])
+  const [escolhidoId, setEscolhidoId] = useState<number | null>(null)
+  const escolhido = lista.dados?.find((u) => u.id === escolhidoId) ?? null
 
   return (
     <div className="cartao w-full max-w-4xl p-6 sm:p-8">
@@ -169,18 +170,19 @@ function EcraTactil({ aoEntrar, aoUsarPalavraPasse }: { aoEntrar: (s: SessaoUtil
       {!podeGravar && estado !== 'a-verificar' && <div className="mb-4"><Alerta tipo="erro">{DESCRICAO_LIGACAO[estado]}. Não é possível iniciar sessão.</Alerta></div>}
 
       {escolhido ? (
-        <TecladoCodigo utilizador={escolhido} desactivado={!podeGravar} aoEntrar={aoEntrar} aoVoltar={() => setEscolhido(null)} />
+        <TecladoCodigo utilizador={escolhido} desactivado={!podeGravar} aoEntrar={aoEntrar} aoVoltar={() => setEscolhidoId(null)}
+          aoFalhar={() => void lista.recarregar()} />
       ) : (
         <>
           <h2 className="mb-3 text-lg font-semibold">Quem vai entrar?</h2>
           {lista.erro && <Alerta tipo="erro">{lista.erro}</Alerta>}
           {lista.aCarregar && !lista.dados && <Loader2 className="h-6 w-6 animate-spin text-primaria-600" aria-label="A carregar" />}
           {lista.dados?.length === 0 && (
-            <Alerta tipo="info">Ainda não há utilizadores com código. O administrador define-o em Utilizadores → «Código do ecrã táctil».</Alerta>
+            <Alerta tipo="info">Ainda não há utilizadores com código neste posto. O administrador define o código e os postos em Utilizadores.</Alerta>
           )}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {lista.dados?.map((u) => (
-              <button key={u.id} type="button" onClick={() => setEscolhido(u)} disabled={!podeGravar}
+              <button key={u.id} type="button" onClick={() => setEscolhidoId(u.id)} disabled={!podeGravar}
                 className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-superficie p-3 text-center shadow-sm transition hover:border-primaria-500 active:scale-[0.98] disabled:opacity-50">
                 <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primaria-600 text-xl font-bold text-white" aria-hidden>{iniciais(u.nome)}</span>
                 <span className="font-semibold leading-tight">{u.nome}</span>
@@ -193,20 +195,28 @@ function EcraTactil({ aoEntrar, aoUsarPalavraPasse }: { aoEntrar: (s: SessaoUtil
   )
 }
 
+/** Espera depois da última tecla, quando não se sabe quantos algarismos tem o código. */
+const ESPERA_CODIGO = 900
+
 const TECLAS = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
 
-function TecladoCodigo({ utilizador, desactivado, aoEntrar, aoVoltar }: {
+/** Código certo entra logo ao último algarismo, sem carregar em «Entrar»; errado, mostra o erro e limpa para tentar de novo. */
+function TecladoCodigo({ utilizador, desactivado, aoEntrar, aoVoltar, aoFalhar }: {
   utilizador: UtilizadorTactil
   desactivado: boolean
   aoEntrar: (s: SessaoUtilizador) => void
   aoVoltar: () => void
+  /** O código pode ter mudado de tamanho noutro posto: volta a ler a lista. */
+  aoFalhar: () => void
 }) {
+  const algarismos = utilizador.algarismos ?? null
+  const maximo = algarismos ?? 6
   const { entrarComPin } = useSessao()
   const [codigo, setCodigo] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [aEntrar, setAEntrar] = useState(false)
 
-  const premir = useCallback((d: string) => { setErro(null); setCodigo((c) => (c.length < 6 ? c + d : c)) }, [])
+  const premir = useCallback((d: string) => { setErro(null); setCodigo((c) => (c.length < maximo ? c + d : c)) }, [maximo])
   const apagar = useCallback(() => setCodigo((c) => c.slice(0, -1)), [])
 
   const confirmar = useCallback(async () => {
@@ -217,10 +227,20 @@ function TecladoCodigo({ utilizador, desactivado, aoEntrar, aoVoltar }: {
     } catch (e) {
       setErro(mensagemErro(e, 'Não foi possível iniciar sessão.'))
       setCodigo('')
+      aoFalhar()
     } finally {
       setAEntrar(false)
     }
-  }, [codigo, aEntrar, desactivado, aoEntrar, entrarComPin, utilizador.id])
+  }, [codigo, aEntrar, desactivado, aoEntrar, aoFalhar, entrarComPin, utilizador.id])
+
+  // Verifica logo ao último algarismo. Código antigo, de tamanho ainda desconhecido: espera um instante sem teclas.
+  const confirmarActual = useRef(confirmar)
+  useEffect(() => { confirmarActual.current = confirmar }, [confirmar])
+  useEffect(() => {
+    if (desactivado || codigo.length < 4 || (algarismos !== null && codigo.length < algarismos)) return
+    const id = window.setTimeout(() => void confirmarActual.current(), codigo.length === maximo ? 0 : ESPERA_CODIGO)
+    return () => window.clearTimeout(id)
+  }, [codigo, algarismos, maximo, desactivado])
 
   // Também aceita o teclado físico (algarismos, apagar, Enter, Esc).
   useEffect(() => {
@@ -247,7 +267,7 @@ function TecladoCodigo({ utilizador, desactivado, aoEntrar, aoVoltar }: {
         <p className="text-sm text-slate-500">Introduza o seu código</p>
       </div>
       <div className="mb-4 flex h-8 justify-center gap-3" role="status" aria-label={`${codigo.length} algarismos introduzidos`}>
-        {Array.from({ length: Math.max(4, codigo.length) }, (_, i) => (
+        {Array.from({ length: Math.max(algarismos ?? 4, codigo.length) }, (_, i) => (
           <span key={i} className={`h-4 w-4 self-center rounded-full ${i < codigo.length ? 'bg-primaria-600' : 'border-2 border-slate-300'}`} />
         ))}
       </div>

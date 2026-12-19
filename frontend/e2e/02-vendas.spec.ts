@@ -1003,6 +1003,57 @@ test('várias contas na mesa: separar com nome, mover um produto para uma mesa c
   expect(await estado(livre.id)).toBe('Ocupada 2 1351.5')
 })
 
+test('− e + depois do envio: só segue a diferença, e anular pede quantidade e motivo', async ({ page }) => {
+  test.setTimeout(240_000)
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const { mesa } = await prepararRestaurante(page.request, 'MM', false)
+  const produtos = await (await page.request.get('/api/produtos?pesquisa=E2E-MM')).json() as { itens: { id: number }[] }
+  const r = await page.request.post('/api/pedidos', {
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    data: { tipo: 'Mesa', mesaId: mesa.id, numeroPessoas: 2, confirmarMesaReservada: false, itens: [{ produtoId: produtos.itens[0].id, quantidade: 2, observacoes: null }] },
+  })
+  expect(r.ok(), await r.text()).toBeTruthy()
+  const painel = page.getByLabel('Pedido actual')
+  const dialogo = page.getByRole('dialog')
+  const captura = async (nome: string) => { if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/${nome}.png` }) }
+
+  await page.goto(`/pos?mesa=${mesa.id}`)
+  await expect(painel.getByTestId('quantidade-item')).toHaveText('2', { timeout: 30_000 })
+  await painel.getByRole('button', { name: /^Enviar/ }).click()
+  await expect(painel.getByText('Pendente')).toBeVisible({ timeout: 30_000 })
+
+  // «+»: o mesmo produto numa só linha, com a parte por enviar; «Enviar» leva só essa.
+  await painel.getByRole('button', { name: 'Aumentar Frango MM' }).click()
+  await expect(painel.getByText('1 · Por enviar')).toBeVisible({ timeout: 30_000 })
+  await painel.getByRole('button', { name: 'Aumentar Frango MM' }).click()
+  await expect(painel.getByText('2 · Por enviar')).toBeVisible({ timeout: 30_000 })
+  await painel.getByRole('button', { name: 'Diminuir Frango MM' }).click()
+  await expect(painel.getByText('1 · Por enviar')).toBeVisible({ timeout: 30_000 })
+  await expect(painel.getByTestId('quantidade-item')).toHaveText('3')
+  await captura('mm-1-mais')
+  await painel.getByRole('button', { name: /^Enviar/ }).click()
+  await expect(painel.getByText('3 · Pendente')).toBeVisible({ timeout: 30_000 })
+
+  // «−» com tudo enviado: quantidade e motivo.
+  await painel.getByRole('button', { name: 'Diminuir Frango MM' }).click()
+  await dialogo.getByRole('button', { name: 'Anular mais' }).click()
+  await dialogo.getByRole('button', { name: 'Cliente desistiu' }).click()
+  await captura('mm-2-anular')
+  await dialogo.getByRole('button', { name: 'Anular 2' }).click()
+  await expect(page.getByText('Anulação enviada.')).toBeVisible({ timeout: 30_000 })
+  await expect(painel.getByTestId('quantidade-item')).toHaveText('1')
+  await expect(painel.getByText('Cancelado: Cliente desistiu')).toHaveCount(1)
+  await expect(painel.getByText(/^2 × 450,50/)).toBeVisible()
+  await expect(painel.getByRole('button', { name: /^Pagar 450,50/ })).toBeVisible()
+  await captura('mm-3-depois')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await captura('mm-4-1024')
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.getByRole('tab', { name: /^Pedido/ }).click()
+  await captura('mm-5-pda')
+})
+
 test('estorno parcial: devolver um dos produtos de uma venda paga e continuar com o resto pago', async ({ page }) => {
   test.setTimeout(240_000)
   await entrar(page)

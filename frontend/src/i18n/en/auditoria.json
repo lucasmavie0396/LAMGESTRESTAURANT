@@ -88,7 +88,8 @@
   "Segurança": "Security",
   "Sem detalhes.": "No details.",
   "Tentativa de entrada falhada": "Failed sign-in attempt",
-  "Transferiu de mesa": "Transferred table"
+  "Transferiu de mesa": "Transferred table",
+  "Mudou os postos de um utilizador": "Changed a user's stations"
  },
  "modelos": {}
 }

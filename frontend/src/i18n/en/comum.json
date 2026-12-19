@@ -78,7 +78,6 @@
   "agente de impressão": "print agent",
   "Agente de impressão desligado do posto.": "Print agent disconnected from the station.",
   "Ainda não há categorias.": "There are no categories yet.",
-  "Ainda não há utilizadores com código. O administrador define-o em Utilizadores → «Código do ecrã táctil».": "There are no users with a code yet. The administrator sets it in Users → «Touch screen code».",
   "Ainda sem pagamentos hoje": "No payments today yet",
   "Ainda sem pagamentos hoje.": "No payments today yet.",
   "Ainda sem vendas hoje": "No sales today yet",
@@ -887,7 +886,8 @@
   "Visor do cliente": "Customer display",
   "Visor do cliente desligado.": "Customer display disconnected.",
   "Zona": "Area",
-  "Zonas": "Areas"
+  "Zonas": "Areas",
+  "Ainda não há utilizadores com código neste posto. O administrador define o código e os postos em Utilizadores.": "There are no users with a code at this station yet. The administrator sets the code and the stations in Users."
  },
  "modelos": {
   "— {0}": "— {0}",

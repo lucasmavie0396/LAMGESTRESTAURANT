@@ -518,7 +518,11 @@
   "visor de poste em": "pole display on",
   "Visor do cliente guardado. O agente do posto liga-o em poucos segundos.": "Customer display saved. The station agent connects it in a few seconds.",
   "VPN detectada neste servidor:": "VPN detected on this server:",
-  "Zonas de mesas neste tablet": "Table zones on this tablet"
+  "Zonas de mesas neste tablet": "Table zones on this tablet",
+  "Só os marcados aparecem na entrada deste posto e dos tablets ligados a ele, e só eles podem entrar aqui. Quem gere o sistema (ex.: Administrador) entra em qualquer posto e não está nesta lista.": "Only the ticked users appear on the sign-in screen of this station and of the tablets linked to it, and only they can sign in here. Anyone who manages the system (e.g. Administrator) can sign in at any station and is not on this list.",
+  "Ainda não há utilizadores para escolher.": "There are no users to choose from yet.",
+  "Utilizadores do posto {0}": "Users of station {0}",
+  "Utilizadores do posto {0} guardados.": "Users of station {0} saved."
  },
  "modelos": {
   " Caracteres por linha: 32 = 48 mm impressos, 42 = 63 mm, 48 = 72 mm; se o fim das linhas sair cortado, diminua.": " Characters per line: 32 = 48 mm printed, 42 = 63 mm, 48 = 72 mm; if the end of the lines is cut off, lower it.",

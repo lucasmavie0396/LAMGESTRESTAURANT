@@ -6,7 +6,7 @@ import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { useSessao } from '../../contexts/SessaoContext'
 import { useAtraso } from '../../hooks/useAtraso'
-import type { Pagina, PerfilResumo, UtilizadorResumo } from '../../types/api'
+import type { Pagina, PerfilResumo, Terminal, UtilizadorResumo } from '../../types/api'
 import { formatarDataHora } from '../../utils/formatar'
 import { CodigoTactilModal, FormularioUtilizador, ReporPalavraPasseModal } from './FormularioUtilizador'
 import { ExportarLista } from '../../components/ExportarLista'
@@ -37,6 +37,7 @@ export function PaginaUtilizadores() {
 
   const [dados, setDados] = useState<Pagina<UtilizadorResumo> | null>(null)
   const [perfis, setPerfis] = useState<PerfilResumo[]>([])
+  const [terminais, setTerminais] = useState<Terminal[]>([])
   const [erro, setErro] = useState<string | null>(null)
   const [aCarregar, setACarregar] = useState(true)
   const [dialogo, setDialogo] = useState<Dialogo>(null)
@@ -64,6 +65,7 @@ export function PaginaUtilizadores() {
 
   useEffect(() => {
     api.get<PerfilResumo[]>('/api/perfis').then(setPerfis).catch(() => setPerfis([]))
+    api.get<Terminal[]>('/api/terminais?incluirInactivos=true').then(setTerminais).catch(() => setTerminais([]))
   }, [])
 
   // Ao mudar filtros volta-se à primeira página.
@@ -174,6 +176,9 @@ export function PaginaUtilizadores() {
                           {u.bloqueadoAteUtc && <Etiqueta cor="vermelho">Bloqueado</Etiqueta>}
                           {u.deveAlterarPalavraPasse && <Etiqueta cor="amarelo">Palavra-passe temporária</Etiqueta>}
                           {u.ecraTactil ? <Etiqueta cor="azul">Ecrã táctil</Etiqueta> : u.temPin && <Etiqueta cor="cinza">Com código</Etiqueta>}
+                          {!!u.postos?.length && (
+                            <Etiqueta cor="cinza">{u.postos.length === 1 ? `Só em ${terminais.find((t) => t.id === u.postos![0])?.nome ?? '1 posto'}` : `${u.postos.length} postos`}</Etiqueta>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-2 text-slate-600">{u.ultimoLoginUtc ? formatarDataHora(u.ultimoLoginUtc) : '—'}</td>
@@ -219,6 +224,7 @@ export function PaginaUtilizadores() {
         <FormularioUtilizador
           utilizador={dialogo.tipo === 'editar' ? dialogo.utilizador : undefined}
           perfis={perfis}
+          terminais={terminais}
           aoFechar={() => setDialogo(null)}
           aoGuardar={async () => {
             setDialogo(null)

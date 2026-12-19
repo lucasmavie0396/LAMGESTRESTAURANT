@@ -7,7 +7,7 @@ import { api, ErroApi } from '../../api/cliente'
 import { Alerta, ErroCampo, Modal } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
-import type { PerfilResumo, UtilizadorResumo } from '../../types/api'
+import type { PerfilResumo, Terminal, UtilizadorResumo } from '../../types/api'
 import { erroPin, regraNomeUtilizador, regraPalavraPasse } from '../../utils/validacao'
 
 const esquemaBase = z.object({
@@ -24,11 +24,13 @@ type Dados = z.infer<typeof esquemaNovo>
 export function FormularioUtilizador({
   utilizador,
   perfis,
+  terminais = [],
   aoFechar,
   aoGuardar,
 }: {
   utilizador?: UtilizadorResumo
   perfis: PerfilResumo[]
+  terminais?: Terminal[]
   aoFechar: () => void
   aoGuardar: () => void
 }) {
@@ -36,6 +38,7 @@ export function FormularioUtilizador({
   const avisos = useAvisos()
   const { podeGravar } = useLigacao()
   const [erro, setErro] = useState<string | null>(null)
+  const [postos, setPostos] = useState<number[]>(utilizador?.postos ?? [])
   const { register, handleSubmit, formState, setError } = useForm<Dados>({
     // Na edição não há nome de utilizador nem palavra-passe; o esquema base chega.
     resolver: zodResolver(edicao ? (esquemaBase as unknown as typeof esquemaNovo) : esquemaNovo),
@@ -51,10 +54,10 @@ export function FormularioUtilizador({
     setErro(null)
     try {
       if (utilizador) {
-        await api.put(`/api/utilizadores/${utilizador.id}`, { nomeCompleto: d.nomeCompleto, perfis: d.perfis })
+        await api.put(`/api/utilizadores/${utilizador.id}`, { nomeCompleto: d.nomeCompleto, perfis: d.perfis, postos })
         avisos.sucesso('Utilizador actualizado.')
       } else {
-        await api.post('/api/utilizadores', d)
+        await api.post('/api/utilizadores', { ...d, postos })
         avisos.sucesso('Utilizador criado. Comunique-lhe a palavra-passe temporária.')
       }
       aoGuardar()
@@ -118,6 +121,24 @@ export function FormularioUtilizador({
           </div>
           <ErroCampo mensagem={formState.errors.perfis?.message} />
         </fieldset>
+        {terminais.length > 0 && (
+          <fieldset>
+            <legend className="rotulo">Postos onde aparece</legend>
+            <p className="mb-2 text-xs text-slate-500">
+              Só aparece e entra nos postos marcados e nos tablets ligados a eles. Sem nenhum marcado, em todos.
+              Quem gere o sistema (ex.: Administrador) entra sempre em qualquer posto.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {terminais.filter((t) => t.activo || postos.includes(t.id)).map((t) => (
+                <label key={t.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm hover:bg-slate-50">
+                  <input type="checkbox" className="h-4 w-4" checked={postos.includes(t.id)}
+                    onChange={() => setPostos((p) => (p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id]))} />
+                  <span translate="no">{t.nome}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
       </form>
     </Modal>
   )
