@@ -79,7 +79,13 @@ public record PedidoDto(
     int? TabelaPrecoId = null,
     string? TabelaPreco = null,
     /// <summary>Preenchido nos pedidos fechados como consumo interno (e mantido se o consumo for anulado).</summary>
-    ConsumoInternoDto? Consumo = null);
+    ConsumoInternoDto? Consumo = null,
+    /// <summary>0 = a conta da mesa; 1, 2… = conta separada que continua na mesa.</summary>
+    int ContaMesa = 0,
+    /// <summary>Pedido pago de onde vieram estes produtos devolvidos (estorno parcial).</summary>
+    string? PedidoOrigemNumero = null,
+    /// <summary>Valor já devolvido deste pedido em estornos parciais.</summary>
+    decimal Devolvido = 0m);
 
 public record PedidoResumo(
     int Id,
@@ -99,7 +105,11 @@ public record PedidoResumo(
     DateTime CriadoEmUtc,
     string? NomeEntrega = null,
     /// <summary>Observações da conta (ex.: «Separada da mesa 5 (conta P-12)»).</summary>
-    string? Observacoes = null);
+    string? Observacoes = null,
+    /// <summary>0 = a conta da mesa; 1, 2… = conta separada que continua na mesa.</summary>
+    int ContaMesa = 0,
+    /// <summary>Versão lida (para mover ou juntar contas sem as abrir uma a uma).</summary>
+    byte[]? RowVersion = null);
 
 public record NovoItem(
     [Range(1, int.MaxValue, ErrorMessage = "Produto inválido.")] int ProdutoId,
@@ -166,9 +176,30 @@ public record AplicarDesconto(
         ErrorMessage = "A percentagem deve estar entre 0 e 100.")] decimal? Percentagem,
     byte[]? RowVersion);
 
-public record TransferirMesa([Range(1, int.MaxValue, ErrorMessage = "Seleccione a mesa de destino.")] int MesaDestinoId, [StringLength(1000)] string? Motivo, byte[]? RowVersion);
+/// <summary>
+/// Passar esta conta para outra mesa. <see cref="ManterSeparada"/>: com a mesa de destino ocupada, entra lá como mais uma conta
+/// separada (sem isto, a mesa de destino tem de estar livre; para ficar numa só conta usa-se «Juntar»).
+/// </summary>
+public record TransferirMesa([Range(1, int.MaxValue, ErrorMessage = "Seleccione a mesa de destino.")] int MesaDestinoId, [StringLength(1000)] string? Motivo, byte[]? RowVersion,
+    bool ManterSeparada = false);
 
-/// <summary>Juntar a conta (pedido de mesa sem pagamentos) à conta aberta de outra mesa; versões lidas das duas contas.</summary>
+/// <summary>Conta aberta e a versão lida dela.</summary>
+public record VersaoConta([Range(1, int.MaxValue, ErrorMessage = "Conta inválida.")] int PedidoId, byte[]? RowVersion);
+
+/// <summary>
+/// Mesa inteira (todas as contas abertas) para outra mesa. Com <see cref="PedidoDestinoId"/>, ficam todas numa só conta (a indicada, da mesa
+/// de destino); sem ele, as contas continuam separadas na mesa de destino. <see cref="Contas"/>: todas as contas da mesa de origem, com a versão lida.
+/// </summary>
+public record MoverMesa(
+    [Range(1, int.MaxValue, ErrorMessage = "Seleccione a mesa de origem.")] int MesaOrigemId,
+    [Range(1, int.MaxValue, ErrorMessage = "Seleccione a mesa de destino.")] int MesaDestinoId,
+    [Required(ErrorMessage = "Indique as contas da mesa.")]
+    [MinLength(1, ErrorMessage = "Indique as contas da mesa.")] IReadOnlyList<VersaoConta> Contas,
+    int? PedidoDestinoId = null,
+    byte[]? RowVersionDestino = null,
+    [StringLength(1000)] string? Motivo = null);
+
+/// <summary>Juntar a conta (pedido de mesa sem pagamentos) a outra conta aberta, da mesma mesa ou de outra; versões lidas das duas contas.</summary>
 public record JuntarPedidos(
     [Range(1, int.MaxValue, ErrorMessage = "Escolha a conta de destino.")] int PedidoDestinoId,
     byte[]? RowVersion,
@@ -230,6 +261,23 @@ public record EstornarPedido(
     string Motivo,
     byte[]? RowVersion);
 
+/// <summary>Estorno parcial: produtos (ou parte da quantidade) que o cliente devolve de um pedido pago.</summary>
+public record DevolverProdutos(
+    [Range(1, int.MaxValue, ErrorMessage = "Sessão de caixa inválida.")] int SessaoCaixaId,
+    [Range(1, int.MaxValue, ErrorMessage = "Seleccione o método de reembolso.")] int MetodoPagamentoId,
+    [Required(ErrorMessage = "Indique o motivo.")]
+    [StringLength(1000, MinimumLength = 3, ErrorMessage = "O motivo deve ter entre 3 e 1000 caracteres.")]
+    string Motivo,
+    byte[]? RowVersion,
+    [Required(ErrorMessage = "Escolha os produtos a devolver.")]
+    [MinLength(1, ErrorMessage = "Escolha os produtos a devolver.")]
+    IReadOnlyList<LinhaSeparar> Linhas,
+    /// <summary>Falso quando o produto já não se aproveita (ex.: prato servido): o stock gasto não volta.</summary>
+    bool ReporStock = true);
+
+/// <summary>Pedido com o que ficou, número do pedido de devolução, valor devolvido e nota de crédito.</summary>
+public record ResultadoDevolucao(PedidoDto Pedido, string Devolucao, decimal Valor, string? NotaCredito);
+
 // ---------- Recibo ----------
 
 public record ReciboLinha(string Produto, decimal Quantidade, decimal PrecoUnitario, decimal Total, string? Acompanhamentos = null);
@@ -262,8 +310,11 @@ public record LinhaSeparar(
         ErrorMessage = "A quantidade deve estar entre 0,001 e 999.")] decimal Quantidade);
 
 /// <summary>
-/// «Separar a conta»: os produtos escolhidos saem desta conta de mesa para uma conta à parte, sem mesa, para pagar já
-/// (<paramref name="MesaDestinoId"/> vazio), ou para outra mesa (livre: conta nova; ocupada: entram na conta dela).
+/// «Separar a conta» / «Mover»: os produtos escolhidos saem desta conta de mesa para
+/// uma conta separada que fica na mesma mesa (sem destino);
+/// uma conta aberta à escolha, da mesma mesa ou de outra (<paramref name="PedidoDestinoId"/>); ou
+/// outra mesa (<paramref name="MesaDestinoId"/>: livre, conta nova; ocupada, entram na conta dela ou, com
+/// <paramref name="NovaConta"/>, numa conta separada nova nessa mesa). <paramref name="Nome"/>: nome da conta nova.
 /// </summary>
 public record SepararConta(
     [Required(ErrorMessage = "Escolha os produtos a separar.")]
@@ -271,7 +322,10 @@ public record SepararConta(
     int? MesaDestinoId,
     [StringLength(1000)] string? Motivo,
     byte[]? RowVersion,
-    int? TerminalId = null);
+    int? TerminalId = null,
+    int? PedidoDestinoId = null,
+    bool NovaConta = false,
+    [StringLength(150, ErrorMessage = "O nome não pode exceder 150 caracteres.")] string? Nome = null);
 
 /// <summary>As duas contas depois de separar: a de origem (com o que ficou) e a que recebeu os produtos.</summary>
 public record ResultadoSeparacao(PedidoDto Origem, PedidoDto Destino);

@@ -79,6 +79,8 @@ export interface DocumentoComercial {
   resumoIva: { percentagem: number; base: number; iva: number; total: number }[]
   liquidacoes: { facturaId: number; facturaNumero: string; valor: number }[]
   relacionados: DocumentoRelacionado[]
+  /** Factura que deu baixa do stock ao ser emitida. */
+  stockBaixado?: boolean
   rowVersion: string
 }
 

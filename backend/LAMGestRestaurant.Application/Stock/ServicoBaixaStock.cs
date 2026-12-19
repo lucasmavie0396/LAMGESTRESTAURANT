@@ -1,5 +1,6 @@
 using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Domain.Comum;
+using LAMGestRestaurant.Domain.Facturacao;
 using LAMGestRestaurant.Domain.Sistema;
 using LAMGestRestaurant.Domain.Stock;
 using LAMGestRestaurant.Domain.Vendas;
@@ -19,6 +20,11 @@ namespace LAMGestRestaurant.Application.Stock;
 public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IUtilizadorActual actual, TimeProvider relogio, ArmazensAbate abate)
 {
     public const string OrigemPedidoItem = "PedidoItem";
+    /// <summary>Facturas emitidas fora do POS com «Dar baixa do stock».</summary>
+    public const string OrigemDocumentoLinha = "DocumentoLinha";
+
+    /// <summary>Produto que sai: a linha (do pedido ou da factura) fica como origem dos movimentos.</summary>
+    private sealed record LinhaBaixa(int Id, int ProdutoId, decimal Quantidade);
 
     public Task BaixarVendaAsync(Pedido pedido) => BaixarAsync(pedido, TipoMovimentoStock.SaidaVenda, $"Venda {pedido.Numero}");
 
@@ -33,7 +39,25 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
         if (pedido.StockBaixado)
             return custos;
 
-        var itens = pedido.Itens.Where(i => !i.Cancelado).ToList();
+        var itens = pedido.Itens.Where(i => !i.Cancelado).Select(i => new LinhaBaixa(i.Id, i.ProdutoId, i.Quantidade)).ToList();
+        custos = await BaixarLinhasAsync(itens, OrigemPedidoItem, tipo, motivo);
+        pedido.StockBaixado = true;
+        return custos;
+    }
+
+    /// <summary>Factura emitida fora do POS: a mesma baixa pela ficha técnica de cada produto (as linhas livres não mexem no stock).</summary>
+    public async Task BaixarFacturaAsync(Documento factura)
+    {
+        if (factura.StockBaixado)
+            return;
+        await BaixarLinhasAsync([.. factura.Linhas.Where(l => l.ProdutoId is not null).Select(l => new LinhaBaixa(l.Id, l.ProdutoId!.Value, l.Quantidade))],
+            OrigemDocumentoLinha, TipoMovimentoStock.SaidaVenda, $"Factura {factura.Numero}");
+        factura.StockBaixado = true;
+    }
+
+    private async Task<Dictionary<int, decimal>> BaixarLinhasAsync(List<LinhaBaixa> itens, string origem, TipoMovimentoStock tipo, string motivo)
+    {
+        var custos = new Dictionary<int, decimal>();
         var produtoIds = itens.Select(i => i.ProdutoId).Distinct().ToList();
         // Produtos marcados «não controla stock» (ex.: serviços) não mexem no stock, mesmo que tenham ficha técnica.
         var receitas = await db.Receitas.AsNoTracking()
@@ -42,7 +66,7 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
             .Include(r => r.Itens).ThenInclude(i => i.Artigo).ThenInclude(a => a.UnidadeMedida)
             .ToDictionaryAsync(r => r.ProdutoId);
         // Acompanhamentos escolhidos (ex.: arroz, salada): gastam os artigos da opção, por cada unidade do prato.
-        var itemIds = itens.Select(i => i.Id).ToList();
+        var itemIds = origem == OrigemPedidoItem ? itens.Select(i => i.Id).ToList() : [];
         var acompanhamentos = (await db.PedidoItensAcompanhamentos.AsNoTracking()
                 .Where(a => itemIds.Contains(a.PedidoItemId))
                 .Include(a => a.OpcaoAcompanhamento).ThenInclude(o => o.Itens).ThenInclude(i => i.UnidadeMedida)
@@ -103,7 +127,7 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
                         Tipo = tipo,
                         Quantidade = -quantidade,
                         CustoUnitario = artigo.CustoMedio,
-                        OrigemTipo = OrigemPedidoItem,
+                        OrigemTipo = origem,
                         OrigemId = item.Id,
                         Motivo = motivo,
                         UtilizadorId = actual.Id,
@@ -112,37 +136,52 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
                 }
             }
         }
-        pedido.StockBaixado = true;
         return custos;
     }
 
     /// <summary>
     /// Estorno de uma venda: cada saída de venda dos itens do pedido gera uma entrada de sinal contrário
     /// (EstornoVenda, mesma origem) e repõe o saldo. Os movimentos originais nunca são alterados.
+    /// Com estornos parciais, a saída está toda na linha vendida: cada linha devolvida (ItemOrigemId) repõe a sua parte e a
+    /// vendida só o que ainda lhe resta. Os itens têm de estar gravados.
     /// </summary>
     public async Task EstornarVendaAsync(Pedido pedido, string motivo)
     {
         if (!pedido.StockBaixado)
             return;
-        var itens = pedido.Itens.Select(i => (int?)i.Id).ToList();
+        // Linha onde está a saída: a própria ou, na parte devolvida, a linha vendida.
+        var itens = pedido.Itens.Select(i => (int?)(i.ItemOrigemId ?? i.Id)).Distinct().ToList();
+        var partes = (await db.PedidoItens.AsNoTracking().Where(i => itens.Contains(i.ItemOrigemId))
+                .Select(i => new { Origem = i.ItemOrigemId!.Value, i.Quantidade }).ToListAsync())
+            .GroupBy(x => x.Origem).ToDictionary(g => g.Key, g => g.Select(x => x.Quantidade).ToList());
+        var emVigor = partes.Count == 0 ? [] : await db.PedidoItens.AsNoTracking().Where(i => itens.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Quantidade);
         var saidas = await db.MovimentosStock.AsNoTracking()
             .Where(m => (m.Tipo == TipoMovimentoStock.SaidaVenda || m.Tipo == TipoMovimentoStock.ConsumoInterno)
                         && m.OrigemTipo == OrigemPedidoItem && itens.Contains(m.OrigemId))
             .ToListAsync();
         var agora = relogio.GetUtcNow().UtcDateTime;
-        foreach (var saida in saidas)
+        foreach (var (saida, item) in pedido.Itens.SelectMany(i => saidas.Where(s => s.OrigemId == (i.ItemOrigemId ?? i.Id)).Select(s => (s, i))))
         {
+            var quantidade = -saida.Quantidade; // a saída é negativa
+            if (partes.TryGetValue(saida.OrigemId!.Value, out var devolvidas))
+            {
+                var total = emVigor[saida.OrigemId.Value] + devolvidas.Sum();
+                quantidade = item.ItemOrigemId is null
+                    ? quantidade - devolvidas.Sum(q => Parte(quantidade, q, total))
+                    : Parte(quantidade, item.Quantidade, total);
+            }
+            if (quantidade <= 0) continue;
             var saldo = await db.StockSaldos.FirstAsync(s => s.ArtigoId == saida.ArtigoId && s.ArmazemId == saida.ArmazemId);
-            saldo.Quantidade -= saida.Quantidade; // a saída é negativa: repõe
+            saldo.Quantidade += quantidade;
             db.MovimentosStock.Add(new MovimentoStock
             {
                 ArtigoId = saida.ArtigoId,
                 ArmazemId = saida.ArmazemId,
                 Tipo = saida.Tipo == TipoMovimentoStock.ConsumoInterno ? TipoMovimentoStock.EstornoConsumo : TipoMovimentoStock.EstornoVenda,
-                Quantidade = -saida.Quantidade,
+                Quantidade = quantidade,
                 CustoUnitario = saida.CustoUnitario,
                 OrigemTipo = OrigemPedidoItem,
-                OrigemId = saida.OrigemId,
+                OrigemId = item.Id,
                 Motivo = saida.Tipo == TipoMovimentoStock.ConsumoInterno ? $"Consumo interno anulado {pedido.Numero}: {motivo}" : $"Estorno {pedido.Numero}: {motivo}",
                 UtilizadorId = actual.Id,
                 DataUtc = agora,
@@ -150,6 +189,39 @@ public class ServicoBaixaStock(IAppDbContext db, ConfiguracoesSistema config, IU
         }
         pedido.StockBaixado = false;
     }
+
+    /// <summary>
+    /// Nota de crédito com reposição: volta a entrar a parte creditada de cada saída da factura; quando a linha fica toda creditada,
+    /// entra o que resta (sem diferenças de arredondamento). As linhas da nota têm de estar gravadas.
+    /// </summary>
+    public async Task ReporNotaCreditoAsync(Documento factura, Documento nota)
+    {
+        var origens = nota.Linhas.Select(l => l.LinhaOrigemId).ToList();
+        var saidas = await db.MovimentosStock.AsNoTracking()
+            .Where(m => m.Tipo == TipoMovimentoStock.SaidaVenda && m.OrigemTipo == OrigemDocumentoLinha && origens.Contains(m.OrigemId)).ToListAsync();
+        var anteriores = await db.DocumentoLinhas.AsNoTracking().Where(l => origens.Contains(l.LinhaOrigemId) && l.DocumentoId != nota.Id && l.Documento.Estado == EstadoDocumento.Emitido)
+            .Select(l => new { l.LinhaOrigemId, l.Quantidade }).ToListAsync();
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        foreach (var (linha, saida) in nota.Linhas.SelectMany(l => saidas.Where(s => s.OrigemId == l.LinhaOrigemId).Select(s => (l, s))))
+        {
+            var total = factura.Linhas.First(l => l.Id == linha.LinhaOrigemId).Quantidade;
+            var ja = anteriores.Where(a => a.LinhaOrigemId == linha.LinhaOrigemId).Select(a => a.Quantidade).ToList();
+            var quantidade = ja.Sum() + linha.Quantidade == total
+                ? -saida.Quantidade - ja.Sum(q => Parte(-saida.Quantidade, q, total))
+                : Parte(-saida.Quantidade, linha.Quantidade, total);
+            if (quantidade <= 0) continue;
+            var saldo = await db.StockSaldos.FirstAsync(s => s.ArtigoId == saida.ArtigoId && s.ArmazemId == saida.ArmazemId);
+            saldo.Quantidade += quantidade;
+            db.MovimentosStock.Add(new MovimentoStock
+            {
+                ArtigoId = saida.ArtigoId, ArmazemId = saida.ArmazemId, Tipo = TipoMovimentoStock.EstornoVenda, Quantidade = quantidade,
+                CustoUnitario = saida.CustoUnitario, OrigemTipo = OrigemDocumentoLinha, OrigemId = linha.Id,
+                Motivo = $"Nota de crédito {nota.Numero} da factura {factura.Numero}", UtilizadorId = actual.Id, DataUtc = agora,
+            });
+        }
+    }
+
+    private static decimal Parte(decimal saida, decimal quantidade, decimal total) => decimal.Round(saida * quantidade / total, 3, MidpointRounding.AwayFromZero);
 
     /// <summary>Quantidade da linha da receita convertida para a unidade de stock do artigo.</summary>
     private static decimal Converter(decimal quantidade, UnidadeMedida unidade, Artigo artigo)

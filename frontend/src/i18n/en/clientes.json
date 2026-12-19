@@ -1,0 +1,34 @@
+{
+ "textos": {
+  "· consumos": "· purchases",
+  "· em dívida": "· owed",
+  "· outros": "· other",
+  "· posição global": "· overall position",
+  "· recargas": "· top-ups",
+  "· saldo final": "· closing balance",
+  "Adiantamentos (Cartões Evento)": "Prepayments (Event Cards)",
+  "Ajustar pontos": "Adjust points",
+  "Associar cartão": "Link card",
+  "Cartão de fidelidade": "Loyalty card",
+  "Cliente activado.": "Customer activated.",
+  "Cliente actualizado.": "Customer updated.",
+  "Cliente criado.": "Customer created.",
+  "Cliente desactivado.": "Customer deactivated.",
+  "Conta corrente": "Account statement",
+  "factura(s)": "invoice(s)",
+  "Lista limitada: escolha um período mais curto.": "List limited: choose a shorter period.",
+  "Nome, telefone, NUIT ou cartão…": "Name, phone, NUIT or card…",
+  "O cliente ainda não tem cartões. Registe um cartão novo para ele ou associe um cartão que ele já tenha; as recargas ficam como adiantamento e os consumos abatem.": "The customer has no cards yet. Register a new card for them or link a card they already have; top-ups are kept as prepayment and purchases are deducted.",
+  "Observações (ex.: alergias, preferências)": "Notes (e.g.: allergies, preferences)",
+  "Pontos ajustados.": "Points adjusted.",
+  "Saldo por consumir": "Balance to spend",
+  "Sem facturas por pagar.": "No invoices to pay.",
+  "Sem movimentos nestas datas.": "No movements on these dates.",
+  "Sem movimentos. Os pontos são ganhos ao pagar pedidos com o cliente associado, se a fidelização estiver activa nas Configurações.": "No movements. Points are earned when paying orders with the customer linked, if loyalty is active in Settings.",
+  "últ. mov.": "last mov.",
+  "Últimos pedidos": "Latest orders"
+ },
+ "modelos": {
+  "· cartão {0}": "· card {0}"
+ }
+}

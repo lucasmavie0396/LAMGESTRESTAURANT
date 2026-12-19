@@ -2441,6 +2441,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<int?>("SessaoCaixaId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("StockBaixado")
+                        .HasColumnType("bit");
+
                     b.Property<decimal>("Subtotal")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -4135,6 +4138,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<int?>("ConsumoRegistadoPorId")
                         .HasColumnType("int");
 
+                    b.Property<int>("ContaMesa")
+                        .HasColumnType("int");
+
                     b.Property<string>("ContactoEntrega")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -4209,6 +4215,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<string>("Observacoes")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("PedidoOrigemId")
+                        .HasColumnType("int");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -4286,13 +4295,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .IsUnique()
                         .HasFilter("[IdempotencyKey] IS NOT NULL");
 
-                    b.HasIndex("MesaId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Pedidos_MesaAberta")
-                        .HasFilter("[MesaId] IS NOT NULL AND [Estado] = 'Aberto'");
-
                     b.HasIndex("Numero")
                         .IsUnique();
+
+                    b.HasIndex("PedidoOrigemId")
+                        .HasFilter("[PedidoOrigemId] IS NOT NULL");
 
                     b.HasIndex("SessaoCaixaId");
 
@@ -4303,6 +4310,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasIndex("ZonaId");
 
                     b.HasIndex("Estado", "Tipo");
+
+                    b.HasIndex("MesaId", "ContaMesa")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Pedidos_MesaAberta")
+                        .HasFilter("[MesaId] IS NOT NULL AND [Estado] = 'Aberto'");
 
                     b.HasIndex("MesaId", "Estado");
 
@@ -4414,6 +4426,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<int?>("ItemOrigemId")
+                        .HasColumnType("int");
+
                     b.Property<string>("MotivoCancelamento")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -4490,6 +4505,9 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasIndex("CanceladoPorId");
 
                     b.HasIndex("CriadoPorId");
+
+                    b.HasIndex("ItemOrigemId")
+                        .HasFilter("[ItemOrigemId] IS NOT NULL");
 
                     b.HasIndex("ProdutoId");
 
@@ -6183,6 +6201,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .WithMany()
                         .HasForeignKey("MesaId");
 
+                    b.HasOne("LAMGestRestaurant.Domain.Vendas.Pedido", null)
+                        .WithMany()
+                        .HasForeignKey("PedidoOrigemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("LAMGestRestaurant.Domain.Caixa.SessaoCaixa", "SessaoCaixa")
                         .WithMany()
                         .HasForeignKey("SessaoCaixaId");
@@ -6254,6 +6277,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasForeignKey("CriadoPorId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("LAMGestRestaurant.Domain.Vendas.PedidoItem", "ItemOrigem")
+                        .WithMany()
+                        .HasForeignKey("ItemOrigemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("LAMGestRestaurant.Domain.Vendas.Pedido", "Pedido")
                         .WithMany("Itens")
                         .HasForeignKey("PedidoId")
@@ -6270,6 +6298,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .WithMany()
                         .HasForeignKey("PromocaoId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ItemOrigem");
 
                     b.Navigation("Pedido");
 

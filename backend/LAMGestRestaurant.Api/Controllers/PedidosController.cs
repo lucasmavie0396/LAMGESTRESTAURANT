@@ -102,14 +102,21 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     [ExigePermissao(Permissoes.PosTransferirMesa)]
     public Task<PedidoDto> Transferir(int id, TransferirMesa dados) => pedidos.TransferirMesaAsync(id, dados);
 
-    /// <summary>Junta esta conta (mesa, sem pagamentos) à conta aberta de outra mesa; esta fica «Junto» e a mesa livre.</summary>
-    [HttpPost("{id:int}/juntar")]
+    /// <summary>Mesa inteira (todas as contas abertas) para outra mesa: as contas continuam separadas ou juntam-se a uma conta dela.</summary>
+    [HttpPost("mover-mesa")]
     [ExigePermissao(Permissoes.PosTransferirMesa)]
+    public Task<PedidoDto> MoverMesa(MoverMesa dados) => pedidos.MoverMesaAsync(dados);
+
+    /// <summary>
+    /// Junta esta conta (mesa, sem pagamentos) a outra conta aberta; esta fica «Junto». Entre mesas diferentes exige transferir mesas (verificado no serviço).
+    /// </summary>
+    [HttpPost("{id:int}/juntar")]
+    [ExigePermissao(Permissoes.PosUsar)]
     public Task<PedidoDto> Juntar(int id, JuntarPedidos dados) => pedidos.JuntarAsync(id, dados);
 
     /// <summary>
-    /// «Separar a conta»: produtos escolhidos (ou parte da quantidade) passam para uma conta à parte, sem mesa, para pagar já,
-    /// ou para outra mesa (exige transferir mesas). Reenvios com o mesmo Idempotency-Key não criam outra conta.
+    /// «Separar a conta»: produtos escolhidos (ou parte da quantidade) passam para uma conta separada na mesma mesa,
+    /// para outra conta aberta ou para outra mesa (exige transferir mesas). Reenvios com o mesmo Idempotency-Key não criam outra conta.
     /// </summary>
     [HttpPost("{id:int}/separar")]
     [ExigePermissao(Permissoes.PosUsar)]
@@ -166,6 +173,15 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
     [HttpPost("{id:int}/estornar")]
     [ExigePermissao(Permissoes.PagamentosAnular)]
     public Task<PedidoDto> Estornar(int id, EstornarPedido dados) => pagamentos.EstornarAsync(id, dados);
+
+    /// <summary>Estorno parcial: devolve alguns produtos do pedido pago. Reenvios com o mesmo Idempotency-Key não devolvem duas vezes.</summary>
+    [HttpPost("{id:int}/devolver")]
+    [ExigePermissao(Permissoes.PagamentosAnular)]
+    public async Task<ActionResult<ResultadoDevolucao>> Devolver(int id, DevolverProdutos dados, [FromHeader(Name = CabecalhoIdempotencia)] string? chave)
+    {
+        var (resultado, criado) = await pagamentos.DevolverAsync(id, dados, chave);
+        return criado ? StatusCode(StatusCodes.Status201Created, resultado) : Ok(resultado);
+    }
 
     [HttpGet("{id:int}/recibo")]
     [ExigeAlgumaPermissao(Permissoes.PagamentosRegistar, Permissoes.PosUsar, Permissoes.RelatoriosVendas)]

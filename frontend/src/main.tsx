@@ -17,7 +17,7 @@ ligarReporteGlobal()
 const raiz = createRoot(document.getElementById('root')!)
 // Em Inglês, o dicionário carrega antes de desenhar (em Português não se carrega nada).
 const idioma = idiomaActual === 'en'
-  ? import('./i18n/en.json').then((m) => { ligarTradutor(m.default) }).catch(() => undefined)
+  ? import('./i18n/en').then((m) => { ligarTradutor(m.default) }).catch(() => undefined)
   : Promise.resolve()
 void idioma.then(arrancar)
 

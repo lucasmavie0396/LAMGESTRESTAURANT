@@ -78,7 +78,7 @@ Resultado: relatórios rápidos com um ano de dados; carga inicial menor; códig
 Item **12**: lista do anexo, desenvolvida em [VERIFICACAO_RESTAURANTE.md](VERIFICACAO_RESTAURANTE.md) (passos, resultado esperado e a tarefa que cada verificação fecha). A visita é feita no restaurante, com o equipamento real.
 
 ### Funcionalidades em falta (backlog, depois das fases 1–2)
-Estorno parcial; separar a conta por produto; resgate de pontos; facturas fora do POS com baixa de stock; nota de débito e guia de remessa; exportação `.xlsx`; reserva que ocupa a mesa; app do PDA em inglês; versão iPhone.
+Resgate de pontos; nota de débito e guia de remessa (depois da confirmação do contabilista); reserva que ocupa a mesa; app do PDA em inglês; versão iPhone.
 
 ## Medição dos relatórios com um ano de dados (Fase 4)
 Teste `VolumeRelatoriosTests` (só a pedido: `$env:LAMGEST_TESTES_VOLUME = "1"; dotnet test --filter VolumeRelatorios`): 54 750 vendas DEMO, 191 563 linhas e 220 334 movimentos de stock numa base de testes, na máquina de desenvolvimento. Tempo de cada pedido à API (segunda vez, com a cache do SQL Server):

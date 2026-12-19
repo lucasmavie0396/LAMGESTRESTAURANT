@@ -30,6 +30,7 @@ public class ServicoDocumentos(
     ConfiguracoesSistema config,
     IConsultaUtilizadores utilizadores,
     Caixa.ServicoCaixa caixa,
+    Stock.ServicoBaixaStock stock,
     TimeProvider relogio)
 {
     public const string CodigoFacturaCredito = "FACTURA_CREDITO";
@@ -111,6 +112,31 @@ public class ServicoDocumentos(
         return await ConstruirNotaCreditoAsync(vd, linhas, creditado, motivo, agora);
     }
 
+    /// <summary>
+    /// Nota de crédito dos produtos devolvidos (estorno parcial). Cada produto indica a sua posição na VD (os produtos do pedido
+    /// pela ordem em que foram lançados) e tem de conferir com ela. «ValorAntes»: o que cada linha da VD ainda valia, pela mesma ordem.
+    /// </summary>
+    internal async Task<(Documento Nota, IReadOnlyList<decimal> ValorAntes)> CreditarProdutosAsync(int pedidoId,
+        IReadOnlyList<(int Ordem, int ProdutoId, decimal EmVigor, decimal Quantidade)> produtos, int totalProdutos, string motivo, DateTime agora)
+    {
+        var vd = await db.Documentos.Include(d => d.Linhas)
+                     .FirstOrDefaultAsync(d => d.PedidoId == pedidoId && d.Tipo == TipoDocumento.VendaDinheiro && d.Estado == EstadoDocumento.Emitido)
+                 ?? throw new RegraNegocioException("Este pedido não tem venda a dinheiro (VD): só se pode estornar todo.");
+        var creditado = await CreditadoPorLinhaAsync(vd.Id);
+        var linhas = new List<(DocumentoLinha, decimal)>();
+        var antes = new List<decimal>();
+        foreach (var p in produtos)
+        {
+            var linha = vd.Linhas.FirstOrDefault(l => l.Ordem == p.Ordem);
+            if (linha is null || linha.ProdutoId != p.ProdutoId || vd.Linhas.Count(l => l.ProdutoId is not null) != totalProdutos
+                || linha.Quantidade - creditado.GetValueOrDefault(linha.Id).Quantidade != p.EmVigor)
+                throw new RegraNegocioException($"Os produtos do pedido não conferem com a venda a dinheiro {vd.Numero}: estorne o pedido todo.");
+            linhas.Add((linha, p.Quantidade));
+            antes.Add(linha.Total - creditado.GetValueOrDefault(linha.Id).Total);
+        }
+        return (await ConstruirNotaCreditoAsync(vd, linhas, creditado, motivo, agora), antes);
+    }
+
     /// <summary>VD do pedido (para imprimir o documento fiscal em vez do recibo interno), ou null.</summary>
     public Task<int?> VendaDinheiroDoPedidoAsync(int pedidoId, CancellationToken ct = default) =>
         db.Documentos.Where(d => d.PedidoId == pedidoId && (d.Tipo == TipoDocumento.VendaDinheiro || d.Tipo == TipoDocumento.Factura))
@@ -159,7 +185,8 @@ public class ServicoDocumentos(
             if (documento.Total <= 0)
                 throw new RegraNegocioException("O documento não tem valor.");
             db.Documentos.Add(documento);
-            await GravarAsync(documento, transacao, chave);
+            var baixarStock = tipo == TipoDocumento.Factura && dados.DarBaixaStock;
+            await GravarAsync(documento, transacao, chave, baixarStock ? new { BaixaStock = true } : null, baixarStock ? () => stock.BaixarFacturaAsync(documento) : null);
             id = documento.Id;
         }
         return (await ObterAsync(id), true);
@@ -201,7 +228,8 @@ public class ServicoDocumentos(
             CalculoDocumento.Totalizar(factura);
             cotacao.Estado = EstadoDocumento.Convertido;
             db.Documentos.Add(factura);
-            await GravarAsync(factura, transacao, chave, new { Cotacao = cotacao.Numero });
+            await GravarAsync(factura, transacao, chave, new { Cotacao = cotacao.Numero, BaixaStock = dados.DarBaixaStock },
+                dados.DarBaixaStock ? () => stock.BaixarFacturaAsync(factura) : null);
             id = factura.Id;
         }
         return (await ObterAsync(id), true);
@@ -382,7 +410,9 @@ public class ServicoDocumentos(
             if (origem.ValorPago + origem.ValorCreditado > origem.Total)
                 throw new RegraNegocioException($"A nota de crédito ({nota.Total:N2}) excede o valor em dívida da factura ({origem.Total - origem.ValorPago - origem.ValorCreditado + nota.Total:N2}). Anule primeiro o recibo do valor já pago.");
             nota.IdempotencyKey = chave;
-            await GravarAsync(nota, transacao, chave, new { Origem = origem.Numero, nota.Motivo });
+            var reporStock = dados.ReporStock && origem.StockBaixado;
+            await GravarAsync(nota, transacao, chave, new { Origem = origem.Numero, nota.Motivo, StockReposto = reporStock },
+                reporStock ? () => stock.ReporNotaCreditoAsync(origem, nota) : null);
             id = nota.Id;
         }
         return (await ObterAsync(id), true);
@@ -500,7 +530,7 @@ public class ServicoDocumentos(
             [.. CalculoDocumento.ResumoIva(d.Linhas).Select(r => new ResumoIvaDto(r.Percentagem, r.Base, r.Iva, r.Total))],
             [.. d.Liquidacoes.Select(l => new LiquidacaoDto(l.FacturaId, l.Factura.Numero, l.Valor))],
             [.. relacionados.OrderBy(r => r.EmitidoEmUtc)],
-            d.RowVersion);
+            d.RowVersion, d.StockBaixado);
     }
 
     /// <summary>Facturas em dívida do cliente (para emitir recibos), das mais antigas para as mais recentes.</summary>
@@ -597,7 +627,8 @@ public class ServicoDocumentos(
     }
 
     /// <summary>Grava o documento (dentro da transacção aberta pelo chamador) e regista a auditoria; um reenvio simultâneo com a mesma chave perde para o primeiro.</summary>
-    private async Task GravarAsync(Documento documento, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transacao, string chave, object? extra = null)
+    private async Task GravarAsync(Documento documento, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transacao, string chave, object? extra = null,
+        Func<Task>? depoisDeGravar = null)
     {
         try
         {
@@ -610,6 +641,9 @@ public class ServicoDocumentos(
                 throw new ConflitoException("Este documento já foi emitido (pedido repetido). Actualize a lista.");
             throw;
         }
+        // Stock: precisa dos números das linhas já gravadas; uma falha (ex.: stock insuficiente) desfaz o documento.
+        if (depoisDeGravar is not null)
+            await depoisDeGravar();
         auditoria.Registar("documento.emitir", "Documento", documento.Id,
             new { documento.Numero, documento.Tipo, documento.ClienteNome, documento.ClienteNuit, documento.Total, Detalhes = extra });
         await db.SaveChangesAsync();

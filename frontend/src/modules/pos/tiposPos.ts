@@ -21,7 +21,8 @@ export interface Rascunho {
 export type Dialogo =
   | { tipo: 'mesa' }
   | { tipo: 'transferir' }
-  | { tipo: 'separar' }
+  /** Com `item`: «Mover» só desse produto. */
+  | { tipo: 'separar'; item?: PedidoItem }
   | { tipo: 'passar-mesa' }
   | { tipo: 'entrega'; pedido: 'TakeAway' | 'Delivery' }
   | { tipo: 'observacoes'; item: PedidoItem }

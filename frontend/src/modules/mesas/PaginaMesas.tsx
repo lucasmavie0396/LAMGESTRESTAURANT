@@ -227,6 +227,7 @@ export function CartaoMesa({ mesa, agora, modoGestao, zonas, aoAlterar }: {
       </div>
       <span className="mt-1 text-sm font-medium">{mesa.activo ? estilo.rotulo : 'Inactiva'}</span>
       {mesa.pedidosAbertos > 0 && !deOutro && <span className="text-sm font-semibold tabular-nums">{formatarMoeda(mesa.totalAberto)}</span>}
+      {mesa.pedidosAbertos > 1 && <span className="text-sm">{mesa.pedidosAbertos} contas</span>}
       {mesa.nomeCliente && <span className="truncate text-sm font-semibold" data-testid="cliente-mesa" title="Cliente">{mesa.nomeCliente}</span>}
       {mesa.responsavel && (
         <span className="flex items-center gap-1 text-xs text-slate-700" data-testid="responsavel-mesa">

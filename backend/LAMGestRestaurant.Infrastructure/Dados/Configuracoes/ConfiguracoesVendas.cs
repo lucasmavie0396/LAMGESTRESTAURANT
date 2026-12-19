@@ -186,14 +186,16 @@ public class PedidoConfig : IEntityTypeConfiguration<Pedido>
         e.HasIndex(x => new { x.Estado, x.Tipo });
         e.HasIndex(x => new { x.MesaId, x.Estado });
         e.HasOne<Zona>().WithMany().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Restrict);
-        // Uma mesa só pode ter um pedido aberto (protege contra dois terminais a abrir a mesma mesa).
-        e.HasIndex(x => x.MesaId).IsUnique().HasFilter("[MesaId] IS NOT NULL AND [Estado] = 'Aberto'").HasDatabaseName("UX_Pedidos_MesaAberta");
+        // Uma mesa só pode ter um pedido aberto por conta (protege contra dois terminais a abrir a mesma mesa); as contas separadas têm números próprios.
+        e.HasIndex(x => new { x.MesaId, x.ContaMesa }).IsUnique().HasFilter("[MesaId] IS NOT NULL AND [Estado] = 'Aberto'").HasDatabaseName("UX_Pedidos_MesaAberta");
         e.HasIndex(x => x.CriadoEmUtc);
         e.HasIndex(x => x.FechadoEmUtc);
         // Relatórios de períodos longos (vendas, pagamentos, painel): pedidos pagos por data de fecho, sem ir à tabela.
         e.HasIndex([nameof(Pedido.Estado), nameof(Pedido.FechadoEmUtc)], "IX_Pedidos_Relatorios")
             .IncludeProperties(x => new { x.Total, x.Desconto, x.Impostos, x.TaxaEntrega, x.Tipo, x.CriadoPorId, x.GarcomId, x.TotalPago });
         e.HasIndex(x => x.SessaoCaixaId);
+        e.HasOne<Pedido>().WithMany().HasForeignKey(x => x.PedidoOrigemId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => x.PedidoOrigemId).HasFilter("[PedidoOrigemId] IS NOT NULL");
         e.HasIndex(x => x.ClienteId);
         e.HasOne(x => x.Garcom).WithMany().HasForeignKey(x => x.GarcomId);
         e.HasOne(x => x.Estafeta).WithMany().HasForeignKey(x => x.EstafetaId);
@@ -221,6 +223,8 @@ public class PedidoItemConfig : IEntityTypeConfiguration<PedidoItem>
         e.Property(x => x.Acompanhamentos).HasMaxLength(500);
         e.HasOne(x => x.Promocao).WithMany().HasForeignKey(x => x.PromocaoId).OnDelete(DeleteBehavior.Restrict);
         e.Property(x => x.PromocaoValor).HasPrecision(18, 2);
+        e.HasOne(x => x.ItemOrigem).WithMany().HasForeignKey(x => x.ItemOrigemId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => x.ItemOrigemId).HasFilter("[ItemOrigemId] IS NOT NULL");
         e.HasIndex(x => x.PromocaoId).HasFilter("[PromocaoId] IS NOT NULL");
         e.HasMany(x => x.OpcoesAcompanhamento).WithOne(x => x.PedidoItem).HasForeignKey(x => x.PedidoItemId);
         e.HasIndex(x => new { x.EstadoCozinha, x.EnviadoCozinhaEmUtc });

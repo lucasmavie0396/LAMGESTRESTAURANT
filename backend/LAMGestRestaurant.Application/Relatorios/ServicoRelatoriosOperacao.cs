@@ -204,6 +204,7 @@ public class ServicoRelatoriosOperacao(IAppDbContext db, ConfiguracoesSistema co
         var (inicio, fim) = await config.IntervaloUtcAsync(desde, ate);
         var pedidos = await db.Pedidos.AsNoTracking()
             .Where(p => (p.Tipo == TipoPedido.Delivery || p.Tipo == TipoPedido.TakeAway) && p.Estado != EstadoPedido.Descartado
+                        && p.PedidoOrigemId == null // as devoluções de produtos não são entregas
                         && p.CriadoEmUtc >= inicio && p.CriadoEmUtc < fim)
             .Select(p => new
             {

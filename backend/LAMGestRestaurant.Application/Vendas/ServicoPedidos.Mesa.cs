@@ -29,6 +29,10 @@ public partial class ServicoPedidos
         return await ObterAsync(id);
     }
 
+    /// <summary>
+    /// Passa esta conta para outra mesa. Livre: fica a conta dela; ocupada, só com «manter separada»: entra como mais uma conta separada.
+    /// A mesa de origem fica livre se não tiver outras contas abertas.
+    /// </summary>
     public async Task<PedidoDto> TransferirMesaAsync(int id, TransferirMesa dados)
     {
         if (!actual.TemPermissao(Permissoes.PosTransferirMesa))
@@ -40,22 +44,10 @@ public partial class ServicoPedidos
         if (origemId == dados.MesaDestinoId)
             throw new RegraNegocioException("A mesa de destino é a mesma.");
         var origem = await db.Mesas.FirstAsync(m => m.Id == origemId);
-        var destino = await PrepararMesaAsync(dados.MesaDestinoId, false);
-
-        destino.OcupadaDesdeUtc = origem.OcupadaDesdeUtc ?? Agora;
-        origem.Estado = EstadoMesa.Livre;
-        origem.OcupadaDesdeUtc = null;
-        pedido.MesaId = destino.Id;
-        pedido.ZonaId = destino.ZonaId;
-        // Os itens já lançados mantêm o preço da zona onde foram servidos; os novos usam a tabela da zona de destino.
-        pedido.TabelaPrecoId = await TabelaDaZonaAsync(destino.ZonaId);
-        db.TransferenciasMesa.Add(new TransferenciaMesa
-        {
-            PedidoId = id, MesaOrigemId = origem.Id, MesaDestinoId = destino.Id,
-            Motivo = Limpar(dados.Motivo), UtilizadorId = actual.Id!.Value, DataUtc = Agora,
-        });
-        Historico(pedido, "transferir-mesa", origem.Nome, destino.Nome, Limpar(dados.Motivo));
-        auditoria.Registar("pedido.transferir-mesa", "Pedido", id, new { pedido.Numero, De = origem.Nome, Para = destino.Nome });
+        var (destino, proxima) = await MesaDestinoAsync(dados.MesaDestinoId, dados.ManterSeparada);
+        if (proxima == 0) destino.OcupadaDesdeUtc = origem.OcupadaDesdeUtc ?? Agora;
+        await LibertarMesaAsync(pedido);
+        await PassarParaMesaAsync(pedido, origem, destino, proxima, Limpar(dados.Motivo));
         try
         {
             await db.SaveChangesAsync();
@@ -65,31 +57,150 @@ public partial class ServicoPedidos
             throw new ConflitoException($"A mesa {destino.Nome} já tem um pedido aberto.");
         }
         await transacao.CommitAsync();
+        AvisarMudancaMesa(id, ItensNaCozinha(pedido.Itens), origem.Nome, destino.Nome);
         await notificador.PedidoAlteradoAsync(id, true);
         await notificador.MesasAlteradasAsync();
         return await ObterAsync(id);
     }
 
     /// <summary>
+    /// Mesa inteira para outra mesa: todas as contas abertas, que continuam separadas no destino ou se juntam todas a uma conta dele
+    /// (nesse caso, nenhuma pode ter pagamentos). Tudo ou nada; a lista de contas tem de ser a que está na mesa.
+    /// </summary>
+    public async Task<PedidoDto> MoverMesaAsync(MoverMesa dados)
+    {
+        if (!actual.TemPermissao(Permissoes.PosTransferirMesa))
+            throw new AcessoNegadoException("Não tem permissão para transferir pedidos entre mesas.");
+        if (dados.MesaOrigemId == dados.MesaDestinoId)
+            throw new RegraNegocioException("A mesa de destino é a mesma.");
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        var origem = await db.Mesas.FirstOrDefaultAsync(m => m.Id == dados.MesaOrigemId) ?? throw new RegraNegocioException("Mesa inexistente.");
+        var abertas = await db.Pedidos.Where(p => p.MesaId == origem.Id && p.Estado == EstadoPedido.Aberto).OrderBy(p => p.ContaMesa).Select(p => p.Id).ToListAsync();
+        if (abertas.Count == 0)
+            throw new RegraNegocioException($"A mesa {origem.Nome} já não tem conta aberta.");
+        if (dados.Contas.Count != abertas.Count || abertas.Any(a => dados.Contas.All(c => c.PedidoId != a)))
+            throw new ConflitoException($"As contas da mesa {origem.Nome} mudaram entretanto. Actualize e tente de novo.");
+        var contas = new List<Pedido>();
+        foreach (var id in abertas)
+            contas.Add(await CarregarAbertoAsync(id, dados.Contas.First(c => c.PedidoId == id).RowVersion));
+        var naCozinha = contas.ToDictionary(c => c.Id, c => ItensNaCozinha(c.Itens));
+        var motivo = Limpar(dados.Motivo);
+
+        Mesa destino;
+        Pedido? juntarA = null;
+        if (dados.PedidoDestinoId is int destinoId)
+        {
+            juntarA = await CarregarAbertoAsync(destinoId, dados.RowVersionDestino);
+            if (juntarA.MesaId != dados.MesaDestinoId)
+                throw new ConflitoException("A conta de destino já não está nessa mesa. Actualize e tente de novo.");
+            destino = await db.Mesas.FirstAsync(m => m.Id == dados.MesaDestinoId);
+            foreach (var conta in contas)
+                await JuntarInternoAsync(conta, juntarA, origem.Nome, destino.Nome, motivo);
+        }
+        else
+        {
+            (destino, var proxima) = await MesaDestinoAsync(dados.MesaDestinoId, manterSeparada: true);
+            if (proxima == 0) destino.OcupadaDesdeUtc = origem.OcupadaDesdeUtc ?? Agora;
+            foreach (var conta in contas)
+                await PassarParaMesaAsync(conta, origem, destino, proxima++, motivo);
+        }
+        origem.Estado = EstadoMesa.Livre;
+        origem.OcupadaDesdeUtc = null;
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException)
+        {
+            throw new ConflitoException($"A mesa {destino.Nome} mudou entretanto. Actualize e tente de novo.");
+        }
+        await transacao.CommitAsync();
+        foreach (var (id, itens) in naCozinha)
+            AvisarMudancaMesa(juntarA?.Id ?? id, itens, origem.Nome, destino.Nome);
+        foreach (var conta in contas)
+            await notificador.PedidoAlteradoAsync(conta.Id, true);
+        if (juntarA is not null) await notificador.PedidoAlteradoAsync(juntarA.Id, true);
+        await notificador.MesasAlteradasAsync();
+        return await ObterAsync(juntarA?.Id ?? contas[0].Id);
+    }
+
+    /// <summary>Mesa de destino pronta a receber uma conta e o número que ela leva (0 = mesa livre, que fica ocupada).</summary>
+    private async Task<(Mesa Mesa, int Conta)> MesaDestinoAsync(int mesaId, bool manterSeparada)
+    {
+        var abertas = await db.Pedidos.AsNoTracking().Where(p => p.MesaId == mesaId && p.Estado == EstadoPedido.Aberto).ToListAsync();
+        if (abertas.Count == 0 || !manterSeparada)
+            return (await PrepararMesaAsync(mesaId, false), 0);
+        foreach (var aberta in abertas)
+            await GarantirAcessoMesaAsync(aberta);
+        var mesa = await db.Mesas.FirstAsync(m => m.Id == mesaId);
+        // Toca na mesa: outra alteração ao mesmo tempo (ex.: a última conta dela a ser paga) dá conflito em vez de a deixar livre com contas.
+        mesa.AlteradoEmUtc = Agora;
+        return (mesa, abertas.Max(p => p.ContaMesa) + 1);
+    }
+
+    private async Task PassarParaMesaAsync(Pedido pedido, Mesa origem, Mesa destino, int conta, string? motivo)
+    {
+        pedido.MesaId = destino.Id;
+        pedido.ContaMesa = conta;
+        pedido.ZonaId = destino.ZonaId;
+        // Os itens já lançados mantêm o preço da zona onde foram servidos; os novos usam a tabela da zona de destino.
+        pedido.TabelaPrecoId = await TabelaDaZonaAsync(destino.ZonaId);
+        db.TransferenciasMesa.Add(new TransferenciaMesa
+        {
+            PedidoId = pedido.Id, MesaOrigemId = origem.Id, MesaDestinoId = destino.Id,
+            Motivo = motivo, UtilizadorId = actual.Id!.Value, DataUtc = Agora,
+        });
+        Historico(pedido, "transferir-mesa", origem.Nome, destino.Nome, motivo);
+        auditoria.Registar("pedido.transferir-mesa", "Pedido", pedido.Id, new { pedido.Numero, De = origem.Nome, Para = destino.Nome, Separada = conta > 0 });
+    }
+
+    /// <summary>Produtos ainda na cozinha (enviados e por entregar): são os que precisam de aviso quando mudam de mesa.</summary>
+    private static List<PedidoItem> ItensNaCozinha(IEnumerable<PedidoItem> itens) => [.. itens.Where(i => !i.Cancelado && i.EnviaCozinha
+        && i.EstadoCozinha is EstadoItemCozinha.Pendente or EstadoItemCozinha.EmPreparacao or EstadoItemCozinha.Pronto)];
+
+    /// <summary>Talão «MUDOU DE MESA» nos centros de produção (depois de gravado).</summary>
+    private void AvisarMudancaMesa(int pedidoId, List<PedidoItem> itens, string de, string para)
+    {
+        if (itens.Count > 0)
+            impressao.Enfileirar(new Impressao.ImprimirTaloes(pedidoId, [.. itens.Select(i => i.Id)], Impressao.TipoTalao.MudancaMesa, $"Da mesa {de} para a mesa {para}"));
+    }
+
+    /// <summary>
     /// «Juntar contas»: os produtos da conta <paramref name="id"/> (todos, também os cancelados, para o histórico ficar junto) passam
-    /// para a conta aberta de outra mesa, com o desconto da conta e as pessoas. A conta de origem fica «Junto» (não se apaga, não é
-    /// venda nem anulação) e a mesa fica livre. Recusa contas com pagamentos (receba ou anule primeiro).
+    /// para outra conta aberta, da mesma mesa ou de outra (exige transferir mesas), com o desconto da conta e as pessoas. A conta de
+    /// origem fica «Junto» (não se apaga, não é venda nem anulação) e a mesa dela fica livre se não tiver outras contas. Recusa contas
+    /// com pagamentos (receba ou anule primeiro).
     /// </summary>
     public async Task<PedidoDto> JuntarAsync(int id, JuntarPedidos dados)
     {
-        if (!actual.TemPermissao(Permissoes.PosTransferirMesa))
-            throw new AcessoNegadoException("Não tem permissão para juntar contas de mesas.");
         if (id == dados.PedidoDestinoId)
-            throw new RegraNegocioException("Escolha a conta de outra mesa.");
+            throw new RegraNegocioException("Escolha outra conta.");
         await using var transacao = await db.Database.BeginTransactionAsync();
         var origem = await CarregarAbertoAsync(id, dados.RowVersion);
         var destino = await CarregarAbertoAsync(dados.PedidoDestinoId, dados.RowVersionDestino);
         if (origem.Tipo != TipoPedido.Mesa || destino.Tipo != TipoPedido.Mesa || origem.MesaId is null || destino.MesaId is null)
             throw new RegraNegocioException("Só se juntam contas de mesas.");
+        if (origem.MesaId != destino.MesaId && !actual.TemPermissao(Permissoes.PosTransferirMesa))
+            throw new AcessoNegadoException("Não tem permissão para juntar contas de mesas.");
         var nomes = await db.Mesas.Where(m => m.Id == origem.MesaId || m.Id == destino.MesaId).ToDictionaryAsync(m => m.Id, m => m.Nome);
         var (mesaOrigem, mesaDestino) = (nomes[origem.MesaId.Value], nomes[destino.MesaId.Value]);
-        if (await db.Pagamentos.AnyAsync(p => p.PedidoId == id && p.Estado == EstadoPagamento.Valido))
-            throw new RegraNegocioException($"A conta da mesa {mesaOrigem} tem pagamentos registados: receba o resto ou anule-os antes de a juntar.");
+        var naCozinha = ItensNaCozinha(origem.Itens);
+        await LibertarMesaAsync(origem);
+        await JuntarInternoAsync(origem, destino, mesaOrigem, mesaDestino, Limpar(dados.Motivo));
+        await db.SaveChangesAsync();
+        await transacao.CommitAsync();
+        if (origem.MesaId != destino.MesaId) AvisarMudancaMesa(destino.Id, naCozinha, mesaOrigem, mesaDestino);
+        await notificador.PedidoAlteradoAsync(id, true);
+        await notificador.PedidoAlteradoAsync(destino.Id, true);
+        await notificador.MesasAlteradasAsync();
+        return await ObterAsync(destino.Id);
+    }
+
+    /// <summary>Passa tudo de uma conta para a outra e fecha a primeira como «Junto»; não liberta a mesa nem grava.</summary>
+    private async Task JuntarInternoAsync(Pedido origem, Pedido destino, string mesaOrigem, string mesaDestino, string? motivo)
+    {
+        if (await db.Pagamentos.AnyAsync(p => p.PedidoId == origem.Id && p.Estado == EstadoPagamento.Valido))
+            throw new RegraNegocioException($"A conta {origem.Numero} da mesa {mesaOrigem} tem pagamentos registados: receba o resto ou anule-os antes de a juntar.");
 
         // A conta muda no próprio produto (chave e navegação): o EF vê a mudança de conta, e não um produto órfão.
         foreach (var item in origem.Itens.ToList())
@@ -104,20 +215,12 @@ public partial class ServicoPedidos
         origem.Desconto = 0;
         CalculoPedido.Recalcular(origem);
         CalculoPedido.Recalcular(destino);
-        var motivo = Limpar(dados.Motivo);
         origem.Estado = EstadoPedido.Junto;
         origem.FechadoEmUtc = Agora;
         origem.MotivoCancelamento = $"Junta à conta {destino.Numero} (mesa {mesaDestino})" + (motivo is null ? "" : $": {motivo}");
-        await LibertarMesaAsync(origem);
         Historico(origem, "juntar", EstadoPedido.Aberto.ToString(), EstadoPedido.Junto.ToString(), origem.MotivoCancelamento);
         Historico(destino, "juntar", mesaOrigem, mesaDestino, $"Recebeu a conta {origem.Numero} (mesa {mesaOrigem})" + (motivo is null ? "" : $": {motivo}"));
         auditoria.Registar("pedido.juntar", "Pedido", destino.Id, new { De = origem.Numero, Para = destino.Numero, MesaDe = mesaOrigem, MesaPara = mesaDestino, destino.Total, Motivo = motivo });
-        await db.SaveChangesAsync();
-        await transacao.CommitAsync();
-        await notificador.PedidoAlteradoAsync(id, true);
-        await notificador.PedidoAlteradoAsync(destino.Id, true);
-        await notificador.MesasAlteradasAsync();
-        return await ObterAsync(destino.Id);
     }
 
     /// <summary>Passa a mesa a outro responsável (ex.: mudança de turno). Exige pos.mesas-outros; fica no histórico e na auditoria.</summary>
@@ -274,10 +377,17 @@ public partial class ServicoPedidos
         return await ObterAsync(id);
     }
 
+    /// <summary>A conta fecha-se ou sai da mesa: a mesa fica livre, se não tiver outras contas abertas.</summary>
     internal async Task LibertarMesaAsync(Pedido pedido)
     {
         if (pedido.MesaId is not int mesaId) return;
         var mesa = await db.Mesas.FirstAsync(m => m.Id == mesaId);
+        if (await db.Pedidos.AnyAsync(p => p.MesaId == mesaId && p.Id != pedido.Id && p.Estado == EstadoPedido.Aberto))
+        {
+            // Duas contas fechadas ao mesmo tempo: a segunda dá conflito (e tenta de novo) em vez de deixar a mesa ocupada sem contas.
+            mesa.AlteradoEmUtc = Agora;
+            return;
+        }
         mesa.Estado = EstadoMesa.Livre;
         mesa.OcupadaDesdeUtc = null;
     }

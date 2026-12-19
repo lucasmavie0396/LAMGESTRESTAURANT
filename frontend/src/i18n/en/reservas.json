@@ -1,0 +1,29 @@
+{
+ "textos": {
+  "A mesa fica livre para outras reservas nesse horário.": "The table becomes free for other reservations at that time.",
+  "Cancelar reserva": "Cancel reservation",
+  "Chegou": "Arrived",
+  "Concluída": "Completed",
+  "Dia anterior": "Previous day",
+  "Dia seguinte": "Next day",
+  "Editar reserva": "Edit reservation",
+  "Indique o nome do cliente.": "Enter the customer's name.",
+  "Livre (toque para reservar)": "Free (tap to reserve)",
+  "Mesa (opcional)": "Table (optional)",
+  "Mesas reservadas às": "Tables reserved at",
+  "Mostrar canceladas": "Show cancelled",
+  "Nova reserva": "New reservation",
+  "Planta das reservas": "Reservations floor plan",
+  "Reserva actualizada.": "Reservation updated.",
+  "Reserva registada.": "Reservation recorded.",
+  "reservas ·": "reservations ·",
+  "Sem mesa atribuída": "No table assigned",
+  "Só aparecem mesas com lugares suficientes. Conflitos de horário são verificados ao guardar.": "Only tables with enough seats appear. Time conflicts are checked on saving."
+ },
+ "modelos": {
+  "Cancelar reserva de {0}": "Cancel reservation of {0}",
+  "Editar reserva de {0}": "Edit reservation of {0}",
+  "Reserva de {0}: {1}.": "Reservation of {0}: {1}.",
+  "Sem reservas para {0}.": "No reservations for {0}."
+ }
+}

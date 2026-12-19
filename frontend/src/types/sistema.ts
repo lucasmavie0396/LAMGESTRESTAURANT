@@ -40,6 +40,8 @@ export interface ResultadoProducao { desdeUtc: string; apagou: boolean; copiaSeg
 export interface EstadoCopias {
   ultimaExecucaoUtc: string | null; ultimaComSucesso: boolean | null; mensagem: string | null
   ultimaCopiaUtc: string | null; ficheiro: string | null; tamanhoMb: number | null
+  /** Pasta da segunda cópia ('' = não há; null = desconhecida) e último teste de restauro. */
+  copiaPara?: string | null; copiaMesmoDisco?: boolean; testeRestauroUtc?: string | null; testeRestauroSucesso?: boolean | null
 }
 export interface EstadoEspaco { baseMb: number; limiteMb: number | null; disco: string | null; discoLivreMb: number | null; discoTotalMb: number | null }
 export interface AvisoSistema { nivel: 'aviso' | 'critico'; titulo: string; texto: string }

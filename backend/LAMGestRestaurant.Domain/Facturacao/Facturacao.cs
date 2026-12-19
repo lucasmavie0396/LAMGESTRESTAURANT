@@ -66,6 +66,9 @@ public class Documento : Entidade, IConcorrente
     /// <summary>Factura/VD: soma das notas de crédito emitidas sobre ela.</summary>
     public decimal ValorCreditado { get; set; }
 
+    /// <summary>Factura emitida fora do POS que deu baixa do stock dos seus produtos (as notas de crédito podem repô-lo).</summary>
+    public bool StockBaixado { get; set; }
+
     /// <summary>Recibo: forma de pagamento; em dinheiro (gaveta) entra na sessão de caixa.</summary>
     public int? MetodoPagamentoId { get; set; }
     public MetodoPagamento? MetodoPagamento { get; set; }

@@ -575,13 +575,13 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
                     db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).Sum(p => (decimal?)p.Total) ?? 0m,
                     m.RowVersion, null, null, m.PlantaX, m.PlantaY, m.PlantaLargura, m.PlantaAltura, m.PlantaRedonda,
                     m.Zona.PlantaColunas, m.Zona.PlantaLinhas,
-                    db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto)
+                    db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).OrderBy(p => p.ContaMesa)
                         .Select(p => p.NomeEntrega ?? (p.Cliente != null ? p.Cliente.Nome : null)).FirstOrDefault(),
                     db.Reservas.Where(r => r.MesaId == m.Id && r.InicioUtc >= desde && r.InicioUtc <= ate
                             && (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada || r.Estado == EstadoReserva.Chegada))
                         .OrderBy(r => r.InicioUtc)
                         .Select(r => r.NomeCliente != "" ? r.NomeCliente : (r.Cliente != null ? r.Cliente.Nome : null)).FirstOrDefault()),
-                Responsavel = db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).Select(p => p.UtilizadorResponsavelId).FirstOrDefault(),
+                Responsavel = db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).OrderBy(p => p.ContaMesa).Select(p => p.UtilizadorResponsavelId).FirstOrDefault(),
             })
             .ToListAsync(ct);
         var nomes = await utilizadores.NomesAsync(mesas.Where(m => m.Responsavel != null).Select(m => m.Responsavel!.Value).Distinct(), ct);

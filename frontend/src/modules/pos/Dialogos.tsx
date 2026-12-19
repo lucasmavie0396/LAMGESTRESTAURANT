@@ -290,16 +290,15 @@ export function DialogoDesconto({ pedido, aoConfirmar, aoFechar }: {
   )
 }
 
-export function DialogoMesa({ titulo, mesas, aoEscolher, aoFechar, apenasLivres }: {
+export function DialogoMesa({ titulo, mesas, aoEscolher, aoFechar }: {
   titulo: string
   mesas: Mesa[]
   aoEscolher: (mesa: Mesa) => void
   aoFechar: () => void
-  apenasLivres?: boolean
 }) {
   return (
     <Modal titulo={titulo} aoFechar={aoFechar} largura="max-w-3xl">
-      <GrelhaMesas mesas={mesas} aoEscolher={aoEscolher} apenasLivres={apenasLivres} />
+      <GrelhaMesas mesas={mesas} aoEscolher={aoEscolher} />
     </Modal>
   )
 }
@@ -308,10 +307,9 @@ export function DialogoMesa({ titulo, mesas, aoEscolher, aoFechar, apenasLivres 
  * Mesas por zona, com a cor do estado (livre, ocupada, reservada, indisponível). Com mais de uma zona, primeiro escolhe-se a zona
  * (cartões) e só depois aparecem as mesas dessa zona; com uma só zona, as mesas aparecem logo.
  */
-export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arrastarContas, zonaId, aoMudarZona }: {
+export function GrelhaMesas({ mesas, aoEscolher, desactivado, arrastarContas, zonaId, aoMudarZona }: {
   mesas: Mesa[]
   aoEscolher: (mesa: Mesa) => void
-  apenasLivres?: boolean
   desactivado?: boolean
   /** Na planta, arrastar uma mesa ocupada para outra transfere (livre) ou junta (ocupada) as contas. */
   arrastarContas?: boolean
@@ -343,13 +341,14 @@ export function GrelhaMesas({ mesas, aoEscolher, apenasLivres, desactivado, arra
   }
 
   const botao = (m: Mesa, naPlanta: boolean, redonda = false) => {
-    const desactivada = desactivado || m.estado === 'Indisponivel' || (apenasLivres && m.estado !== 'Livre')
+    const desactivada = desactivado || m.estado === 'Indisponivel'
     const deOutro = mesaDeOutro(m, utilizador?.id, tem(P.posMesasOutros))
     return (
       <button key={m.id} type="button" disabled={desactivada} onClick={() => aoEscolher(m)} aria-label={naPlanta ? `Mesa ${m.nome}` : undefined}
         className={`flex flex-col items-center justify-center overflow-hidden border-2 px-1 ${cores[m.estado]} disabled:cursor-not-allowed ${naPlanta ? `h-full w-full ${redonda ? 'rounded-full' : 'rounded-lg'}` : 'min-h-20 rounded-xl'}`}>
         <span className={`${naPlanta ? 'text-base' : 'text-lg'} font-bold leading-tight`}>{m.nome}</span>
         <span className="max-w-full truncate text-xs">{m.estado === 'Ocupada' ? (deOutro ? 'Ocupada' : formatarMoeda(m.totalAberto)) : m.estado === 'Indisponivel' ? 'Indisponível' : m.estado}</span>
+        {m.pedidosAbertos > 1 && <span className="text-[11px] font-semibold">{m.pedidosAbertos} contas</span>}
         {m.nomeCliente && <span className="max-w-full truncate text-[11px] font-semibold">{m.nomeCliente}</span>}
         {m.responsavel && (
           <span className="flex max-w-full items-center gap-1 truncate text-[11px] text-slate-600">

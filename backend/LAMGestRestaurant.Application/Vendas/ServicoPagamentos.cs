@@ -19,7 +19,7 @@ namespace LAMGestRestaurant.Application.Vendas;
 /// - quando o saldo chega a zero o pedido fecha na mesma transacção: mesa libertada, recibo emitido
 ///   e stock baixado uma única vez; é emitida a venda a dinheiro (VD), cujo número fica também no recibo do pedido.
 /// </summary>
-public class ServicoPagamentos(
+public partial class ServicoPagamentos(
     IAppDbContext db,
     IUtilizadorActual actual,
     IAuditoria auditoria,
@@ -33,7 +33,8 @@ public class ServicoPagamentos(
     Impressao.IFilaImpressao impressao,
     Facturacao.ServicoDocumentos documentos,
     TimeProvider relogio,
-    Cartoes.ServicoCartoes cartoes)
+    Cartoes.ServicoCartoes cartoes,
+    ServicoNumeracao numeracao)
 {
     public const int MaximoLinhas = 10;
 
@@ -173,7 +174,7 @@ public class ServicoPagamentos(
                 pedido.SessaoCaixaId = sessao.Id;
                 await pedidos.LibertarMesaAsync(pedido);
                 // Venda ao balcão: os talões da cozinha/bar saem quando a venda fica paga.
-                if (pedido.Tipo == TipoPedido.Balcao)
+                if (pedido.Tipo == TipoPedido.Balcao || pedido.ContaMesa > 0) // conta separada paga logo: o que faltava enviar também segue
                     enviadosAoFechar = [.. pedidos.MarcarEnviados(pedido).Select(i => i.Id)];
                 pedidos.FinalizarCozinha(pedido);
                 await stock.BaixarVendaAsync(pedido);
@@ -231,7 +232,7 @@ public class ServicoPagamentos(
 
     /// <summary>
     /// Anula um pagamento parcial de um pedido ainda aberto, numa sessão de caixa aberta.
-    /// Estornos de pedidos já fechados ainda não estão implementados (ver docs/TAREFAS.md).
+    /// Pedidos já pagos corrigem-se com o estorno (<see cref="EstornarAsync"/>) ou a devolução de produtos (<see cref="DevolverAsync"/>).
     /// </summary>
     public async Task<PedidoDto> AnularAsync(int pagamentoId, string motivo)
     {
@@ -245,7 +246,7 @@ public class ServicoPagamentos(
             if (pagamento.Estado == EstadoPagamento.Anulado)
                 throw new RegraNegocioException("O pagamento já está anulado.");
             if (pagamento.Pedido.Estado != EstadoPedido.Aberto)
-                throw new RegraNegocioException("O pedido já foi fechado. A anulação de pagamentos de pedidos fechados (estorno) ainda não está disponível.");
+                throw new RegraNegocioException("O pedido já foi fechado: use «Estornar pedido» para devolver tudo ou só alguns produtos.");
             if (pagamento.SessaoCaixa.Estado != EstadoSessaoCaixa.Aberta)
                 throw new RegraNegocioException("A sessão de caixa deste pagamento já foi fechada.");
 
@@ -275,7 +276,7 @@ public class ServicoPagamentos(
     ///   (em dinheiro, não pode exceder o que está na gaveta);
     /// - o recibo fica anulado e é emitida a nota de crédito da VD; o stock é reposto com movimentos de estorno;
     /// - o pedido passa a Estornado e sai das vendas nos relatórios (aparece nos estornos).
-    /// Estornos parciais não são suportados: para corrigir parte de um pedido, estorne-o e registe um novo.
+    /// Para devolver só alguns produtos: <see cref="DevolverAsync"/>.
     /// </summary>
     public async Task<PedidoDto> EstornarAsync(int pedidoId, EstornarPedido dados)
     {

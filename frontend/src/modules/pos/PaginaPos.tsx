@@ -1,36 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Archive, ClipboardList, LayoutGrid, Loader2, Search, ShoppingBag, Store, Tags, Truck, ReceiptText } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { api, ErroApi, novaChaveIdempotencia, query } from '../../api/cliente'
-import { Alerta, Etiqueta, Modal, Vazio } from '../../components/ui'
+import { Alerta, Modal } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { useSessao } from '../../contexts/SessaoContext'
 import { useEvento } from '../../contexts/TempoRealContext'
 import { useAtraso } from '../../hooks/useAtraso'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { Categoria, ConfiguracoesPublicas, DocumentoImpressao, Mesa, EstadoVendaDia, OpcoesPos, Pagina, Pedido, PedidoResumo, Produto, StockPos, TipoPedido, Zona } from '../../types/api'
+import type { Categoria, ConfiguracoesPublicas, Mesa, EstadoVendaDia, OpcoesPos, Pagina, Pedido, PedidoResumo, Produto, StockPos, TipoPedido, Zona } from '../../types/api'
 import { precoComPromocao, precoNaTabela, type PromocaoProdutoAgora } from '../../types/catalogo'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
 import { DialogoAcompanhamentos } from './DialogoAcompanhamentos'
-import { DialogoDesconto, DialogoEntrega, DialogoMesa, DialogoNomeCliente, DialogoMotivo, DialogoObservacoes, DialogoPassarMesa, DialogoPreco, DialogoQuantidade } from './Dialogos'
+import { DialogoEntrega, DialogoMesa, DialogoNomeCliente, DialogoPreco, DialogoQuantidade } from './Dialogos'
 import { avisoMesaDeOutro, mesaDeOutro, mesasDoPosto } from '../../utils/mesas'
-import { DialogoCliente } from './DialogoCliente'
-import { BotaoCamara } from '../../components/BotaoCamara'
 import { DialogoEstorno } from './DialogoEstorno'
 import { ModalPagamento } from './ModalPagamento'
 import { ModalConsumoInterno } from './ModalConsumoInterno'
 import { FormRecibo } from '../facturacao/FormRecibo'
+import { BarraVenda } from './BarraVenda'
+import { DialogosPedido } from './DialogosPedido'
+import { GrelhaProdutos } from './GrelhaProdutos'
 import { PainelPedido } from './PainelPedido'
+import { useImpressaoPos } from './useImpressaoPos'
 import { InicioVenda } from './InicioVenda'
 import { ListaPedidos } from './ListaPedidos'
 import { DialogoSepararConta } from './DialogoSepararConta'
+import { DialogoTransferir } from './DialogoTransferir'
+import { lerContasMesa, nomeConta, ordenarContas } from './contasMesa'
 import { nomeConsumo, nomeTipo, type Dialogo, type Rascunho } from './tiposPos'
 import { useLeitorCodigos } from './useLeitorCodigos'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { useVisorCliente } from '../../hooks/useVisorCliente'
-import { imprimirNoNavegador, papelConfigurado } from '../../utils/impressaoDocumento'
-import { emPda, imprimeNoPda, imprimirNoPda } from '../../utils/pda'
 import { registarSaidaPedido } from '../../utils/saidaPedido'
 
 export function PaginaPos() {
@@ -89,7 +91,6 @@ export function PaginaPos() {
   // Stock nos botões dos produtos (Configurações → Documentos e POS); actualiza-se a cada pedido alterado (vendas pagas).
   const mostrarStock = !!opcoes.mostrarStock
   const stock = useDados(() => (mostrarStock ? api.get<StockPos[]>('/api/pos/stock') : Promise.resolve<StockPos[]>([])), [mostrarStock])
-  const stockPorProduto = new Map((stock.dados ?? []).map((s) => [s.produtoId, s]))
   // Dia comercial: com o dia de operação (ou o caixa) de outro dia, o servidor recusa abrir contas e juntar produtos.
   const diaVenda = useDados(() => api.get<EstadoVendaDia>('/api/caixa/dias/venda' + query({ terminalId: lerTerminalLocal() })), [Math.floor(minuto / 5)])
   const bloqueioDia = diaVenda.dados?.bloqueio ?? null
@@ -151,8 +152,9 @@ export function PaginaPos() {
       pedidoNoEcra.current = null
     }
     if (mesa.estado === 'Ocupada' || mesa.pedidosAbertos > 0) {
-      const r = await api.get<Pagina<PedidoResumo>>(`/api/pedidos?estado=Aberto&mesaId=${mesa.id}&tamanho=1`).catch(() => null)
-      if (r?.itens[0]) return void abrirPedido(r.itens[0].id)
+      // Com várias contas abre a da mesa; as separadas escolhem-se no topo do pedido.
+      const contas = await lerContasMesa(mesa.id).catch(() => null)
+      if (contas?.[0]) return void abrirPedido(contas[0].id)
     }
     if (mesa.estado === 'Reservada' && !confirmarReservada) return setDialogo({ tipo: 'reservada', mesa })
     setPedido(null)
@@ -315,143 +317,32 @@ export function PaginaPos() {
     aoErro: (m) => avisos.erro(m),
   })
 
+  /** Conta devolvida por «Separar» ou «Transferir»: fica já no ecrã, para um aviso em tempo real da anterior não a trazer de volta. */
+  const mostrarConta = (conta: Pedido) => {
+    pedidoNoEcra.current = conta.id
+    pedidoActual.current = conta
+    setPedido(conta)
+    void abertos.recarregar()
+    void mesas.recarregar()
+  }
+
   const p = pedido
   const comPedido = <T,>(fn: (pedido: Pedido) => Promise<T>) => (p ? fn(p) : Promise.reject(new Error('Sem pedido')))
 
   // Nome do cliente junto da mesa (ex.: «Mesa 4 · Sr. João»), se foi escrito.
   const cabecalho = p
-    ? nomeTipo(p.tipo, p.mesaNome) + (p.tipo === 'Mesa' && p.nomeEntrega ? ` · ${p.nomeEntrega}` : '')
+    ? nomeTipo(p.tipo, p.mesaNome) + (p.tipo === 'Mesa' && (p.nomeEntrega || p.contaMesa) ? ` · ${nomeConta(p)}` : '')
     : rascunho
       ? `${nomeTipo(rascunho.tipo, rascunho.mesa?.nome)}${rascunho.tipo === 'Mesa' && rascunho.nome ? ` · ${rascunho.nome}` : ''} (novo)`
       : 'Sem pedido'
 
-  /**
-   * Recibo automático feito por este posto quando o servidor não tem impressora de caixa para o terminal
-   * (ex.: impressora de talão USB ligada ao próprio posto). Com impressora no servidor, é ele que imprime.
-   */
-  const imprimirReciboNoPosto = async (pago: Pedido) => {
-    try {
-      const destino = await api.get<{ impressoraServidor: string | null; automatico: boolean }>('/api/pedidos/recibo/destino' + query({ terminalId: lerTerminalLocal() }))
-      if (imprimeNoPda()) {
-        if (destino.automatico) reciboNoPda(await api.get<DocumentoImpressao>(`/api/pedidos/${pago.id}/recibo/documento`))
-        return
-      }
-      if (!destino.automatico || destino.impressoraServidor) return
-      imprimirNesteAparelho(await api.get<DocumentoImpressao>(`/api/pedidos/${pago.id}/recibo/documento`), 'venda-dinheiro')
-    } catch (e) {
-      avisos.erro(mensagemErro(e, 'O pagamento ficou registado, mas não foi possível imprimir o recibo neste posto.'))
-    }
-  }
+  const { imprimirReciboNoPosto, imprimir, abrirGaveta, imprimirReciboFatura, pedirConta, imprimirContas, reimprimirTaloes } = useImpressaoPos(p, publicas.dados)
 
-  /** Sem impressora no servidor: janela de impressão do posto (a app do PDA não a tem). */
-  const imprimirNesteAparelho = (documento: DocumentoImpressao, chave: string) => {
-    if (emPda()) avisos.erro('O posto não tem impressora de caixa. Escolha «Este PDA» no menu, em Recibos e contas.')
-    else imprimirNoNavegador(documento, papelConfigurado(publicas.dados, chave, 80), publicas.dados, chave)
-  }
+  /** Contas abertas da mesa do pedido no ecrã (a da mesa e as separadas). */
+  const contasMesa = p?.tipo === 'Mesa' ? ordenarContas((abertos.dados?.itens ?? []).filter((c) => c.mesaId === p.mesaId)) : []
 
-  /** Recibo na impressora do próprio PDA (com as cópias configuradas). */
-  const reciboNoPda = (documento: DocumentoImpressao) => {
-    imprimirNoPda(documento, publicas.dados?.copias?.['venda-dinheiro'] ?? 1)
-    avisos.sucesso('Recibo impresso neste PDA.')
-  }
-
-  const imprimir = async () => {
-    if (!p) return
-    if (imprimeNoPda()) {
-      try {
-        reciboNoPda(await api.get<DocumentoImpressao>(`/api/pedidos/${p.id}/recibo/documento`))
-      } catch (e) {
-        avisos.erro(mensagemErro(e, 'Não foi possível imprimir o recibo.'))
-      }
-      return
-    }
-    try {
-      // Impressora de caixa configurada no servidor (deste terminal ou a geral): imprime sem diálogo.
-      const r = await api.post<{ impressora: string; pdf: boolean }>(`/api/pedidos/${p.id}/recibo/imprimir`, { terminalId: lerTerminalLocal() })
-      avisos.sucesso(r.pdf ? 'O recibo abre em PDF dentro de momentos.' : `Recibo enviado para a impressora ${r.impressora}.`)
-      return
-    } catch (e) {
-      if (!(e instanceof ErroApi && e.estado === 422)) {
-        avisos.erro(mensagemErro(e, 'Não foi possível imprimir o recibo.'))
-        return
-      }
-    }
-    // Sem impressora de caixa: janela de impressão do navegador neste posto (talão de 80 mm, com o logótipo).
-    try {
-      imprimirNesteAparelho(await api.get<DocumentoImpressao>(`/api/pedidos/${p.id}/recibo/documento`), 'venda-dinheiro')
-    } catch (e) {
-      avisos.erro(mensagemErro(e, 'Não foi possível imprimir o recibo.'))
-    }
-  }
-
-  /** Botão «Abrir gaveta»: na impressora de pagamentos deste terminal (fica na auditoria). */
-  const abrirGaveta = async () => {
-    try {
-      const r = await api.post<{ impressora: string }>('/api/caixa/gaveta', { terminalId: lerTerminalLocal() })
-      avisos.sucesso(`Gaveta aberta (${r.impressora}).`)
-    } catch (e) {
-      avisos.erro(mensagemErro(e, 'Não foi possível abrir a gaveta.'))
-    }
-  }
-
-  /** Recibo do «Pagamento de Fatura»: no PDA, na impressora de caixa do terminal ou, sem ela, pela janela de impressão do posto. */
-  const imprimirReciboFatura = async (documentoId: number) => {
-    avisos.sucesso('Recibo emitido.')
-    try {
-      if (imprimeNoPda()) {
-        imprimirNoPda(await api.get<DocumentoImpressao>(`/api/documentos/${documentoId}/impressao`), publicas.dados?.copias?.recibo ?? 1)
-        return
-      }
-      try {
-        await api.post(`/api/documentos/${documentoId}/imprimir`, { impressoraId: null, terminalId: lerTerminalLocal() })
-      } catch (e) {
-        if (!(e instanceof ErroApi && e.estado === 422)) throw e
-        imprimirNesteAparelho(await api.get<DocumentoImpressao>(`/api/documentos/${documentoId}/impressao`), 'recibo')
-      }
-    } catch (e) {
-      avisos.erro(mensagemErro(e, 'O recibo foi emitido, mas não foi possível imprimi-lo.'))
-    }
-  }
-
-  /** Conta para o cliente: na impressora de caixa do terminal (directa ou PDF) ou, sem ela, pela janela de impressão deste posto. */
-  const pedirConta = async () => {
-    if (!p) return
-    try {
-      // No PDA com impressora própria o servidor só compõe a conta (semImpressora).
-      const r = await api.post<{ impressora: string | null; pdf: boolean; documento: DocumentoImpressao }>(`/api/pedidos/${p.id}/conta`, { terminalId: lerTerminalLocal(), semImpressora: imprimeNoPda() })
-      if (imprimeNoPda()) {
-        imprimirNoPda(r.documento, publicas.dados?.copias?.conta ?? 1)
-        avisos.sucesso('Conta impressa neste PDA.')
-      } else if (r.impressora) avisos.sucesso(r.pdf ? 'A conta abre em PDF dentro de momentos.' : `Conta enviada para a impressora ${r.impressora}.`)
-      else imprimirNesteAparelho(r.documento, 'conta')
-    } catch (e) {
-      avisos.erro(mensagemErro(e, 'Não foi possível imprimir a conta.'))
-    }
-  }
-
-  const reimprimirTaloes = async () => {
-    if (!p) return
-    try {
-      const r = await api.post<{ itens: number }>(`/api/pedidos/${p.id}/taloes/reimprimir`)
-      avisos.sucesso(`Talões reenviados para a produção (${r.itens} ${r.itens === 1 ? 'item' : 'itens'}).`)
-    } catch (e) {
-      avisos.erro(mensagemErro(e, 'Não foi possível reimprimir os talões.'))
-    }
-  }
-
-  const listaProdutos = produtos.dados?.itens ?? []
-  // Categorias principais nos separadores; as subcategorias da escolhida aparecem por baixo.
-  // Categorias só de stock (matérias-primas) e as subcategorias delas não aparecem no POS.
-  const ocultas = new Set(categorias.dados?.filter((c) => c.ocultaNoPos).map((c) => c.id) ?? [])
-  const categoriasPos = categorias.dados?.filter((c) => !ocultas.has(c.id) && !(c.categoriaPaiId && ocultas.has(c.categoriaPaiId))) ?? []
-  const principaisPos = categoriasPos.filter((c) => !c.categoriaPaiId)
-  const seleccionada = categorias.dados?.find((c) => c.id === categoriaId)
-  const principalSeleccionada = seleccionada ? seleccionada.categoriaPaiId ?? seleccionada.id : null
-  const subcategoriasPos = categoriasPos.filter((c) => c.categoriaPaiId === principalSeleccionada)
-  const corCategoria = (id: number) => categorias.dados?.find((c) => c.id === id)?.cor ?? '#2563EB'
   // A venda só começa depois de escolhido o tipo (mesa, Take Away, Delivery ou Balcão).
   const modo: TipoPedido | null = p?.tipo ?? rascunho?.tipo ?? null
-  const classeModo = (t: TipoPedido) => (modo === t ? 'btn-primario' : 'btn-secundario')
 
   return (
     // Ocupa a área de conteúdo inteira (descontando as margens do main), mesmo com as faixas de aviso por cima: o botão Pagar fica sempre à vista.
@@ -465,66 +356,10 @@ export function PaginaPos() {
             {['caixa.operar', 'caixa.ver-todas', 'caixa.dia'].some((p) => tem(p)) && <> <Link to="/caixa" className="font-medium underline">Ir para o Caixa</Link></>}
           </Alerta>
         )}
-        <div className="flex flex-wrap items-center gap-2">
-          {opcoes.balcao && (
-            <button type="button" className={classeModo('Balcao')} aria-pressed={modo === 'Balcao'} onClick={() => void iniciarBalcao()} disabled={!podeGravar}>
-              <Store className="h-4 w-4" aria-hidden /> Balcão
-            </button>
-          )}
-          {modo === 'Balcao' && retalhoPorConfigurar && (
-            <button type="button" role="switch" aria-checked={false}
-              onClick={() => avisos.erro('O preço de retalho ainda não está configurado: escolha a tabela em Configurações → Documentos e POS.')}
-              className="min-h-11 rounded-lg bg-superficie px-3 text-sm font-semibold text-slate-400 ring-1 ring-slate-300"
-              title="Escolha a tabela de retalho em Configurações → Documentos e POS">
-              <Tags className="mr-1 inline h-4 w-4" aria-hidden /> Normal
-            </button>
-          )}
-          {modo === 'Balcao' && podeRetalho && (
-            <button type="button" role="switch" aria-checked={retalho} onClick={alternarRetalho} disabled={!podeGravar || aGravar || (p?.totalPago ?? 0) > 0}
-              className={`min-h-11 rounded-lg px-3 text-sm font-semibold ring-1 ${retalho ? 'bg-amber-500 text-white ring-amber-600' : 'bg-superficie text-slate-700 ring-slate-300'}`}
-              title="Muda os preços desta venda para a tabela de retalho">
-              <Tags className="mr-1 inline h-4 w-4" aria-hidden /> {retalho ? 'Retalho' : 'Normal'}
-            </button>
-          )}
-          {opcoes.mesa && (
-            <button type="button" className={classeModo('Mesa')} aria-pressed={modo === 'Mesa'} onClick={() => setDialogo({ tipo: 'mesa' })} disabled={!podeGravar}>
-              <LayoutGrid className="h-4 w-4" aria-hidden /> Mesa
-            </button>
-          )}
-          {opcoes.takeAway && (
-            <button type="button" className={classeModo('TakeAway')} aria-pressed={modo === 'TakeAway'} onClick={() => setDialogo({ tipo: 'entrega', pedido: 'TakeAway' })} disabled={!podeGravar}>
-              <ShoppingBag className="h-4 w-4" aria-hidden /> Take Away
-            </button>
-          )}
-          {opcoes.delivery && (
-            <button type="button" className={classeModo('Delivery')} aria-pressed={modo === 'Delivery'} onClick={() => setDialogo({ tipo: 'entrega', pedido: 'Delivery' })} disabled={!podeGravar}>
-              <Truck className="h-4 w-4" aria-hidden /> Delivery
-            </button>
-          )}
-          <button type="button" className="btn-secundario" onClick={() => setDialogo({ tipo: 'abertos' })}>
-            <ClipboardList className="h-4 w-4" aria-hidden /> Abertos ({abertos.dados?.total ?? 0})
-          </button>
-          {tem('pagamentos.registar') && (
-            <button type="button" className="btn-secundario" onClick={() => setDialogo({ tipo: 'pagamento-fatura' })} disabled={!podeGravar}>
-              <ReceiptText className="h-4 w-4" aria-hidden /> Pagamento de Fatura
-            </button>
-          )}
-          {(tem('caixa.operar') || tem('pagamentos.registar')) && (
-            <button type="button" className="btn-secundario" onClick={() => void abrirGaveta()} disabled={!podeGravar} title="Abre a gaveta do dinheiro da impressora de pagamentos deste terminal">
-              <Archive className="h-4 w-4" aria-hidden /> Abrir gaveta
-            </button>
-          )}
-          {modo && (
-            <div className="relative ml-auto min-w-48 flex-1 sm:max-w-xs">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-              <input type="search" className="campo pl-9" placeholder="Pesquisar produto ou código…" value={pesquisa} onChange={(e) => setPesquisa(e.target.value)} aria-label="Pesquisar produto"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && opcoes.codigoBarras && pesquisa.trim() && !pesquisa.includes(' ')) receberCodigo(pesquisa.trim(), true)
-                }} />
-            </div>
-          )}
-          {modo && <BotaoCamara compacto rotulo="Lançar produto pelo código de barras (câmara)" aoLer={(c) => c && receberCodigo(c)} />}
-        </div>
+        <BarraVenda modo={modo} opcoes={opcoes} podeGravar={podeGravar} totalAbertos={abertos.dados?.total ?? 0}
+          retalho={retalhoPorConfigurar ? 'por-configurar' : podeRetalho ? retalho : null} retalhoBloqueado={aGravar || (p?.totalPago ?? 0) > 0} aoAlternarRetalho={alternarRetalho}
+          pesquisa={pesquisa} aoPesquisar={setPesquisa} aoLerCodigo={receberCodigo}
+          aoBalcao={() => void iniciarBalcao()} aoAbrirDialogo={setDialogo} aoAbrirGaveta={() => void abrirGaveta()} />
 
         {!modo ? (
           <InicioVenda mesas={mesasPosto} erroMesas={mesas.erro} podeGravar={podeGravar} opcoes={opcoes}
@@ -532,64 +367,12 @@ export function PaginaPos() {
             aoEscolherMesa={(m) => void escolherMesa(m)}
             zonaId={zonaMesas} aoMudarZona={setZonaMesas}
             aoEscolherEntrega={(t) => setDialogo({ tipo: 'entrega', pedido: t })} />
-        ) : (<>
-        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categorias">
-          <button type="button" role="tab" aria-selected={categoriaId === null} onClick={() => setCategoriaId(null)}
-            className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium ${categoriaId === null ? 'bg-primaria-600 text-white' : 'bg-superficie ring-1 ring-slate-300'}`}>
-            Todas
-          </button>
-          {principaisPos.map((c) => (
-            <button key={c.id} type="button" role="tab" aria-selected={principalSeleccionada === c.id} onClick={() => setCategoriaId(c.id)}
-              className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium ${principalSeleccionada === c.id ? 'text-white' : 'bg-superficie ring-1 ring-slate-300'}`}
-              style={principalSeleccionada === c.id ? { backgroundColor: c.cor ?? '#2563EB' } : undefined}>
-              {c.nome}
-            </button>
-          ))}
-        </div>
-        {subcategoriasPos.length > 0 && principalSeleccionada !== null && (
-          <div className="-mt-1 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Subcategorias">
-            <button type="button" role="tab" aria-selected={categoriaId === principalSeleccionada} onClick={() => setCategoriaId(principalSeleccionada)}
-              className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-medium ${categoriaId === principalSeleccionada ? 'bg-slate-800 text-superficie' : 'bg-superficie ring-1 ring-slate-300'}`}>
-              Todas
-            </button>
-            {subcategoriasPos.map((c) => (
-              <button key={c.id} type="button" role="tab" aria-selected={categoriaId === c.id} onClick={() => setCategoriaId(c.id)}
-                className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-medium ${categoriaId === c.id ? 'text-white' : 'bg-superficie ring-1 ring-slate-300'}`}
-                style={categoriaId === c.id ? { backgroundColor: c.cor ?? '#2563EB' } : undefined}>
-                {c.nome}
-              </button>
-            ))}
-          </div>
+        ) : (
+          <GrelhaProdutos categorias={categorias.dados ?? []} categoriaId={categoriaId} aoMudarCategoria={setCategoriaId}
+            produtos={produtos.dados?.itens ?? []} aCarregar={produtos.aCarregar} erro={produtos.erro} semEscolha={semEscolha}
+            desactivada={aGravar || !podeGravar} stock={mostrarStock ? stock.dados ?? [] : null} promocaoDe={promocaoDe} precoDe={precoDe}
+            aoEscolher={(pr) => adicionarProduto(pr)} />
         )}
-
-        {produtos.erro && <Alerta tipo="erro">{produtos.erro}</Alerta>}
-        {/* Colunas pelo espaço realmente disponível (menu recolhido, painel do pedido), não pela largura do ecrã. */}
-        <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto tactil:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] tactil:gap-3">
-          {listaProdutos.length === 0 && !produtos.aCarregar && (
-            <div className="col-span-full"><Vazio texto={semEscolha ? 'Escolha uma categoria (ou pesquise) para ver os produtos.' : 'Sem produtos activos nesta categoria.'} /></div>
-          )}
-          {listaProdutos.map((pr) => (
-            <button key={pr.id} type="button" onClick={() => adicionarProduto(pr)} disabled={aGravar || !podeGravar || !pr.disponivel}
-              className="relative flex min-h-24 flex-col justify-between rounded-xl border-l-8 bg-superficie p-3 text-left shadow-sm ring-1 ring-slate-200 transition hover:shadow active:scale-[0.98] disabled:opacity-50 tactil:min-h-28 tactil:text-lg"
-              style={{ borderLeftColor: corCategoria(pr.categoriaId) }}>
-              {pr.imagemUrl && <img src={pr.imagemUrl} alt="" loading="lazy" className="mb-2 h-20 w-full rounded-md object-cover" />}
-              {promocaoDe(pr) && <span className="absolute right-1 top-1 rounded bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white" title={promocaoDe(pr)!.nome}>Promo</span>}
-              <span className="font-medium leading-tight">{pr.nome}</span>
-              <span className="mt-2 font-semibold text-primaria-700 tabular-nums">{formatarMoeda(precoDe(pr))}</span>
-              {mostrarStock && stockPorProduto.get(pr.id) && (() => {
-                const s = stockPorProduto.get(pr.id)!
-                const cor = s.quantidade <= 0 ? 'bg-red-100 text-red-800' : s.baixo ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
-                return (
-                  <span className={`mt-1 self-start rounded px-1.5 py-0.5 text-xs font-medium tabular-nums ${cor}`} data-testid="stock-produto">
-                    Stock: {s.quantidade.toLocaleString('pt-PT', { maximumFractionDigits: 3 })}
-                  </span>
-                )
-              })()}
-              {!pr.disponivel && <span className="absolute right-2 top-2"><Etiqueta cor="amarelo">Esgotado</Etiqueta></span>}
-            </button>
-          ))}
-        </div>
-        </>)}
       </section>
 
       {/* Alternar entre produtos e pedido nos ecrãs pequenos */}
@@ -608,6 +391,7 @@ export function PaginaPos() {
         <PainelPedido
           pedido={p}
           cabecalho={cabecalho}
+          contasMesa={contasMesa}
           aGravar={aGravar}
           podeGravar={podeGravar}
           permissoes={{
@@ -632,6 +416,9 @@ export function PaginaPos() {
             desconto: () => setDialogo({ tipo: 'desconto' }),
             transferir: () => setDialogo({ tipo: 'transferir' }),
             separar: () => setDialogo({ tipo: 'separar' }),
+            mover: (item) => setDialogo({ tipo: 'separar', item }),
+            abrirConta: (id) => void abrirPedido(id),
+            imprimirContas: () => void imprimirContas(),
             passarMesa: () => setDialogo({ tipo: 'passar-mesa' }),
             pagar: () => setDialogo({ tipo: 'pagamento' }),
             cancelarPedido: () => setDialogo({ tipo: 'cancelar-pedido' }),
@@ -674,45 +461,34 @@ export function PaginaPos() {
             setRascunho({ tipo: 'Mesa', mesa: dialogo.mesa, nome: nome || undefined, confirmarReservada: dialogo.confirmarReservada, chave: novaChaveIdempotencia() })
           }} />
       )}
-      {dialogo?.tipo === 'nome-cliente' && p && (
-        <DialogoNomeCliente titulo={`Nome do cliente — ${nomeTipo(p.tipo, p.mesaNome)}`} inicial={p.nomeEntrega ?? ''}
-          obrigatorio={!p.clienteId && (p.tipo === 'Delivery' || (p.tipo === 'Mesa' && opcoes.nomeClienteMesa === 'obrigatorio'))}
-          aviso="Sai no mapa das mesas, nos talões da cozinha e na conta."
-          aoFechar={() => setDialogo(null)}
-          aoConfirmar={async (nome) => {
-            if (nome === (p.nomeEntrega ?? '')) return setDialogo(null)
-            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/nome-cliente`, { nome: nome || null, rowVersion: p.rowVersion }), 'Nome do cliente guardado.'))
-              setDialogo(null)
-          }} />
-      )}
+      {dialogo && p && <DialogosPedido dialogo={dialogo} pedido={p} opcoes={opcoes} executar={executar} aoFechar={() => setDialogo(null)} />}
       {dialogo?.tipo === 'transferir' && mesasPosto && p && (
-        <DialogoMesa titulo="Transferir para a mesa…" apenasLivres mesas={mesasPosto.filter((m) => m.id !== p.mesaId)} aoFechar={() => setDialogo(null)}
-          aoEscolher={(m) => { setDialogo(null); void executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/transferir`, { mesaDestinoId: m.id, motivo: null, rowVersion: p.rowVersion }), `Pedido transferido para a mesa ${m.nome}.`) }} />
+        <DialogoTransferir pedido={p} mesas={mesasPosto} podeOutraMesa={tem('pos.transferir-mesa')} aoFechar={() => setDialogo(null)}
+          aoConcluir={(conta, mensagem) => { mostrarConta(conta); setDialogo(null); avisos.sucesso(mensagem) }} />
       )}
       {dialogo?.tipo === 'separar' && p && (
-        <DialogoSepararConta pedido={p} mesas={mesasPosto} podeOutraMesa={tem('pos.transferir-mesa')} aoFechar={() => setDialogo(null)}
-          aoSeparar={(r, mesa) => {
-            void abertos.recarregar()
-            if (mesa) {
-              pedidoActual.current = r.origem
-              setPedido(r.origem)
+        <DialogoSepararConta pedido={p} item={dialogo.item} mesas={mesasPosto} podeOutraMesa={tem('pos.transferir-mesa')} podePagar={tem('pagamentos.registar')}
+          aoFechar={() => setDialogo(null)}
+          aoSeparar={(r, accao, onde) => {
+            if (accao === 'mover' || !r.origem) {
+              // Sem origem: passou a conta inteira (era o último produto) e segue-se a conta onde ficou.
+              mostrarConta(r.origem ?? r.destino)
               setDialogo(null)
-              avisos.sucesso(`Produtos passados para a mesa ${mesa.nome}.`)
+              avisos.sucesso(`Produtos passados para a ${onde}.`)
               return
             }
-            // Conta à parte: abre-se logo o pagamento; depois de paga, o ecrã volta à mesa de origem.
-            // Já no ecrã: o aviso em tempo real da conta de origem (chega durante a separação) não a pode trazer de volta.
-            contaDeOrigem.current = r.origem.id
-            pedidoNoEcra.current = r.destino.id
-            pedidoActual.current = r.destino
-            setPedido(r.destino)
-            setDialogo({ tipo: 'pagamento' })
-            avisos.sucesso(`Conta à parte ${r.destino.numero}: ${formatarMoeda(r.destino.total)}. Fica na mesa ${r.origem.mesaNome}: ${formatarMoeda(r.origem.total)}.`)
+            avisos.sucesso(`Conta separada ${r.destino.numero}: ${formatarMoeda(r.destino.total)}. Na conta de origem ficam ${formatarMoeda(r.origem.total)}.`)
+            if (accao === 'pagar') {
+              // Abre-se logo o pagamento; depois de paga, o ecrã volta à conta de origem.
+              contaDeOrigem.current = r.origem.id
+              mostrarConta(r.destino)
+              setDialogo({ tipo: 'pagamento' })
+              return
+            }
+            mostrarConta(r.origem)
+            setDialogo(null)
+            if (accao === 'imprimir') void pedirConta(r.destino.id)
           }} />
-      )}
-      {dialogo?.tipo === 'passar-mesa' && p && (
-        <DialogoPassarMesa pedido={p} aoFechar={() => setDialogo(null)}
-          aoConfirmar={async (id, nome) => { setDialogo(null); await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/responsavel`, { utilizadorId: id, rowVersion: p.rowVersion }), `A mesa ${p.mesaNome} passou para ${nome}.`) }} />
       )}
       {dialogo?.tipo === 'entrega' && (
         <DialogoEntrega tipo={dialogo.pedido} aoFechar={() => setDialogo(null)}
@@ -739,41 +515,6 @@ export function PaginaPos() {
           aoFechar={() => setDialogo(null)}
           aoConfirmar={(preco) => { setDialogo(null); adicionarProduto(dialogo.produto, dialogo.quantidade, undefined, preco) }} />
       )}
-      {dialogo?.tipo === 'observacoes' && p && (
-        <DialogoObservacoes produto={dialogo.item.nomeProduto} inicial={dialogo.item.observacoes ?? ''} aoFechar={() => setDialogo(null)}
-          sugestoes={opcoes.sugestoes ?? []}
-          aviso={dialogo.item.estadoCozinha !== 'NaoEnviado' ? 'Este produto já foi enviado: ao guardar, sai um talão de ALTERAÇÃO na cozinha/bar com o comentário novo.' : undefined}
-          aoConfirmar={async (texto) => {
-            if (texto === (dialogo.item.observacoes ?? '')) return setDialogo(null)
-            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/itens/${dialogo.item.id}/comentario`, { texto: texto || null, rowVersion: p.rowVersion })))
-              setDialogo(null)
-          }} />
-      )}
-      {dialogo?.tipo === 'comentario-pedido' && p && (
-        <DialogoObservacoes produto={`pedido ${p.numero}`} inicial={p.observacoes ?? ''} aoFechar={() => setDialogo(null)}
-          aviso="Sai no fim dos talões da cozinha/bar enviados a seguir."
-          aoConfirmar={async (texto) => {
-            if (texto === (p.observacoes ?? '')) return setDialogo(null)
-            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/comentario`, { texto: texto || null, rowVersion: p.rowVersion })))
-              setDialogo(null)
-          }} />
-      )}
-      {dialogo?.tipo === 'cancelar-item' && p && (
-        <DialogoMotivo titulo={`Cancelar ${dialogo.item.nomeProduto}`} texto="Cancelar item" aoFechar={() => setDialogo(null)}
-          descricao="O item já foi enviado. O cancelamento fica registado com o seu nome e o motivo, e a cozinha é avisada."
-          aoConfirmar={async (motivo) => {
-            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/itens/${dialogo.item.id}/cancelar`, { motivo, rowVersion: p.rowVersion }), 'Item cancelado.'))
-              setDialogo(null)
-          }} />
-      )}
-      {dialogo?.tipo === 'cancelar-pedido' && p && (
-        <DialogoMotivo titulo={`Cancelar o pedido ${p.numero}`} texto="Cancelar pedido" aoFechar={() => setDialogo(null)}
-          descricao="Todos os itens são cancelados e a mesa é libertada. Se houver pagamentos, terão de ser anulados primeiro."
-          aoConfirmar={async (motivo) => {
-            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/cancelar`, { motivo, rowVersion: p.rowVersion }), 'Pedido cancelado.'))
-              setDialogo(null)
-          }} />
-      )}
       {dialogo?.tipo === 'consumo-interno' && p && (
         <ModalConsumoInterno pedido={p} aoFechar={() => setDialogo(null)}
           aoRegistar={(actualizado) => {
@@ -783,21 +524,6 @@ export function PaginaPos() {
             void abertos.recarregar()
             avisos.sucesso(`Pedido ${actualizado.numero} fechado como consumo interno (${actualizado.consumo ? nomeConsumo(actualizado.consumo.tipo) : ''}).`)
             if (actualizado.tipo === 'Balcao') void iniciarBalcao()
-          }} />
-      )}
-      {dialogo?.tipo === 'anular-consumo' && p && (
-        <DialogoMotivo titulo={`Anular o consumo interno ${p.numero}`} texto="Anular consumo interno" aoFechar={() => setDialogo(null)}
-          descricao="O stock gasto é reposto e o pedido fica cancelado (com o registo do consumo). Só se anula no próprio dia."
-          aoConfirmar={async (motivo) => {
-            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/consumo-interno/anular`, { motivo, rowVersion: p.rowVersion }), 'Consumo interno anulado.'))
-              setDialogo(null)
-          }} />
-      )}
-      {dialogo?.tipo === 'desconto' && p && (
-        <DialogoDesconto pedido={p} aoFechar={() => setDialogo(null)}
-          aoConfirmar={async (d) => {
-            if (await executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/desconto`, { ...d, rowVersion: p.rowVersion }), 'Desconto aplicado.'))
-              setDialogo(null)
           }} />
       )}
       {dialogo?.tipo === 'pagamento-fatura' && (
@@ -826,16 +552,9 @@ export function PaginaPos() {
             else avisos.sucesso(`Pagamento registado. Em dívida: ${formatarMoeda(actualizado.emDivida)}.`)
           }} />
       )}
-      {dialogo?.tipo === 'cliente' && p && (
-        <DialogoCliente pedido={p} aoFechar={() => setDialogo(null)}
-          aoEscolher={(clienteId) => {
-            setDialogo(null)
-            void executar(() => api.post<Pedido>(`/api/pedidos/${p.id}/cliente`, { clienteId, rowVersion: p.rowVersion }), clienteId ? 'Cliente associado.' : 'Cliente retirado.')
-          }} />
-      )}
       {dialogo?.tipo === 'estorno' && p && (
         <DialogoEstorno pedido={p} aoFechar={() => setDialogo(null)}
-          aoEstornar={(actualizado) => { setPedido(actualizado); setDialogo(null); avisos.sucesso(`Pedido ${actualizado.numero} estornado.`) }} />
+          aoEstornar={(actualizado, mensagem) => { setPedido(actualizado); setDialogo(null); avisos.sucesso(mensagem) }} />
       )}
       {dialogo?.tipo === 'abertos' && (
         <ListaPedidos abertos={abertos.dados?.itens ?? []} aoFechar={() => setDialogo(null)} aoAbrir={(id) => { setDialogo(null); void abrirPedido(id) }} />

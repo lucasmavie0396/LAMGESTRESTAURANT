@@ -8,7 +8,9 @@
   3. cópia opcional para uma segunda localização (disco externo ou partilha de rede);
   4. apaga apenas cópias deste script (<Base>_AAAAMMDD_HHMMSS.bak) mais antigas do que -DiasRetencao, mantendo sempre as -MinimoCopias (7) mais recentes;
   5. ao domingo (ou com -Manutencao Sempre): manutenção da base — índices fragmentados e estatísticas
-     (o Express não tem SQL Server Agent). Uma falha aqui não invalida a cópia.
+     (o Express não tem SQL Server Agent). Uma falha aqui não invalida a cópia;
+  6. uma vez por mês (ou com -TesteRestauro Sempre): restaura a cópia acabada de fazer para uma base temporária, conta os registos
+     e elimina-a (testar-restauro.ps1). Uma falha aqui também não invalida a cópia, mas o administrador é avisado.
   Termina com código 1 se algum passo falhar (o Agendador de Tarefas mostra a falha) e regista tudo em -PastaLog.
   Escreve também backup-estado-<Base>.json em -PastaLog: o servidor LAMGest lê-o e avisa o administrador
   quando a cópia falha ou deixa de ser feita.
@@ -27,7 +29,8 @@ param(
     # Cópias que ficam sempre, mesmo mais antigas do que a retenção (protege contra um relógio adiantado por engano).
     [ValidateRange(1, 365)][int]$MinimoCopias = 7,
     [string]$PastaLog = (Join-Path $env:ProgramData 'LAMGestRestaurant\logs'),
-    [ValidateSet('Auto', 'Sempre', 'Nunca')][string]$Manutencao = 'Auto'
+    [ValidateSet('Auto', 'Sempre', 'Nunca')][string]$Manutencao = 'Auto',
+    [ValidateSet('Auto', 'Sempre', 'Nunca')][string]$TesteRestauro = 'Auto'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,15 +70,22 @@ function Sql([string]$consulta) {
 # Estado para o servidor LAMGest (Configurações → Sistema e avisos ao administrador). Mantém a data da última cópia
 # boa quando esta execução falha.
 $ficheiroEstado = Join-Path $PastaLog "backup-estado-$BaseDados.json"
+$anterior = $null
+try { if (Test-Path $ficheiroEstado) { $anterior = Get-Content $ficheiroEstado -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
+# Último teste de restauro (mantém-se entre execuções) e segunda cópia.
+$teste = [ordered]@{ Utc = $anterior.TesteRestauroUtc; Sucesso = $anterior.TesteRestauroSucesso; Mensagem = $anterior.TesteRestauroMensagem }
+$mesmoDisco = $false
 function GravarEstado([bool]$sucesso, [string]$mensagem, [string]$ficheiro = '', [double]$tamanhoMb = 0) {
     try {
         $agora = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         $ultima = $null
         if ($sucesso) { $ultima = $agora }
-        elseif (Test-Path $ficheiroEstado) { $ultima = (Get-Content $ficheiroEstado -Raw -Encoding UTF8 | ConvertFrom-Json).UltimaCopiaUtc }
+        elseif ($anterior) { $ultima = $anterior.UltimaCopiaUtc }
         $estado = [ordered]@{
             Base = $BaseDados; DataUtc = $agora; Sucesso = $sucesso; Mensagem = $mensagem
             UltimaCopiaUtc = $ultima; Ficheiro = $ficheiro; TamanhoMB = $tamanhoMb
+            CopiaPara = $CopiaPara; CopiaMesmoDisco = $mesmoDisco
+            TesteRestauroUtc = $teste.Utc; TesteRestauroSucesso = $teste.Sucesso; TesteRestauroMensagem = $teste.Mensagem
         }
         [IO.File]::WriteAllText($ficheiroEstado, ($estado | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
     }
@@ -107,6 +117,41 @@ SELECT @indices;
     return "$indices".Trim()
 }
 
+# Teste de restauro: de 30 em 30 dias; se o último falhou, volta a tentar ao fim de 7.
+function DeveTestarRestauro {
+    if ($TesteRestauro -eq 'Nunca') { return $false }
+    # Sem ser dono da base, esta conta restaurava mas não conseguia ler nem eliminar a base temporária (instalações antigas).
+    $dono = '0'
+    try { $dono = (Sql "USE [$BaseDados]; SELECT CASE WHEN IS_SRVROLEMEMBER('sysadmin') = 1 OR IS_ROLEMEMBER('db_owner') = 1 THEN 1 ELSE 0 END" | Select-Object -Last 1).Trim() }
+    catch { Registar "Aviso: $($_.Exception.Message)" }
+    if ($dono -ne '1') {
+        Registar 'Teste de restauro por fazer: a conta da tarefa precisa de db_owner nesta base (volte a correr o LAMGest-Setup, modo Servidor).'
+        return $false
+    }
+    if ($TesteRestauro -eq 'Sempre') { return $true }
+    if (-not $teste.Utc) { return $true }
+    $dias = ((Get-Date).ToUniversalTime() - ([datetime]$teste.Utc).ToUniversalTime()).TotalDays
+    return $dias -ge $(if ($teste.Sucesso) { 30 } else { 7 })
+}
+
+function TestarRestauro([string]$ficheiro) {
+    $script = Join-Path $PSScriptRoot 'testar-restauro.ps1'
+    if (-not (Test-Path $script)) { throw 'Falta o ficheiro testar-restauro.ps1.' }
+    # A base temporária ocupa tanto como a original: sem espaço de sobra não se arrisca encher o disco.
+    $mb = [double]((Sql "SELECT CAST(SUM(CAST(size AS bigint)) * 8 / 1024 AS bigint) FROM sys.master_files WHERE database_id = DB_ID(N'$BaseDados')" | Select-Object -First 1).Trim())
+    $dados = (Sql "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(400))" | Select-Object -First 1).Trim()
+    $raiz = [IO.Path]::GetPathRoot($dados)
+    if ($raiz -and (Test-Path $raiz)) {
+        $livre = (New-Object IO.DriveInfo($raiz)).AvailableFreeSpace / 1MB
+        if ($livre -lt $mb + 2048) { throw "Sem espaço no disco $raiz para o teste ($([math]::Round($livre)) MB livres; a base ocupa $mb MB e têm de sobrar 2 GB)." }
+    }
+    # Noutro processo: os erros e o «exit» do teste não podem terminar a cópia.
+    $saida = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -Ficheiro $ficheiro -Servidor $Servidor -BaseOriginal $BaseDados -Sqlcmd $script:sqlcmd 2>&1
+    $codigo = $LASTEXITCODE
+    $saida | ForEach-Object { Registar "  [teste de restauro] $_" }
+    if ($codigo -ne 0) { throw ((($saida | Where-Object { "$_" -match 'Falhou' } | Select-Object -First 1) -replace '^.*Falhou: ', '') + ' Veja o registo da cópia.').Trim() }
+}
+
 try {
     $script:sqlcmd = EncontrarSqlcmd
     if (-not $script:sqlcmd) { throw 'sqlcmd não encontrado (instale-o: winget install Microsoft.Sqlcmd).' }
@@ -133,6 +178,8 @@ try {
         Copy-Item -Path $destino -Destination (Join-Path $CopiaPara $nome)
         Registar "Copiada para $CopiaPara"
         $pastas += $CopiaPara
+        # Uma segunda cópia no mesmo disco não protege contra a avaria dele.
+        $mesmoDisco = [IO.Path]::GetPathRoot($CopiaPara) -eq [IO.Path]::GetPathRoot($Pasta)
     }
 
     # Retenção: só ficheiros com o padrão exacto deste script. As $MinimoCopias mais recentes ficam sempre, seja qual for a data:
@@ -161,7 +208,22 @@ try {
         }
     }
 
-    GravarEstado $true ("Cópia verificada ($tamanho MB)." + $notaManutencao) $destino $tamanho
+    $notaTeste = ''
+    if (DeveTestarRestauro) {
+        # Grava-se já a cópia boa: se o teste for interrompido, ela não se perde do estado.
+        GravarEstado $true "Cópia verificada ($tamanho MB)." $destino $tamanho
+        $erroTeste = $null
+        $ErrorActionPreference = 'Continue'
+        try { TestarRestauro $destino } catch { $erroTeste = $_.Exception.Message }
+        $ErrorActionPreference = 'Stop'
+        $teste.Utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $teste.Sucesso = -not $erroTeste
+        $teste.Mensagem = if ($erroTeste) { $erroTeste } else { 'A cópia foi restaurada numa base temporária e lida sem erros.' }
+        if ($erroTeste) { Registar "Aviso: teste de restauro falhou (a cópia está feita): $erroTeste" } else { Registar 'Teste de restauro concluído com sucesso.' }
+        $notaTeste = if ($erroTeste) { ' Teste de restauro: falhou.' } else { ' Teste de restauro: correu bem.' }
+    }
+
+    GravarEstado $true ("Cópia verificada ($tamanho MB)." + $notaManutencao + $notaTeste) $destino $tamanho
     Registar 'Concluído com sucesso.'
     exit 0
 }

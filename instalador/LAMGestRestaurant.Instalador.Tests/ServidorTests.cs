@@ -211,7 +211,7 @@ public class ServidorTests : IAsyncLifetime
         await using (var leitor = await papeis.ExecuteReaderAsync())
             while (await leitor.ReadAsync())
                 nomes.Add(leitor.GetString(0));
-        Assert.Equal(["db_backupoperator", "db_ddladmin"], nomes);
+        Assert.Equal(["db_backupoperator", "db_ddladmin", "db_owner"], nomes);
 
         // O nome dado pelo Windows deste computador é o do login que o SQL Server tem para o SID S-1-5-18.
         await using var login = new SqlCommand($"SELECT name FROM sys.server_principals WHERE sid = {RegrasSql.SidSistema}", ligacao);

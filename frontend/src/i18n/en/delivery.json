@@ -1,0 +1,12 @@
+{
+ "textos": {
+  "Abrir no POS": "Open in POS",
+  "Entregue ao cliente": "Delivered to the customer",
+  "Marcar pronto": "Mark ready",
+  "Novo pedido no POS": "New order in the POS",
+  "Saíram para entrega": "Went out for delivery",
+  "Saiu para entrega": "Out for delivery",
+  "Sem pedidos de Delivery ou Take Away activos.": "No active Delivery or Take Away orders."
+ },
+ "modelos": {}
+}

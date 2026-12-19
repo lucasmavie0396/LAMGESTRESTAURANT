@@ -81,7 +81,9 @@ public record DocumentoDto(
     IReadOnlyList<ResumoIvaDto> ResumoIva,
     IReadOnlyList<LiquidacaoDto> Liquidacoes,
     IReadOnlyList<DocumentoRelacionado> Relacionados,
-    byte[] RowVersion);
+    byte[] RowVersion,
+    /// <summary>Factura que deu baixa do stock ao ser emitida.</summary>
+    bool StockBaixado = false);
 
 public record FiltroDocumentos(
     TipoDocumento? Tipo,
@@ -116,9 +118,11 @@ public record NovoDocumento(
     /// <summary>Factura: vencimento (vazio = prazo configurado). Cotação: validade (vazio = validade configurada).</summary>
     DateOnly? Data,
     [StringLength(1000)] string? Observacoes,
-    [Required, MinLength(1, ErrorMessage = "Indique pelo menos uma linha.")] IReadOnlyList<NovaLinhaDocumento> Linhas);
+    [Required, MinLength(1, ErrorMessage = "Indique pelo menos uma linha.")] IReadOnlyList<NovaLinhaDocumento> Linhas,
+    /// <summary>Factura: os produtos do catálogo saem do stock pela ficha técnica, como nas vendas do POS.</summary>
+    bool DarBaixaStock = false);
 
-public record ConverterCotacao(int? ClienteId, DateOnly? Vencimento, byte[]? RowVersion);
+public record ConverterCotacao(int? ClienteId, DateOnly? Vencimento, byte[]? RowVersion, bool DarBaixaStock = false);
 
 public record LiquidacaoNova(
     int FacturaId,
@@ -144,7 +148,9 @@ public record NovaNotaCredito(
     [Required(ErrorMessage = "Indique o motivo.")]
     [StringLength(1000, MinimumLength = 3, ErrorMessage = "O motivo deve ter entre 3 e 1000 caracteres.")] string Motivo,
     /// <summary>Vazio = creditar tudo o que ainda não foi creditado.</summary>
-    IReadOnlyList<LinhaCredito>? Linhas);
+    IReadOnlyList<LinhaCredito>? Linhas,
+    /// <summary>Repõe o stock das quantidades creditadas (só se a factura lhe deu baixa).</summary>
+    bool ReporStock = false);
 
 /// <summary>Factura em dívida de um cliente (para o recibo).</summary>
 public record FacturaEmDivida(int Id, string Numero, DateTime EmitidoEmUtc, DateOnly? Vencimento, decimal Total, decimal ValorPago, decimal ValorCreditado, decimal EmDivida, bool Vencida);

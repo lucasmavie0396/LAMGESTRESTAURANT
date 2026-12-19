@@ -205,13 +205,19 @@ public class ServicoFidelizacao(IAppDbContext db, ConfiguracoesSistema config, I
         });
     }
 
-    public async Task EstornarAsync(Pedido pedido)
+    /// <summary>Estorno parcial: retira os pontos na proporção do que foi devolvido (o pedido já tem o total novo).</summary>
+    public Task EstornarParteAsync(Pedido pedido, decimal pagoAntes) =>
+        RetirarAsync(pedido, ganhos => ganhos - (int)Math.Floor(ganhos * pedido.TotalPago / pagoAntes));
+
+    public Task EstornarAsync(Pedido pedido) => RetirarAsync(pedido, ganhos => ganhos);
+
+    private async Task RetirarAsync(Pedido pedido, Func<int, int> quantos)
     {
         if (pedido.ClienteId is not int clienteId) return;
         var ganhos = await db.MovimentosPontos.Where(m => m.PedidoId == pedido.Id && m.ClienteId == clienteId).SumAsync(m => (int?)m.Pontos) ?? 0;
         if (ganhos <= 0) return;
         var cliente = await db.Clientes.FirstAsync(c => c.Id == clienteId);
-        var retirar = Math.Min(ganhos, cliente.SaldoPontos);
+        var retirar = Math.Min(quantos(ganhos), cliente.SaldoPontos);
         if (retirar <= 0) return;
         cliente.SaldoPontos -= retirar;
         db.MovimentosPontos.Add(new MovimentoPontos

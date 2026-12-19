@@ -43,7 +43,9 @@ public partial class ServicoPedidos
             [.. pagamentos.Select(x => new PagamentoDto(x.Id, x.Metodo, x.Valor, x.ValorRecebido, x.Troco, x.Referencia, x.Estado, x.DataUtc,
                 nomes.GetValueOrDefault(x.UtilizadorId), x.MotivoAnulacao, x.Gorjeta))],
             p.RowVersion, p.NomeEntrega, p.UtilizadorResponsavelId,
-            p.UtilizadorResponsavelId is int resp ? nomes.GetValueOrDefault(resp) : null, p.TabelaPrecoId, p.TabelaPreco?.Nome, consumo);
+            p.UtilizadorResponsavelId is int resp ? nomes.GetValueOrDefault(resp) : null, p.TabelaPrecoId, p.TabelaPreco?.Nome, consumo, p.ContaMesa,
+            p.PedidoOrigemId is int origem ? await db.Pedidos.Where(x => x.Id == origem).Select(x => x.Numero).FirstOrDefaultAsync() : null,
+            p.Estado == EstadoPedido.Pago ? await db.Pedidos.Where(x => x.PedidoOrigemId == id).SumAsync(x => (decimal?)x.Total) ?? 0m : 0m);
     }
 
     /// <summary>Pedido para o POS: nas mesas de outro responsável exige pos.mesas-outros.</summary>
@@ -97,7 +99,7 @@ public partial class ServicoPedidos
                 p.Itens.Count(i => !i.Cancelado),
                 p.Itens.Count(i => !i.Cancelado && i.EstadoCozinha == EstadoItemCozinha.NaoEnviado),
                 p.Itens.Count(i => !i.Cancelado && i.EstadoCozinha == EstadoItemCozinha.Pronto),
-                p.CriadoEmUtc, p.NomeEntrega, p.Observacoes))
+                p.CriadoEmUtc, p.NomeEntrega, p.Observacoes, p.ContaMesa, p.RowVersion))
             .ToListAsync(ct);
         return new Pagina<PedidoResumo>(itens, total, pagina, tamanho);
     }

@@ -103,7 +103,7 @@ public class ServicoConsumoInterno(
             pedido.ChaveConsumo = chave;
             await pedidos.LibertarMesaAsync(pedido);
             // Ao balcão os talões da cozinha/bar saem ao fechar, como numa venda paga.
-            if (pedido.Tipo == TipoPedido.Balcao)
+            if (pedido.Tipo == TipoPedido.Balcao || pedido.ContaMesa > 0) // conta separada paga logo: o que faltava enviar também segue
                 enviadosAoFechar = [.. pedidos.MarcarEnviados(pedido).Select(i => i.Id)];
             pedidos.FinalizarCozinha(pedido);
             var custos = await stock.BaixarConsumoInternoAsync(pedido);

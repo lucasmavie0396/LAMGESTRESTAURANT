@@ -141,10 +141,10 @@ describe('planta da sala', () => {
     window.localStorage.setItem('lamgest.vista-mesas', 'planta')
     const { pedidos } = servidorFalso({
       'GET /api/zonas/plantas': planta(),
-      'GET /api/pedidos': (p: PedidoRecebido) => ({ itens: [{ id: p.url.includes('mesaId=1') ? 10 : 20 }], total: 1, numeroPagina: 1, tamanhoPagina: 1 }),
-      'GET /api/pedidos/10': { id: 10, rowVersion: 'AAA=' },
-      'GET /api/pedidos/20': { id: 20, rowVersion: 'BBB=' },
-      'POST /api/pedidos/10/juntar': { id: 20 },
+      'GET /api/pedidos': (p: PedidoRecebido) => ({ itens: p.url.includes('mesaId=1')
+        ? [{ id: 11, numero: 'P-11', contaMesa: 1, total: 40, rowVersion: 'CCC=' }, { id: 10, numero: 'P-10', contaMesa: 0, total: 60, rowVersion: 'AAA=' }]
+        : [{ id: 20, numero: 'P-20', contaMesa: 0, total: 50, rowVersion: 'BBB=' }], total: 1, numeroPagina: 1, tamanhoPagina: 1 }),
+      'POST /api/pedidos/mover-mesa': { id: 20 },
     })
     const escolher = vi.fn()
     const mesas = [
@@ -162,9 +162,15 @@ describe('planta da sala', () => {
     const dialogo = await screen.findByRole('dialog', { name: 'Juntar contas' })
     expect(escolher).not.toHaveBeenCalled()
     fireEvent.change(within(dialogo).getByLabelText('Motivo (opcional)'), { target: { value: 'Mesmo grupo' } })
+    // Uma só conta na outra mesa: já vem escolhida; a alternativa é manter as contas separadas.
+    expect(await within(dialogo).findByRole('button', { name: /Juntar: Conta da mesa/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dialogo).getByRole('button', { name: /Manter as contas separadas/ })).toBeInTheDocument()
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Juntar' }))
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(pedidos.find((p) => p.metodo === 'POST')!.corpo).toEqual({ pedidoDestinoId: 20, rowVersion: 'AAA=', rowVersionDestino: 'BBB=', motivo: 'Mesmo grupo' })
+    expect(pedidos.find((p) => p.metodo === 'POST')!.corpo).toEqual({
+      mesaOrigemId: 1, mesaDestinoId: 2, contas: [{ pedidoId: 10, rowVersion: 'AAA=' }, { pedidoId: 11, rowVersion: 'CCC=' }],
+      pedidoDestinoId: 20, rowVersionDestino: 'BBB=', motivo: 'Mesmo grupo',
+    })
   })
 
   it('reservas: a planta mostra as mesas reservadas à hora escolhida e reserva as livres', async () => {

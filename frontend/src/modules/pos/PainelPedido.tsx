@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRightLeft, ChefHat, Ban, Coffee, Ellipsis, MessageSquare, Minus, Percent, Plus, Printer, ReceiptText, Scissors, Trash2, Undo2, UserCheck, UserRound, Wallet, X, XCircle } from 'lucide-react'
 import { Etiqueta } from '../../components/ui'
-import type { EstadoItemCozinha, Pedido, PedidoItem } from '../../types/api'
+import type { EstadoItemCozinha, Pedido, PedidoItem, PedidoResumo } from '../../types/api'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
+import { nomeConta } from './contasMesa'
 import { nomeConsumo } from './tiposPos'
 
 /** Quantidade com vírgula decimal (ex.: 0,485 kg). */
@@ -26,8 +27,14 @@ export interface AccoesPedido {
   enviarCozinha: () => void
   desconto: () => void
   transferir: () => void
-  /** «Separar a conta»: parte dos produtos para uma conta à parte (pagar já) ou para outra mesa. */
+  /** «Separar a conta»: parte dos produtos para uma conta separada, para outra conta ou para outra mesa. */
   separar: () => void
+  /** «Mover» um produto para outra conta ou mesa. */
+  mover: (item: PedidoItem) => void
+  /** Abrir outra conta da mesma mesa. */
+  abrirConta: (id: number) => void
+  /** Imprimir todas as contas da mesa, uma a uma. */
+  imprimirContas: () => void
   passarMesa: () => void
   pagar: () => void
   cancelarPedido: () => void
@@ -43,8 +50,19 @@ export interface AccoesPedido {
   fechar: () => void
 }
 
-export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoes, accoes }: {
+function BotaoMover({ item, bloqueado, aoMover }: { item: PedidoItem; bloqueado: boolean; aoMover: (item: PedidoItem) => void }) {
+  return (
+    <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primaria-700 hover:bg-primaria-50"
+      disabled={bloqueado} aria-label={`Mover ${item.nomeProduto}`} title="Passar para outra conta ou outra mesa" onClick={() => aoMover(item)}>
+      <ArrowRightLeft className="h-4 w-4" aria-hidden /> Mover
+    </button>
+  )
+}
+
+export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoes, accoes, contasMesa = [] }: {
   pedido: Pedido | null
+  /** Contas abertas da mesa deste pedido (a da mesa e as separadas). */
+  contasMesa?: PedidoResumo[]
   cabecalho: string
   aGravar: boolean
   podeGravar: boolean
@@ -63,6 +81,7 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
   // Separar só faz sentido com mais de uma unidade na conta (ou uma linha de peso, que se divide).
   const activosConta = pedido?.itens.filter((i) => !i.cancelado) ?? []
   const podeSeparar = activosConta.length > 1 || activosConta.some((i) => i.quantidade > 1)
+  const outrasContas = contasMesa.some((c) => c.id !== pedido?.id)
   const semEnvios = !!pedido && pedido.totalPago === 0 && pedido.itens.every((i) => i.estadoCozinha === 'NaoEnviado')
 
   // Opções menos usadas: no menu «⋯» do topo, para a lista do pedido ter mais espaço (ecrãs de 1024x768).
@@ -74,9 +93,12 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
     enviados > 0 ? { texto: 'Reimprimir talões', icone: <Printer className="h-4 w-4" />, accao: accoes.reimprimirTaloes, desactivada: bloqueado,
       dica: 'Volta a imprimir nos centros de produção o que já foi enviado' } : null,
     permissoes.desconto ? { texto: 'Desconto', icone: <Percent className="h-4 w-4" />, accao: accoes.desconto, desactivada: bloqueado || pedido.subtotal === 0 } : null,
-    permissoes.transferir && mesa ? { texto: 'Transferir', icone: <ArrowRightLeft className="h-4 w-4" />, accao: accoes.transferir, desactivada: bloqueado } : null,
+    mesa && (permissoes.transferir || outrasContas) ? { texto: 'Transferir', icone: <ArrowRightLeft className="h-4 w-4" />, accao: accoes.transferir, desactivada: bloqueado,
+      dica: 'Esta conta ou a mesa inteira para outra mesa, livre ou com consumo' } : null,
     mesa && podeSeparar ? { texto: 'Separar a conta', icone: <Scissors className="h-4 w-4" />, accao: accoes.separar, desactivada: bloqueado,
-      dica: 'Parte dos produtos para uma conta à parte (pagar já) ou para outra mesa' } : null,
+      dica: 'Parte dos produtos para uma conta separada, para outra conta ou para outra mesa' } : null,
+    mesa && outrasContas ? { texto: 'Imprimir todas as contas', icone: <Printer className="h-4 w-4" />, accao: accoes.imprimirContas, desactivada: aGravar,
+      dica: 'Imprime a conta da mesa e cada conta separada' } : null,
     permissoes.passarMesa && mesa ? { texto: 'Passar mesa', icone: <UserCheck className="h-4 w-4" />, accao: accoes.passarMesa, desactivada: bloqueado,
       dica: 'Passar a mesa a outro responsável (ex.: mudança de turno)' } : null,
     null,
@@ -128,6 +150,22 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
         </div>
       </div>
 
+      {/* Mesa com várias contas: tocar muda de conta (cada uma paga-se e imprime-se sozinha). */}
+      {mesa && outrasContas && (
+        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-slate-200 p-2" role="group" aria-label="Contas da mesa">
+          {contasMesa.map((c) => {
+            const esta = c.id === pedido.id
+            return (
+              <button key={c.id} type="button" aria-pressed={esta} disabled={aGravar} onClick={() => { if (!esta) accoes.abrirConta(c.id) }}
+                className={`min-h-11 min-w-28 shrink-0 rounded-lg border-2 px-2 py-1 text-left text-xs ${esta ? 'border-primaria-600 bg-primaria-50' : 'border-slate-200 bg-superficie'}`}>
+                <span className="block max-w-36 truncate font-semibold">{nomeConta(esta ? pedido : c)}</span>
+                <span className="block tabular-nums">{formatarMoeda(esta ? pedido.total : c.total)}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
         {itens.length === 0 && <li className="p-6 text-center text-sm text-slate-500">Toque nos produtos para adicionar.</li>}
         {itens.map((i) => {
@@ -167,6 +205,7 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
                         disabled={bloqueado} aria-label={`Comentário de ${i.nomeProduto}`} onClick={() => accoes.observacoes(i)}>
                         <MessageSquare className="h-4 w-4" aria-hidden /> Comentário
                       </button>
+                      {mesa && <BotaoMover item={i} bloqueado={bloqueado} aoMover={accoes.mover} />}
                     </>
                   ) : (
                     <>
@@ -175,6 +214,7 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
                         disabled={bloqueado} aria-label={`Comentário de ${i.nomeProduto}`} title="Depois do envio, sai um talão de alteração" onClick={() => accoes.observacoes(i)}>
                         <MessageSquare className="h-4 w-4" aria-hidden /> Comentário
                       </button>
+                      {mesa && <BotaoMover item={i} bloqueado={bloqueado} aoMover={accoes.mover} />}
                       {permissoes.cancelarItem && (
                         <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-red-700 hover:bg-red-50"
                           disabled={bloqueado} onClick={() => accoes.cancelarItem(i)}>
@@ -225,8 +265,10 @@ export function PainelPedido({ pedido, cabecalho, aGravar, podeGravar, permissoe
           )}
         </div>
       )}
+      {pedido?.pedidoOrigemNumero && <p className="border-t border-slate-200 px-3 py-2 text-sm text-slate-600">{`Devolução do pedido ${pedido.pedidoOrigemNumero}`}</p>}
       {pedido?.estado === 'Pago' && (
         <div className="grid gap-2 border-t border-slate-200 p-3">
+          {!!pedido.devolvido && <p className="text-sm text-red-700">{`Já devolvido ao cliente: ${formatarMoeda(pedido.devolvido)}`}</p>}
           <button type="button" className="btn-secundario w-full" onClick={accoes.imprimirRecibo}>
             <Printer className="h-4 w-4" aria-hidden /> Imprimir {documentoVenda(pedido.reciboNumero)}
           </button>

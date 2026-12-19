@@ -36,6 +36,8 @@ export interface PedidoItem {
   promocao?: string | null
 }
 
+export interface ResultadoDevolucao { pedido: Pedido; devolucao: string; valor: number; notaCredito: string | null }
+
 export interface Pagamento {
   id: number
   metodo: string
@@ -59,6 +61,12 @@ export interface Pedido {
   estadoEntrega: EstadoEntrega | null
   mesaId: number | null
   mesaNome: string | null
+  /** 0 = a conta da mesa; 1, 2… = conta separada que continua na mesa. */
+  contaMesa?: number
+  /** Devolução de produtos: pedido pago de onde vieram. */
+  pedidoOrigemNumero?: string | null
+  /** Valor já devolvido em estornos parciais. */
+  devolvido?: number
   clienteId: number | null
   clienteNome: string | null
   garcomId: number | null
@@ -111,6 +119,9 @@ export interface PedidoResumo {
   criadoEmUtc: string
   /** Observações da conta (ex.: «Separada da mesa 5 (conta P-12)»). */
   observacoes?: string | null
+  /** 0 = a conta da mesa; 1, 2… = conta separada que continua na mesa. */
+  contaMesa?: number
+  rowVersion?: string
 }
 
 /** Produto (linha da conta) e quantidade a separar. */

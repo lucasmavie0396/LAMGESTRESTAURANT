@@ -11,14 +11,14 @@ using static LAMGestRestaurant.Tests.Infraestrutura.ExtensoesHttp;
 
 namespace LAMGestRestaurant.Tests;
 
-/// <summary>«Separar a conta»: produtos (ou parte da quantidade) de uma mesa para uma conta à parte ou para outra mesa.</summary>
+/// <summary>«Separar a conta»: produtos (ou parte da quantidade) de uma mesa para uma conta separada (que fica na mesa) ou para outra mesa.</summary>
 [Collection(ColeccaoBaseDados.Nome)]
 public class SepararContaTests(AplicacaoTeste app)
 {
     private static int Linha(PedidoDto p, ProdutoDto produto) => p.Itens.Single(i => i.ProdutoId == produto.Id && !i.Cancelado).Id;
 
     [Fact]
-    public async Task Separar_para_conta_a_parte_divide_linhas_e_desconto_e_e_idempotente()
+    public async Task Separar_para_conta_na_mesa_divide_linhas_e_desconto_e_e_idempotente()
     {
         var c = await CenarioVenda.CriarAsync(app);
         // 2 × 450,50 + 3 × 60 = 1081,00; 10% de desconto da conta = 108,10.
@@ -28,13 +28,15 @@ public class SepararContaTests(AplicacaoTeste app)
 
         // Um prato (de dois) e as três bebidas saem para a conta à parte.
         var chave = CenarioVenda.Chave();
-        var pedido = new SepararConta([new(Linha(a, c.Prato), 1), new(Linha(a, c.Bebida), 3)], null, "Cliente paga o dele", a.RowVersion);
+        var pedido = new SepararConta([new(Linha(a, c.Prato), 1), new(Linha(a, c.Bebida), 3)], null, "Cliente paga o dele", a.RowVersion, Nome: "Sr. João");
         var r = await (await c.Gerente.PostComChave($"/api/pedidos/{a.Id}/separar", chave, pedido).Esperar(HttpStatusCode.Created)).Ler<ResultadoSeparacao>();
 
-        Assert.Equal(TipoPedido.Balcao, r.Destino.Tipo);
-        Assert.Null(r.Destino.MesaId);
+        // Fica na mesma mesa, com número e nome próprios.
+        Assert.Equal((TipoPedido.Mesa, c.Mesa1.Id, 1, "Sr. João"), (r.Destino.Tipo, r.Destino.MesaId, r.Destino.ContaMesa, r.Destino.NomeEntrega));
+        Assert.Equal(0, r.Origem.ContaMesa);
+        var ocupada = await c.Gerente.Obter<MesaDto>($"/api/mesas/{c.Mesa1.Id}");
+        Assert.Equal((2, r.Origem.Total + r.Destino.Total), (ocupada.PedidosAbertos, ocupada.TotalAberto));
         Assert.Equal(EstadoPedido.Aberto, r.Destino.Estado);
-        Assert.Contains($"Separada da mesa {c.Mesa1.Nome}", r.Destino.Observacoes);
         Assert.Equal(2, r.Destino.Itens.Count);
         Assert.Equal(1m, r.Destino.Itens.Single(i => i.ProdutoId == c.Prato.Id).Quantidade);
         // Desconto na proporção do que sai: 108,10 × 630,50 / 1081,00 = 63,05.

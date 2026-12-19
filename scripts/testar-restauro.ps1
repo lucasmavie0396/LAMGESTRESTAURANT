@@ -15,7 +15,9 @@ param(
     [Parameter(Mandatory)][string]$Ficheiro,
     [string]$Servidor = '.\SYSON',
     [string]$BaseOriginal = 'LAMGestRestaurantDB',
-    [switch]$Manter
+    [switch]$Manter,
+    # Caminho do sqlcmd (a tarefa da cópia corre como SYSTEM, que pode não o ter no PATH).
+    [string]$Sqlcmd = 'sqlcmd'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,12 +28,14 @@ if (-not $destino.EndsWith('_Restauro')) { exit 1 }
 
 function Sql([string]$consulta, [string]$base = 'master') {
     # -s aceita um único carácter; '|' não aparece em nomes nem caminhos de ficheiros.
-    $saida = & sqlcmd -S $Servidor -E -b -d $base -h -1 -W -s '|' -Q "SET NOCOUNT ON; $consulta" 2>&1
+    $saida = & $Sqlcmd -S $Servidor -E -b -d $base -h -1 -W -s '|' -Q "SET NOCOUNT ON; $consulta" 2>&1
     if ($LASTEXITCODE -ne 0) { throw "sqlcmd falhou ($LASTEXITCODE): $($saida -join ' ')" }
     return $saida
 }
 
 $ficheiroSql = $Ficheiro.Replace("'", "''")
+# Só se elimina a base que este script criou (nunca uma que já lá estava).
+$criada = $false
 try {
     $existe = (Sql "SELECT COUNT(*) FROM sys.databases WHERE name = N'$destino'" | Select-Object -First 1).Trim()
     if ($existe -ne '0') { throw "Já existe a base $destino. Elimine-a primeiro ou escolha outra cópia." }
@@ -48,6 +52,7 @@ try {
     }
 
     Write-Host "A restaurar $Ficheiro para $destino..."
+    $criada = $true
     Sql "RESTORE DATABASE [$destino] FROM DISK = N'$ficheiroSql' WITH CHECKSUM, RECOVERY, $($moves -join ', ')" | Out-Null
 
     Write-Host 'Contagens de controlo na cópia restaurada:'
@@ -65,8 +70,10 @@ catch {
     exit 1
 }
 finally {
-    if (-not $Manter) {
-        & sqlcmd -S $Servidor -E -b -Q "IF DB_ID(N'$destino') IS NOT NULL BEGIN ALTER DATABASE [$destino] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$destino]; END" | Out-Null
-        Write-Host "Base temporária $destino eliminada."
+    if ($criada -and -not $Manter) {
+        $ErrorActionPreference = 'Continue'
+        & $Sqlcmd -S $Servidor -E -b -Q "IF DB_ID(N'$destino') IS NOT NULL BEGIN ALTER DATABASE [$destino] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$destino]; END" | Out-Null
+        if ($LASTEXITCODE -eq 0) { Write-Host "Base temporária $destino eliminada." }
+        else { Write-Host "Falhou: não foi possível eliminar a base temporária $destino; elimine-a à mão." }
     }
 }

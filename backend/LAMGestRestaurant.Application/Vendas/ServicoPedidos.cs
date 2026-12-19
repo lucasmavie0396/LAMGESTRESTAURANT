@@ -13,7 +13,7 @@ namespace LAMGestRestaurant.Application.Vendas;
 /// - preços, impostos e totais são sempre calculados aqui (CalculoPedido), nunca vindos do cliente;
 /// - criação idempotente pelo cabeçalho Idempotency-Key; restantes alterações exigem a RowVersion lida,
 ///   pelo que um clique repetido com a versão antiga é recusado (409) em vez de duplicar itens;
-/// - uma mesa só tem um pedido aberto (índice único na BD);
+/// - uma mesa tem uma conta aberta e, se for dividida, contas separadas com número próprio (índice único na BD);
 /// - itens já enviados à cozinha só se cancelam com permissão e motivo; nada é apagado depois de enviado.
 /// </summary>
 public partial class ServicoPedidos(

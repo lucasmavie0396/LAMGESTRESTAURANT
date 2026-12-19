@@ -379,8 +379,11 @@ test('POS: Fatura a Crédito com cliente novo e Pagamento de Fatura parcial com 
   expect(conta.facturas.find((f) => f.numero === ftPos)?.emDivida).toBe(600)
   expect(conta.totalEmDivida).toBe(1100)
 
-  // Pagamento completo da outra factura.
-  await page.getByRole('button', { name: 'Pagamento de Fatura' }).click()
+  // Pagamento completo da outra factura. O recibo anterior pode estar ainda a abrir a janela de impressão, que engole o clique.
+  await expect(async () => {
+    if (!(await recibo.isVisible())) await page.getByRole('button', { name: 'Pagamento de Fatura' }).click()
+    await expect(recibo).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
   await recibo.getByLabel('Cliente').fill(nome)
   await recibo.getByRole('button', { name: new RegExp(nome) }).click()
   const outraNumero = conta.facturas.find((f) => f.numero !== ftPos)!.numero
@@ -916,7 +919,7 @@ test('separar a conta: parte dos produtos numa conta à parte paga logo, e o res
   await separar.getByRole('button', { name: 'Mais Frango SC' }).click()
   await expect(separar.getByLabel('Frango SC a separar')).toHaveText('1 / 3')
   await separar.getByRole('button', { name: 'Separar e pagar' }).click()
-  await expect(page.getByText(/Conta à parte [A-Z]+-[\d-]+: 450,50 MT\. Fica na mesa/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Conta separada [A-Z]+-[\d-]+: 450,50 MT\. Na conta de origem ficam/)).toBeVisible({ timeout: 30_000 })
   const pagamento = page.getByRole('dialog')
   await pagamento.getByRole('button', { name: /^Confirmar 450,50/ }).click()
   await expect(page.getByText(/pago\. Venda a dinheiro VD-\d{4}-\d{6}/)).toBeVisible({ timeout: 30_000 })
@@ -934,4 +937,106 @@ test('separar a conta: parte dos produtos numa conta à parte paga logo, e o res
   await pagamento.getByRole('button', { name: /^Confirmar 450,50/ }).click()
   await expect(page.getByText(/pago\. Venda a dinheiro VD-\d{4}-\d{6}/).last()).toBeVisible({ timeout: 30_000 })
   await expect.poll(async () => ((await (await page.request.get(`/api/mesas/${mesa.id}`)).json()) as { estado: string }).estado).toBe('Livre')
+})
+
+test('várias contas na mesa: separar com nome, mover um produto para uma mesa com consumo e passar a mesa inteira', async ({ page }) => {
+  test.setTimeout(240_000)
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const { mesa, zona } = await prepararRestaurante(page.request, 'VC', false)
+  const zonas = await (await page.request.get('/api/zonas')).json() as { id: number; nome: string }[]
+  const zonaId = zonas.find((z) => z.nome === zona)!.id
+  const outra = await criar<{ id: number; nome: string }>(page.request, '/api/mesas', { nome: 'MVD', zonaId, capacidade: 4, rowVersion: null })
+  const livre = await criar<{ id: number; nome: string }>(page.request, '/api/mesas', { nome: 'MVE', zonaId, capacidade: 4, rowVersion: null })
+  const produtos = await (await page.request.get('/api/produtos?pesquisa=E2E-VC')).json() as { itens: { id: number }[] }
+  const abrir = async (mesaId: number, quantidade: number) => {
+    const r = await page.request.post('/api/pedidos', {
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      data: { tipo: 'Mesa', mesaId, numeroPessoas: 2, confirmarMesaReservada: false, itens: [{ produtoId: produtos.itens[0].id, quantidade, observacoes: null }] },
+    })
+    expect(r.ok(), await r.text()).toBeTruthy()
+  }
+  await abrir(mesa.id, 4)
+  await abrir(outra.id, 1)
+  const estado = async (id: number) => {
+    const m = await (await page.request.get(`/api/mesas/${id}`)).json() as { estado: string; pedidosAbertos: number; totalAberto: number }
+    return `${m.estado} ${m.pedidosAbertos} ${m.totalAberto}`
+  }
+  const painel = page.getByLabel('Pedido actual')
+  const dialogo = page.getByRole('dialog')
+
+  // Um frango para a conta do Sr. João, que fica na mesa.
+  await page.goto(`/pos?mesa=${mesa.id}`)
+  await expect(painel.getByText('1802,00 MT').first()).toBeVisible({ timeout: 30_000 })
+  await painel.getByRole('button', { name: 'Mais opções do pedido' }).click()
+  await page.getByRole('menuitem', { name: 'Separar a conta' }).click()
+  await dialogo.getByRole('button', { name: 'Mais Frango VC' }).click()
+  await dialogo.getByLabel('Nome da conta nova (opcional)').fill('Sr. João')
+  await dialogo.getByRole('button', { name: 'Separar', exact: true }).click()
+  const contas = painel.getByRole('group', { name: 'Contas da mesa' })
+  await expect(contas.getByRole('button')).toHaveCount(2, { timeout: 30_000 })
+  await expect(contas.getByRole('button', { name: /Sr\. João/ })).toContainText('450,50')
+  expect(await estado(mesa.id)).toBe('Ocupada 2 1802')
+
+  // «Mover» um dos três frangos que ficaram para a mesa do lado, que já tem consumo.
+  await painel.getByRole('button', { name: 'Mover Frango VC' }).click()
+  await dialogo.getByRole('button', { name: 'Menos Frango VC' }).click()
+  await dialogo.getByRole('button', { name: 'Menos Frango VC' }).click()
+  await dialogo.getByRole('button', { name: /^Outra mesa/ }).click()
+  await escolherMesaNaZona(dialogo, zona, /^MVD/)
+  await expect(dialogo.getByTestId('antes-depois')).toContainText('Mesa MVD')
+  await dialogo.getByRole('button', { name: 'Mover', exact: true }).click()
+  await expect(page.getByText('Produtos passados para a mesa MVD.')).toBeVisible({ timeout: 30_000 })
+  expect(await estado(mesa.id)).toBe('Ocupada 2 1351.5')
+  expect(await estado(outra.id)).toBe('Ocupada 1 901')
+
+  // Tocar na conta do Sr. João muda de conta; a mesa inteira passa para a mesa livre com as duas contas separadas.
+  await contas.getByRole('button', { name: /Sr\. João/ }).click()
+  await expect(painel.getByText(`Mesa ${mesa.nome} · Sr. João`)).toBeVisible({ timeout: 30_000 })
+  await painel.getByRole('button', { name: 'Mais opções do pedido' }).click()
+  await page.getByRole('menuitem', { name: 'Transferir' }).click()
+  await dialogo.getByRole('button', { name: /^A mesa inteira/ }).click()
+  await escolherMesaNaZona(dialogo, zona, /^MVE/)
+  await dialogo.getByRole('button', { name: 'Transferir', exact: true }).click()
+  await expect(page.getByText(`A mesa ${mesa.nome} passou para a mesa MVE.`)).toBeVisible({ timeout: 30_000 })
+  expect(await estado(mesa.id)).toBe('Livre 0 0')
+  expect(await estado(livre.id)).toBe('Ocupada 2 1351.5')
+})
+
+test('estorno parcial: devolver um dos produtos de uma venda paga e continuar com o resto pago', async ({ page }) => {
+  test.setTimeout(240_000)
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const { mesa } = await prepararRestaurante(page.request, 'EP', false)
+  const terminais = await (await page.request.get('/api/terminais')).json() as { id: number; sessaoAbertaId: number | null }[]
+  let terminal = terminais.find((t) => t.sessaoAbertaId)?.id
+  if (!terminal) {
+    terminal = (await criar<{ id: number }>(page.request, '/api/terminais', { nome: 'Caixa Estorno', descricao: null })).id
+    await abrirSessaoCaixa(page.request, terminal)
+  }
+  await page.evaluate((id) => localStorage.setItem('lamgest.terminalId', String(id)), terminal)
+  const produtos = await (await page.request.get('/api/produtos?pesquisa=E2E-EP')).json() as { itens: { id: number }[] }
+  const r = await page.request.post('/api/pedidos', {
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    data: { tipo: 'Mesa', mesaId: mesa.id, numeroPessoas: 2, confirmarMesaReservada: false, itens: [{ produtoId: produtos.itens[0].id, quantidade: 3, observacoes: null }] },
+  })
+  expect(r.ok(), await r.text()).toBeTruthy()
+  const { id } = await r.json() as { id: number }
+  const painel = page.getByLabel('Pedido actual')
+  const dialogo = page.getByRole('dialog')
+
+  await page.goto(`/pos?pedido=${id}`)
+  await painel.getByRole('button', { name: /^Pagar 1351,50/ }).click({ timeout: 90_000 })
+  await dialogo.getByRole('button', { name: /^Confirmar 1351,50/ }).click()
+  await expect(page.getByText(/pago\. Venda a dinheiro VD-/)).toBeVisible({ timeout: 30_000 })
+
+  await painel.getByRole('button', { name: 'Estornar pedido' }).click()
+  await dialogo.getByRole('button', { name: /^Só alguns produtos/ }).click()
+  await dialogo.getByRole('button', { name: 'Mais Frango EP' }).click()
+  await dialogo.getByLabel('Motivo (obrigatório)').fill('Frango frio')
+  await dialogo.getByRole('button', { name: /^Devolver ≈ 450,50/ }).click()
+  await expect(page.getByText(/Devolva 450,50 MT ao cliente\. Nota de crédito NC-/)).toBeVisible({ timeout: 30_000 })
+  await expect(painel.getByText('Já devolvido ao cliente: 450,50 MT')).toBeVisible()
+  const depois = await (await page.request.get(`/api/pedidos/${id}`)).json() as { estado: string; total: number; devolvido: number }
+  expect(`${depois.estado} ${depois.total} ${depois.devolvido}`).toBe('Pago 901 450.5')
 })

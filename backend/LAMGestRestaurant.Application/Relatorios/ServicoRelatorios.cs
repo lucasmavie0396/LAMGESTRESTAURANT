@@ -235,6 +235,15 @@ public class ServicoRelatorios(
             .GroupBy(x => new { x.ProdutoId, x.Unidade })
             .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Custo = g.Sum(x => x.Custo) })
             .ToDictionaryAsync(x => (x.ProdutoId, x.Unidade), x => x.Custo, ct);
+        // Estorno parcial: a baixa fica toda na linha vendida; o custo do que foi devolvido ao stock desconta-se aqui.
+        var custoDevolvido = await (
+                from m in db.MovimentosStock.AsNoTracking().Where(m => m.Tipo == TipoMovimentoStock.EstornoVenda && m.OrigemTipo == ServicoBaixaStock.OrigemPedidoItem)
+                join d in db.PedidoItens.AsNoTracking() on m.OrigemId equals d.Id
+                join i in itensPeriodo on d.ItemOrigemId equals i.Id
+                select new { i.ProdutoId, i.Unidade, Custo = m.Quantidade * m.CustoUnitario })
+            .GroupBy(x => new { x.ProdutoId, x.Unidade })
+            .Select(g => new { g.Key.ProdutoId, g.Key.Unidade, Custo = g.Sum(x => x.Custo) })
+            .ToDictionaryAsync(x => (x.ProdutoId, x.Unidade), x => x.Custo, ct);
         var idsVendidos = porProduto.Select(p => p.ProdutoId).Distinct().ToList();
         var fichas = await db.Produtos.AsNoTracking().Where(p => idsVendidos.Contains(p.Id))
             .Select(p => new { p.Id, p.Codigo, p.Nome, p.CategoriaId, Categoria = p.Categoria.Nome })
@@ -242,7 +251,8 @@ public class ServicoRelatorios(
         return [.. porProduto.Select(p => new ProdutoVendido(
             p.ProdutoId, fichas[p.ProdutoId].Codigo, fichas[p.ProdutoId].Nome, fichas[p.ProdutoId].CategoriaId, fichas[p.ProdutoId].Categoria, p.Unidade,
             p.Quantidade, p.Total, p.Imposto,
-            p.Referencia - referenciaComBaixa.GetValueOrDefault((p.ProdutoId, p.Unidade)) + custoBaixas.GetValueOrDefault((p.ProdutoId, p.Unidade))))];
+            p.Referencia - referenciaComBaixa.GetValueOrDefault((p.ProdutoId, p.Unidade)) + custoBaixas.GetValueOrDefault((p.ProdutoId, p.Unidade))
+                - custoDevolvido.GetValueOrDefault((p.ProdutoId, p.Unidade))))];
     }
 
     /// <summary>Linhas pagas com promoção no período: unidades, valor cobrado e desconto concedido, por promoção.</summary>

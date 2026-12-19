@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Tradutor } from './tradutor'
-import en from './en.json'
+import en from './en'
 
 const dic = {
   textos: { Guardar: 'Save', Mesa: 'Table', 'Fechar caixa': 'Close register', Zona: 'Area' },

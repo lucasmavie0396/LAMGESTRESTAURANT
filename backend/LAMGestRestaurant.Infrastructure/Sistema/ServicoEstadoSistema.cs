@@ -14,7 +14,14 @@ public sealed record EstadoCopias(
     string? Mensagem,
     DateTime? UltimaCopiaUtc,
     string? Ficheiro,
-    decimal? TamanhoMb);
+    decimal? TamanhoMb,
+    /// <summary>Pasta da segunda cópia: vazia = não há; null = desconhecida (script antigo ou sem registo).</summary>
+    string? CopiaPara = null,
+    bool CopiaMesmoDisco = false,
+    /// <summary>Último teste de restauro (mensal, feito pelo script da cópia).</summary>
+    DateTime? TesteRestauroUtc = null,
+    bool? TesteRestauroSucesso = null,
+    string? TesteRestauroMensagem = null);
 
 public sealed record EstadoEspaco(
     decimal BaseMb,
@@ -72,6 +79,16 @@ public sealed class ServicoEstadoSistema(AppDbContext db, IConfiguration configu
         }
         else if ((agoraUtc - l.BaseCriadaUtc).TotalHours > 36)
             avisos.Add(new("aviso", "Sem cópias de segurança", "Não há registo de nenhuma cópia de segurança desta base. Agende-a no LAMGest-Setup (modo Servidor) ou veja docs/BACKUP.md."));
+
+        if (c.UltimaComSucesso == true && c.CopiaPara is string segunda)
+        {
+            if (segunda.Length == 0)
+                avisos.Add(new("aviso", "Sem segunda cópia de segurança", "As cópias ficam só neste servidor: uma avaria do disco, um roubo ou um vírus leva a base e as cópias. Volte a correr o LAMGest-Setup (modo Servidor) e indique uma pasta num disco externo ou noutro computador."));
+            else if (c.CopiaMesmoDisco)
+                avisos.Add(new("aviso", "Segunda cópia no mesmo disco", $"A segunda cópia ({segunda}) está no mesmo disco da primeira e não protege contra uma avaria. Volte a correr o LAMGest-Setup (modo Servidor) e escolha um disco externo ou outro computador."));
+        }
+        if (c.TesteRestauroSucesso == false)
+            avisos.Add(new("aviso", "Teste de restauro falhou", $"Não foi possível confirmar que a cópia de segurança se consegue restaurar ({Hora(c.TesteRestauroUtc)}): {c.TesteRestauroMensagem}"));
 
         var e = l.Espaco;
         if (e.LimiteMb is decimal limite && limite > 0)
@@ -201,9 +218,11 @@ public sealed class ServicoEstadoSistema(AppDbContext db, IConfiguration configu
             DateTime? Data(string nome) => r.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String && DateTime.TryParse(v.GetString(),
                 System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d : null;
             string? Texto(string nome) => r.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            var sucesso = r.TryGetProperty("Sucesso", out var s) && s.ValueKind is JsonValueKind.True or JsonValueKind.False ? s.GetBoolean() : (bool?)null;
+            bool? Booleano(string nome) => r.TryGetProperty(nome, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
+            var sucesso = Booleano("Sucesso");
             decimal? tamanho = r.TryGetProperty("TamanhoMB", out var t) && t.ValueKind == JsonValueKind.Number ? t.GetDecimal() : null;
-            return new EstadoCopias(Data("DataUtc"), sucesso, Texto("Mensagem"), Data("UltimaCopiaUtc"), Texto("Ficheiro"), tamanho);
+            return new EstadoCopias(Data("DataUtc"), sucesso, Texto("Mensagem"), Data("UltimaCopiaUtc"), Texto("Ficheiro"), tamanho,
+                Texto("CopiaPara"), Booleano("CopiaMesmoDisco") == true, Data("TesteRestauroUtc"), Booleano("TesteRestauroSucesso"), Texto("TesteRestauroMensagem"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

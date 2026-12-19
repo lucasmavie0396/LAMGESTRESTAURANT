@@ -53,10 +53,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Relatório de vendas (hoje, ontem, 7 dias, mês, mês anterior, personalizado): totais, ticket médio, impostos, margem estimada com metodologia, por dia (gráfico), método, tipo, categoria, produto (mais → menos vendido), utilizador, garçom, cancelamentos e estornos; CSV para Excel e impressão/PDF
 - [x] Dashboard com dados reais: vendas de hoje vs ontem, pedidos, ticket médio, pedidos em aberto, cozinha, 7 dias, métodos, top produtos, caixas abertos (conforme permissão), stock baixo (com `stock.ver`), alertas de cancelamentos/estornos; actualiza em tempo real
 - [x] Testes: 86 xUnit + 4 Vitest; verificação no browser com vendas reais (dashboard, relatório, delivery, estorno)
-- [ ] Estorno parcial (hoje: estornar o pedido completo e registar um novo)
-- [ ] Separar conta por produto (por valor já funciona com pagamentos parciais)
+- [x] Estorno parcial: ver «Melhorias: devoluções, stock das facturas, cópias e estrutura (19/12/2026)»
+- [x] Separar conta por produto: ver «Separar a conta e dividir em partes iguais (16/12/2026)» e «Várias contas por mesa»
 - [ ] Impressão directa ESC/POS em impressoras de rede (talões de cozinha e recibos)
-- [ ] Relatórios financeiros (fechos de caixa e diferenças) e de stock/compras — depois dos módulos de stock, compras e despesas
+- [x] Relatórios financeiros (fechos de caixa e diferenças) e de stock/compras: ver «Módulo de relatórios» e «Relatórios em falta»
 
 ## Fase 4 — Restantes módulos
 - [x] API de stock: artigos (CRUD, mínimo, stock negativo só com `stock.ajustar`), movimentos, ajustes/perdas com motivo, transferências entre armazéns, inventários (contagem; no fecho o saldo passa a ser o contado, mesmo com movimentos posteriores à abertura)
@@ -79,7 +79,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Relatório de stock e compras (`relatorios.stock`): valor actual do stock (por tipo e armazém), movimentos por tipo, consumo por artigo, ajustes/perdas/inventário, entradas por compra e compras por fornecedor
 - [x] Ecrã de Relatórios com separadores conforme as permissões (Vendas / Financeiro e caixa / Stock e compras), período partilhado, CSV para Excel em cada secção e impressão/PDF
 - [x] Testes: 102 xUnit; verificação no browser dos três separadores com os dados da base de testes (resultado 4 763,76 − 1 415 − 500 = 2 848,76; fechos com diferença −60)
-- [ ] Exportação nativa .xlsx (hoje CSV, que o Excel abre directamente)
+- [x] Exportação nativa .xlsx: ver «Exportar listas e limpeza de dados técnicos (26/11/2026)»
 - [x] Dividir o bundle do frontend por rotas (Fase 4 do plano de melhorias: 1,6 MB → 0,5 MB no carregamento inicial)
 
 ## Fase 5 — Testes e LAN
@@ -102,7 +102,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Modos de pagamento: criar e editar (código gerado e fixo, ordem, troco só com gaveta, referência), desactivar; nunca eliminar
 - [x] Testes: 113 xUnit (6 de impressão com impressoras simuladas + desenho real para PDF pelo spooler do Windows, revisto visualmente: recibo 80 mm, talão 58 mm, teste A4); verificação no browser (criar/editar impressora com impressoras reais do Windows, criar modo de pagamento)
 - [ ] Testar com as impressoras térmicas reais do restaurante (drivers de talão; corte de papel)
-- [ ] Abrir a gaveta de dinheiro (comando ESC/POS) — depende da impressora/driver
+- [x] Abrir a gaveta de dinheiro (comando ESC/POS): ver «Impressoras térmicas: corte, margem e gaveta» (falta só o teste na impressora real)
 
 ## Categorias, subcategorias, impressoras por categoria, stock inicial e imagens
 - [x] Subcategorias geridas no ecrã de categorias («+ Subcategoria» em cada categoria; herdam cor e estação; lista em árvore com o número de subcategorias)
@@ -112,7 +112,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Imagens: pesquisa no Openverse (licença livre, sem chave, miniaturas via servidor), importação de endereço (ex.: Google Imagens) e carregamento de ficheiro; reduzidas a 640 px JPEG e guardadas na base (`ImagensProduto`, entram nos backups); autor/licença guardados; o servidor só descarrega de endereços públicos (bloqueia rede local, loopback, link-local, outros protocolos) e no máximo 8 MB
 - [x] Migration `ImpressoraCategoriaProdutoEImagens` só aditiva
 - [x] Testes: 136 xUnit (herança da impressora e escolha no produto, stock inicial e baixa na venda, tudo-ou-nada, permissões, imagem reduzida e protegida por sessão, 7 endereços internos recusados, 12 casos de IP público/privado); E2E 4/4; verificação no browser com pesquisa real no Openverse e importação (Flickr → 640×400, 91 KB)
-- [ ] Limpeza de imagens carregadas e nunca usadas por um produto
+- [x] Limpeza de imagens carregadas e nunca usadas: ver «Limpeza das fotos sem uso (14/12/2026)»
 
 ## Documentos impressos, logótipo e talões de produção
 - [x] Relatórios em documento imprimível (talão 80 mm, 58 mm ou A4): pagamentos (por hora, referência, troco, totais por método, anulados, reembolsos, líquido), resumo de vendas, produtos vendidos por categoria, despesas, financeiro, existências em stock e fecho/ponto de situação de caixa (por método, movimentos, assinaturas); permissões por documento
@@ -192,7 +192,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Ecrã Facturação: lista com filtros (tipo, estado, período, pesquisa, só em dívida), detalhe com documentos relacionados, nova factura/cotação, recibo, nota de crédito, conversão, anulação e impressão
 - [x] Testes: 181 xUnit (5 novos: VD com desconto repartido e NUIT, estorno → NC, factura → recibo parcial → NC → anulação do recibo → NC do resto, cotação → factura, permissões e numeração sob concorrência), 28 Vitest, 7/7 E2E; browser: fluxo completo e documentos impressos (FT A4, VD e NC 80 mm) revistos
 - [ ] Confirmar com o contabilista os textos legais (motivo de isenção, taxa de entrega isenta) e se é exigida certificação do programa pela AT
-- [ ] Emitir VD/factura fora do POS com baixa de stock (hoje as facturas não movimentam stock)
+- [x] Facturas fora do POS com baixa de stock: ver «Melhorias: devoluções, stock das facturas, cópias e estrutura (19/12/2026)»
 - [ ] Nota de débito e guia de remessa
 
 ## Fecho de caixa cego e produtos por categoria
@@ -223,7 +223,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Instalador do posto: opção «Impressão directa» (Chrome/Edge com `--kiosk-printing` e perfil próprio com permissão para todos os utilizadores do posto)
 - [x] Registo: recusas de regras de negócio deixaram de aparecer como «500/ERR» no log (o registo dos pedidos vê o estado final)
 - [x] Testes: 185 xUnit (3 novos: produto novo no stock e venda sem bloqueio, não controlar/activar/renomear, activação dos antigos), 16 do instalador, 29 Vitest, 7/7 E2E; browser: produto vendido aparece no Stock com −2 e o recibo saiu no posto sem impressora no servidor
-- [ ] Papel de 58 mm nos postos com impressão directa (hoje o recibo do posto sai no formato de 80 mm)
+- [x] Papel de 58 mm nos postos: ver «QR codes do M-Pesa e do e-Mola e impressora/papel por documento (30/11/2026)»
 
 ## Impressoras de cada posto (agente de impressão)
 - [x] Cada impressora fica «Ligada a» Servidor ou a um posto (`Impressora.PostoId`); migration `ImpressorasPostos` só aditiva (colunas do agente em `Terminais`, `PostoId` em `Impressoras`, tabela `TrabalhosImpressaoPosto`)
@@ -493,7 +493,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 
 ## Idioma Português / Inglês
 - [x] Seletor PT | EN no ecrã de entrada e na barra de cima; a escolha fica em cada computador (como o tema) e a página recarrega no idioma escolhido
-- [x] Tradutor do ecrã (`src/i18n/tradutor.ts`) com o dicionário `src/i18n/en.json` (≈2600 textos e ≈330 modelos com partes variáveis), carregado só em inglês; as páginas continuam escritas em Português
+- [x] Tradutor do ecrã (`src/i18n/tradutor.ts`) com o dicionário `src/i18n/en/` (um ficheiro por módulo desde 19/12/2026) (≈2600 textos e ≈330 modelos com partes variáveis), carregado só em inglês; as páginas continuam escritas em Português
 - [x] Mensagens da API (erros, validações, avisos), confirmações (confirm/alert) e dicas (title, placeholder) também traduzidas; datas com nomes de dias/meses em inglês; números e moeda mantêm o formato de Moçambique
 - [x] Não se traduzem: dados escritos pelos utilizadores (nomes, produtos, categorias), zonas marcadas com translate="no" e os documentos impressos (ficam em Português, idioma fiscal da empresa)
 - [ ] App do PDA (Android) em inglês: fica para uma segunda fase
@@ -521,7 +521,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Verificação no GitHub a passar (22/11/2026, commit ec9b7c2): acertos para o LocalDB (pasta de cópias) e para servidores lentos (chave do pagamento); os testes falhados aparecem como anotações
 - [ ] Confirmar a primeira execução nocturna dos E2E no GitHub (Edge e LocalDB no runner)
 - [x] Permissões novas: o registo `seguranca.permissoes-distribuidas` guarda as permissões já distribuídas; numa actualização, as novas são dadas aos perfis padrão que as têm por omissão (as escolhas do administrador nas outras mantêm-se) e ficam na auditoria (`perfis.permissoes-novas`); bases antigas recebem uma vez as permissões criadas depois da primeira versão (facturação, cartões, dia, mesas de outros, lojas)
-- [x] Teste das traduções (`src/i18n/traducoes.test.ts`): falha quando um texto de ecrã não tem tradução em `en.json`; corrigidas 12 frases que ficavam em português no modo inglês
+- [x] Teste das traduções (`src/i18n/traducoes.test.ts`): falha quando um texto de ecrã não tem tradução em `src/i18n/en/`; corrigidas 12 frases que ficavam em português no modo inglês
 - [x] TAREFAS.md arrumado (itens já feitos marcados, E2E repetido removido)
 
 ## Plano de melhorias — Fase 3: instalação e distribuição
@@ -1075,3 +1075,25 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Correcção: com «Só HTTPS» no servidor, o instalador do posto e o configurador perguntavam pelo posto em HTTP, eram reencaminhados para HTTPS e falhavam («The SSL connection could not be established»), porque o computador ainda não confia na autoridade local do servidor. Agora lêem primeiro a autoridade local e perguntam já em HTTPS, a confiar só nela
 - [x] Certificado que não serve para o endereço (ou porta fechada) num servidor «Só HTTPS»: pára com a explicação do que fazer, em vez de dizer que o posto fica em HTTP; a opção «Ligação cifrada (HTTPS)» não se pode desligar nesse caso
 - [x] Testes: `PostoSoHttpsTests` (instalador e configurador, com `ServidorCifradoFalso`) e `ServidorTests` com a API verdadeira em «Só HTTPS»
+
+## Várias contas por mesa e «Mover» (19/12/2026)
+- [x] Separar a conta deixa a conta nova na mesma mesa, com nome opcional (`Pedido.ContaMesa`: 0 = a conta da mesa, 1, 2… = separadas; migration `ContasPorMesa`, só acréscimo e índice único por mesa e conta); a mesa só fica livre sem nenhuma conta aberta. Antes ficava fora da mesa, como Balcão (as que já estavam abertas continuam assim até serem pagas)
+- [x] «Mover» em cada produto da conta, com a quantidade e o destino: conta nova na mesa, outra conta da mesa, ou outra mesa, livre ou com consumo (entra numa conta dela à escolha, ou numa separada nova); mostra o total da conta de destino antes e depois. Com o último produto, passa a conta inteira
+- [x] «Transferir» aceita mesas com consumo (juntar a uma conta dela ou manter separada) e, com várias contas, passa só esta ou a mesa inteira (`POST /api/pedidos/mover-mesa`, tudo ou nada, com as versões de todas as contas); o mesmo ao arrastar mesas na planta
+- [x] Juntar contas da mesma mesa não exige «Transferir pedidos entre mesas»; mudar de mesa exige. Contas com pagamentos não se juntam
+- [x] As contas da mesa aparecem no topo do pedido (tocar muda de conta); cartões das mesas com «2 contas» e o total
+- [x] Impressão: «Separar e imprimir», cada conta separada com a mesa e o nome, e «Imprimir todas as contas» no menu ⋯
+- [x] Cozinha: talão «MUDOU DE MESA» (já pedido, não repetir) com os produtos enviados e ainda por entregar que mudam de mesa
+- [x] Testes: `ContasMesaTests`, `SepararContaTests`, `DialogoSepararConta.test.tsx`, `PlantaSala.test.tsx` e E2E em `02-vendas.spec.ts`; traduções inglesas
+
+## Melhorias: devoluções, stock das facturas, cópias e estrutura (19/12/2026)
+- [x] Estorno parcial: «Estornar pedido» → «Só alguns produtos», com quantidades e «Repor o stock». Os produtos passam para um pedido novo já estornado (`Pedido.PedidoOrigemId`, `PedidoItem.ItemOrigemId`), por isso os relatórios contam o resto como venda sem regras à parte. Emite a nota de crédito (é ela que dá o valor, com a parte do desconto), tira o dinheiro do caixa aberto e acerta os pontos. Não se aplica a Fatura a Crédito nem a pedidos sem venda a dinheiro
+- [x] O método de reembolso Cartão Evento credita o cartão que pagou; com o dinheiro, o valor não pode passar o que há na gaveta
+- [x] Facturas fora do POS: «Dar baixa do stock» ao emitir a factura ou converter a cotação (ligado quando há produtos do catálogo; na API é preciso pedir) e «Repor o stock» na nota de crédito dessas facturas. Sem stock suficiente, a factura não é emitida
+- [x] Migration `EstornoParcialStockFacturas` (só acréscimo)
+- [x] Cópias de segurança: aviso quando não há segunda cópia ou está no mesmo disco; teste de restauro automático de 30 em 30 dias, com aviso se falhar (`docs/BACKUP.md`). O Setup passa a dar à conta SYSTEM `db_owner` só na base do LAMGest (sem isso conseguia restaurar, mas não ler nem eliminar a base temporária); até o Setup novo correr no servidor, o teste não se faz
+- [x] Página do POS dividida sem mudar o aspecto: `BarraVenda`, `GrelhaProdutos`, `DialogosPedido`, `EscolhaProdutos` e `useImpressaoPos` (888 → 564 linhas)
+- [x] Traduções inglesas por módulo em `src/i18n/en/` (`comum.json`, `servidor.json` e um por módulo), com teste contra textos repetidos
+- [x] Testes: `DevolucaoParcialTests`, `EstadoSistemaTests`, `DialogoEstorno.test.tsx` e E2E «estorno parcial» em `02-vendas.spec.ts`
+- [ ] Dividir outros ficheiros grandes quando se mexer neles: `Assistente.cs` (instalador), `DiaOperacao.tsx`, `PaginaCartoes.tsx`
+- [ ] Instalador nas «Releases» do GitHub em vez do histórico do repositório (precisa das credenciais do utilizador)

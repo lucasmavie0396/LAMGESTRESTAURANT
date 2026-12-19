@@ -1,0 +1,14 @@
+{
+ "textos": {
+  "— a actualizar a cada 15 s": "— updating every 15 s",
+  "Sem pedidos para preparar.": "No orders to prepare.",
+  "Tempo desde o envio": "Time since sending",
+  "Todas as estações": "All stations",
+  "Tudo pronto": "All ready"
+ },
+ "modelos": {
+  "Em preparação ({0})": "In preparation ({0})",
+  "Pendentes ({0})": "Pending ({0})",
+  "Prontos ({0})": "Ready ({0})"
+ }
+}

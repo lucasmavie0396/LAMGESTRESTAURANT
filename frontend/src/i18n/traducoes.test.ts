@@ -1,12 +1,13 @@
-// Garante que os textos novos dos ecrãs têm tradução inglesa em en.json.
+// Garante que os textos novos dos ecrãs têm tradução inglesa em src/i18n/en/.
 // Lê o código das páginas (texto JSX e os atributos visíveis placeholder/title/aria-label/alt) e falha com a lista
-// dos que faltam. Ao acrescentar um texto a um ecrã, acrescente também a tradução em src/i18n/en.json
-// (em «textos»; se tiver partes variáveis, num «modelo» com {0}, {1}…).
+// dos que faltam. Ao acrescentar um texto a um ecrã, acrescente também a tradução no ficheiro do módulo
+// (src/i18n/en/<módulo>.json; comum.json se o texto se usa em vários módulos, servidor.json para as mensagens da API),
+// em «textos» ou, se tiver partes variáveis, num «modelo» com {0}, {1}…
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import en from './en.json'
+import en, { partes } from './en'
 import { Tradutor } from './tradutor'
 
 const RAIZ = join(__dirname, '..')
@@ -61,9 +62,20 @@ function textosVisiveis(): { texto: string; onde: string }[] {
 }
 
 describe('traduções inglesas', () => {
-  it('todos os textos dos ecrãs têm tradução em en.json', () => {
+  it('todos os textos dos ecrãs têm tradução', () => {
     const tradutor = new Tradutor(en)
     const faltam = textosVisiveis().filter((t) => !tradutor.conhece(t.texto))
     expect(faltam.map((t) => `${t.onde}  «${t.texto}»`)).toEqual([])
+  })
+
+  it('cada texto está num só ficheiro (repetido noutro, um apagava o outro sem se notar)', () => {
+    const vistos = new Map<string, string>()
+    const repetidos: string[] = []
+    for (const [parte, d] of Object.entries(partes))
+      for (const t of [...Object.keys(d.textos), ...Object.keys(d.modelos).map((m) => `modelo ${m}`)]) {
+        if (vistos.has(t)) repetidos.push(`${vistos.get(t)} e ${parte}: «${t}»`)
+        vistos.set(t, parte)
+      }
+    expect(repetidos).toEqual([])
   })
 })

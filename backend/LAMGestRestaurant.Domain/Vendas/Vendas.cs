@@ -18,6 +18,11 @@ public class Pedido : EntidadeAuditavel, IConcorrente
 
     public int? MesaId { get; set; }
     public Mesa? Mesa { get; set; }
+    /// <summary>
+    /// Conta dentro da mesa: 0 = a conta da mesa; 1, 2… = contas separadas dela, que ficam na mesa até serem pagas ou passadas
+    /// para outra (a mesa só fica livre sem nenhuma conta aberta).
+    /// </summary>
+    public int ContaMesa { get; set; }
     /// <summary>Zona da mesa, gravada ao abrir e ao transferir (os relatórios por zona não mudam se a mesa mudar de zona).</summary>
     public int? ZonaId { get; set; }
     /// <summary>Tabela de preço com que os itens novos são lançados (da zona da mesa ou «Retalho» no balcão); vazio = preço normal.</summary>
@@ -78,6 +83,9 @@ public class Pedido : EntidadeAuditavel, IConcorrente
     /// <summary>Idempotency-Key da confirmação do consumo interno.</summary>
     public string? ChaveConsumo { get; set; }
 
+    /// <summary>Estorno parcial: pedido pago de onde saíram estes produtos devolvidos (este fica logo «Estornado»).</summary>
+    public int? PedidoOrigemId { get; set; }
+
     /// <summary>Chave enviada pelo cliente no cabeçalho Idempotency-Key ao criar o pedido.</summary>
     public string? IdempotencyKey { get; set; }
 
@@ -109,6 +117,9 @@ public class PedidoItem : EntidadeAuditavel
     public decimal ValorImposto { get; set; }
     public decimal Total { get; set; }
     public string? Observacoes { get; set; }
+    /// <summary>Estorno parcial: linha vendida de que esta é a parte devolvida (os movimentos de stock da venda ficam na original).</summary>
+    public int? ItemOrigemId { get; set; }
+    public PedidoItem? ItemOrigem { get; set; }
 
     // Promoção aplicada ao lançar (cópia das regras: a promoção pode mudar depois sem afectar o pedido).
     public int? PromocaoId { get; set; }

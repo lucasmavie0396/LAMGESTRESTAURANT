@@ -106,6 +106,7 @@ public static class ComposicaoImpressao
         var l = new List<LinhaImpressao>();
         l.Add(new("CONTA", Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true));
         l.Add(new($"Pedido {p.Numero} · {DescreverTipo(p.Tipo, p.MesaNome)}"));
+        if (p.ContaMesa > 0) l.Add(new("Conta separada", Negrito: true));
         if ((p.NomeEntrega ?? p.ClienteNome) is { Length: > 0 } cliente) l.Add(new($"Cliente: {cliente}"));
         l.Add(new(agoraLocal.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)));
         if (p.GarcomNome is not null) l.Add(new($"Garçom: {p.GarcomNome}"));
@@ -154,6 +155,12 @@ public static class ComposicaoImpressao
             l.Add(new("(REIMPRESSÃO)", Alinhamento: Alinhamento.Centro, Negrito: true));
         if (t.Talao == TipoTalao.Alteracao)
             l.Add(new("*** ALTERAÇÃO ***", Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true));
+        if (t.Talao == TipoTalao.MudancaMesa)
+        {
+            l.Add(new("*** MUDOU DE MESA ***", Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true));
+            l.Add(new("(já pedido: não repetir)", Alinhamento: Alinhamento.Centro, Negrito: true));
+            if (!string.IsNullOrWhiteSpace(t.Motivo)) l.Add(new(t.Motivo, Alinhamento: Alinhamento.Centro, Negrito: true));
+        }
         l.Add(new(DescreverTipo(t.Tipo, t.Mesa), Alinhamento: Alinhamento.Centro, Negrito: true, Grande: true));
         if (!string.IsNullOrWhiteSpace(t.Cliente))
             l.Add(new($"Cliente: {t.Cliente}", Alinhamento: Alinhamento.Centro, Negrito: true));
@@ -182,7 +189,7 @@ public static class ComposicaoImpressao
             l.Add(new($"Obs.: {t.ObservacoesPedido}"));
         }
         l.Add(LinhaImpressao.Traco);
-        var prefixo = t.Talao switch { TipoTalao.Anulacao => "Anulação ", TipoTalao.Reimpressao => "Reimpressão ", TipoTalao.Alteracao => "Alteração ", _ => "" };
+        var prefixo = t.Talao switch { TipoTalao.Anulacao => "Anulação ", TipoTalao.Reimpressao => "Reimpressão ", TipoTalao.Alteracao => "Alteração ", TipoTalao.MudancaMesa => "Mudança de mesa ", _ => "" };
         return new DocumentoImpressao($"{prefixo}{t.Destino} {t.PedidoNumero}", l);
     }
 

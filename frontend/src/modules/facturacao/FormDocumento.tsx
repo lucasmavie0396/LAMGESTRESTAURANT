@@ -69,6 +69,16 @@ export function SeletorCliente({ valor, aoMudar, rotulo = 'Cliente', permiteCria
   )
 }
 
+/** Factura fora do POS: os produtos saem do stock, salvo se já saíram de outra forma (ex.: vendidos antes no POS). */
+export function OpcaoBaixaStock({ valor, aoMudar }: { valor: boolean; aoMudar: (v: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input type="checkbox" className="mt-1" checked={valor} onChange={(e) => aoMudar(e.target.checked)} />
+      <span>Dar baixa do stock<span className="block text-xs text-slate-500">Os produtos do catálogo gastam a ficha técnica, como nas vendas do POS. Desligue se o stock já saiu de outra forma.</span></span>
+    </label>
+  )
+}
+
 interface LinhaForm {
   chave: string
   produtoId: number | null
@@ -106,6 +116,7 @@ export function FormDocumento({ tipo, aoFechar, aoEmitir }: { tipo: 'Factura' | 
     () => (atrasada.trim().length >= 2 ? api.get<Pagina<Produto>>('/api/produtos' + query({ activo: true, pesquisa: atrasada.trim(), tamanho: 10 })) : Promise.resolve(null)),
     [atrasada])
   const [chave] = useState(novaChaveIdempotencia)
+  const [darBaixaStock, setDarBaixaStock] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const [aEmitir, setAEmitir] = useState(false)
   const activas = taxas.dados?.filter((t) => t.activo) ?? []
@@ -139,6 +150,7 @@ export function FormDocumento({ tipo, aoFechar, aoEmitir }: { tipo: 'Factura' | 
         clienteEndereco: null,
         data,
         observacoes: observacoes.trim() || null,
+        darBaixaStock: factura && darBaixaStock && linhas.some((l) => l.produtoId),
         linhas: linhas.map((l) => ({
           produtoId: l.produtoId, descricao: l.descricao.trim() || null, quantidade: numero(l.quantidade), precoUnitario: numero(l.preco),
           desconto: numero(l.desconto) || null, taxaImpostoId: l.produtoId ? null : l.taxaImpostoId ? Number(l.taxaImpostoId) : null,
@@ -243,6 +255,7 @@ export function FormDocumento({ tipo, aoFechar, aoEmitir }: { tipo: 'Factura' | 
             </table>
           </div>
         )}
+        {factura && linhas.some((l) => l.produtoId) && <OpcaoBaixaStock valor={darBaixaStock} aoMudar={setDarBaixaStock} />}
         <div><label htmlFor="fObs" className="rotulo">Observações (saem no documento)</label><textarea id="fObs" className="campo min-h-16 py-2" maxLength={1000} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} /></div>
       </div>
     </Modal>

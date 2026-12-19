@@ -1,0 +1,21 @@
+{
+ "textos": {
+  "A despesa deixa de contar nos totais. Fica registada na auditoria.": "The expense no longer counts in the totals. It is recorded in the audit log.",
+  "Anular despesa": "Void expense",
+  "Categorias de despesa": "Expense categories",
+  "Despesa anulada.": "Expense voided.",
+  "Despesa registada.": "Expense recorded.",
+  "despesas confirmadas (anuladas excluídas)": "confirmed expenses (voided excluded)",
+  "Ex.: botija de gás 11 kg": "E.g.: 11 kg gas cylinder",
+  "Foi paga pela caixa: se a sessão ainda estiver aberta, o valor volta à caixa com uma entrada.": "It was paid from the register: if the session is still open, the amount goes back to the register as an inflow.",
+  "Indique a descrição (pelo menos 3 caracteres).": "Enter the description (at least 3 characters).",
+  "Nome da nova categoria": "New category name",
+  "Nova despesa": "New expense",
+  "Paga pela caixa: indisponível (sem caixa aberto neste terminal)": "Paid from the register: unavailable (no register open on this terminal)",
+  "Referência / n.º do documento": "Reference / document no.",
+  "Total no período": "Total in the period"
+ },
+ "modelos": {
+  "Paga com dinheiro da caixa deste terminal (sessão n.º {0})": "Paid with cash from this terminal's register (session no. {0})"
+ }
+}

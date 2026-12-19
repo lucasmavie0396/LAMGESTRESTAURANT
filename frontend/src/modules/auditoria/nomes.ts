@@ -13,9 +13,9 @@ export const NOMES_ACCAO: Record<string, string> = {
   login: 'Entrou no sistema', 'login-pin': 'Entrou com o código', 'login.falhado': 'Tentativa de entrada falhada', 'login.bloqueado': 'Conta bloqueada por tentativas',
   logout: 'Saiu do sistema',
   'pedido.criar': 'Abriu um pedido', 'pedido.cancelar': 'Cancelou um pedido', 'pedido.cancelar-item': 'Anulou um item do pedido', 'pedido.desconto': 'Aplicou um desconto',
-  'pedido.fechar': 'Fechou um pedido (pago)', 'pedido.estornar': 'Estornou um pedido', 'pedido.conta': 'Pediu a conta', 'pedido.transferir-mesa': 'Transferiu de mesa',
+  'pedido.fechar': 'Fechou um pedido (pago)', 'pedido.estornar': 'Estornou um pedido', 'pedido.devolver': 'Devolveu produtos de um pedido pago', 'pedido.conta': 'Pediu a conta', 'pedido.transferir-mesa': 'Transferiu de mesa',
   'pedido.reimprimir-taloes': 'Reimprimiu os talões', 'pedido.responsavel': 'Passou a mesa a outro responsável',
-  'pagamento.registar': 'Registou um pagamento', 'pagamento.anular': 'Anulou um pagamento',
+  'pagamento.registar': 'Registou um pagamento', 'pagamento.anular': 'Anulou um pagamento', 'pagamento.devolver': 'Passou parte de um pagamento para a devolução',
   'documento.emitir': 'Emitiu um documento', 'documento.anular': 'Anulou um documento',
   'caixa.abrir': 'Abriu o caixa', 'caixa.fechar': 'Fechou o caixa', 'caixa.entrada': 'Entrada de dinheiro no caixa', 'caixa.saida': 'Saída de dinheiro do caixa',
   'caixa.abrir-gaveta': 'Abriu a gaveta (botão)', 'caixa.dia-abrir': 'Abriu o dia', 'caixa.dia-fechar': 'Fechou o dia',
@@ -57,7 +57,7 @@ export const descreverAccao = (accao: string) => NOMES_ACCAO[accao] ?? accao
 export const ATALHOS: { id: string; titulo: string; accoes: string[] }[] = [
   {
     id: 'anulacoes', titulo: 'Anulações e estornos',
-    accoes: ['pedido.cancelar', 'pedido.cancelar-item', 'pagamento.anular', 'pedido.estornar', 'documento.anular', 'despesa.anular', 'compra.anular', 'inventario.cancelar'],
+    accoes: ['pedido.cancelar', 'pedido.cancelar-item', 'pagamento.anular', 'pedido.estornar', 'pedido.devolver', 'documento.anular', 'despesa.anular', 'compra.anular', 'inventario.cancelar'],
   },
   { id: 'precos', titulo: 'Descontos e preços', accoes: ['pedido.desconto', 'produto.alterar-preco'] },
   {

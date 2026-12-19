@@ -12,7 +12,7 @@ import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
 import { COPIAS_DOCUMENTO, imprimirNoNavegador, PAPEIS, type LarguraPapel } from '../../utils/impressaoDocumento'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { DialogoMotivo } from '../pos/Dialogos'
-import { SeletorCliente } from './FormDocumento'
+import { OpcaoBaixaStock, SeletorCliente } from './FormDocumento'
 import { NOMES_TIPO } from './nomes'
 import { EtiquetaEstado } from './PaginaFacturacao'
 
@@ -279,6 +279,8 @@ function DialogoConverter({ cotacao, aoFechar, aoConverter }: { cotacao: Documen
   const [cliente, setCliente] = useState<Pick<Cliente, 'id' | 'nome' | 'nuit'> | null>(
     cotacao.clienteId ? { id: cotacao.clienteId, nome: cotacao.clienteNome, nuit: cotacao.clienteNuit } : null)
   const [vencimento, setVencimento] = useState(() => somarDias(hojeIso(), 30))
+  const temProdutos = cotacao.linhas.some((l) => l.produtoId)
+  const [darBaixaStock, setDarBaixaStock] = useState(true)
   const [chave] = useState(novaChaveIdempotencia)
   const [aProcessar, setAProcessar] = useState(false)
 
@@ -287,7 +289,7 @@ function DialogoConverter({ cotacao, aoFechar, aoConverter }: { cotacao: Documen
     setAProcessar(true)
     try {
       const factura = await api.post<DocumentoComercial>(`/api/documentos/cotacoes/${cotacao.id}/converter`,
-        { clienteId: cliente.id, vencimento, rowVersion: cotacao.rowVersion }, { 'Idempotency-Key': chave })
+        { clienteId: cliente.id, vencimento, rowVersion: cotacao.rowVersion, darBaixaStock: temProdutos && darBaixaStock }, { 'Idempotency-Key': chave })
       avisos.sucesso(`Factura ${factura.numero} emitida.`)
       aoConverter(factura.id)
     } catch (e) {
@@ -309,6 +311,7 @@ function DialogoConverter({ cotacao, aoFechar, aoConverter }: { cotacao: Documen
         <p className="text-sm text-slate-600">A factura fica com as mesmas linhas e preços da cotação, a crédito do cliente escolhido.</p>
         <SeletorCliente valor={cliente} aoMudar={setCliente} />
         <div><label htmlFor="cVenc" className="rotulo">Vencimento</label><input id="cVenc" type="date" className="campo w-48" min={hojeIso()} value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></div>
+        {temProdutos && <OpcaoBaixaStock valor={darBaixaStock} aoMudar={setDarBaixaStock} />}
       </div>
     </Modal>
   )
@@ -319,6 +322,7 @@ function DialogoNotaCredito({ factura, aoFechar, aoEmitir }: { factura: Document
   const avisos = useAvisos()
   const [motivo, setMotivo] = useState('')
   const [quantidades, setQuantidades] = useState<Record<number, string>>({})
+  const [reporStock, setReporStock] = useState(true)
   const [chave] = useState(novaChaveIdempotencia)
   const [aProcessar, setAProcessar] = useState(false)
   const creditaveis = factura.linhas.filter((l) => l.quantidadeCreditavel > 0)
@@ -331,7 +335,7 @@ function DialogoNotaCredito({ factura, aoFechar, aoEmitir }: { factura: Document
     setAProcessar(true)
     try {
       const nota = await api.post<DocumentoComercial>('/api/documentos/notas-credito', {
-        documentoOrigemId: factura.id, motivo: motivo.trim(),
+        documentoOrigemId: factura.id, motivo: motivo.trim(), reporStock: !!factura.stockBaixado && reporStock,
         linhas: tudo ? null : escolhidas.map((x) => ({ linhaOrigemId: x.linha.id, quantidade: x.qtd })),
       }, { 'Idempotency-Key': chave })
       avisos.sucesso(`Nota de crédito ${nota.numero} emitida (${formatarMoeda(nota.total)}).`)
@@ -355,6 +359,12 @@ function DialogoNotaCredito({ factura, aoFechar, aoEmitir }: { factura: Document
       <div className="space-y-4 text-sm">
         <Alerta tipo="info">Só se credita o que ainda está em dívida ({formatarMoeda(factura.emDivida)}). Para creditar um valor já pago, anule primeiro o recibo.</Alerta>
         <div><label htmlFor="ncMotivo" className="rotulo">Motivo</label><input id="ncMotivo" className="campo" maxLength={1000} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: devolução de 2 caixas" /></div>
+        {factura.stockBaixado && (
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1" checked={reporStock} onChange={(e) => setReporStock(e.target.checked)} />
+            <span>Repor o stock<span className="block text-xs text-slate-500">Esta factura deu baixa do stock. Desligue se os produtos não voltaram.</span></span>
+          </label>
+        )}
         <table className="w-full text-left">
           <thead className="bg-slate-50 text-slate-600"><tr><th scope="col" className="px-3 py-2">Linha</th><th scope="col" className="px-3 py-2 text-right">Pode creditar</th><th scope="col" className="px-3 py-2 text-right">Quantidade a creditar</th></tr></thead>
           <tbody className="divide-y divide-slate-100">

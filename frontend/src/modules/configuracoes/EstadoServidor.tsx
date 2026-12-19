@@ -66,6 +66,10 @@ export function EstadoServidor() {
               Última execução da tarefa: {formatarDataHora(c.ultimaExecucaoUtc)} · {c.ultimaComSucesso ? 'correu bem' : 'falhou'}
             </p>
           )}
+          {c.copiaPara != null && <p className="break-words text-sm text-slate-600">Segunda cópia: <strong>{c.copiaPara ? <span translate="no">{c.copiaPara}</span> : 'não há'}</strong></p>}
+          {c.testeRestauroUtc && (
+            <p className="text-sm text-slate-600">Teste de restauro: {formatarDataHora(c.testeRestauroUtc)} · {c.testeRestauroSucesso ? 'correu bem' : 'falhou'}</p>
+          )}
           {c.mensagem && <p className="break-words text-xs text-slate-500">{c.mensagem}</p>}
         </div>
 

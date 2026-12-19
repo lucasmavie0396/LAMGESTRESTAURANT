@@ -36,6 +36,18 @@ public class EstadoSistemaTests(AplicacaoTeste app)
     }
 
     [Fact]
+    public void Sem_segunda_copia_no_mesmo_disco_ou_com_o_teste_de_restauro_falhado_da_aviso()
+    {
+        var boa = new EstadoCopias(Agora.AddHours(-12), true, "ok", Agora.AddHours(-12), "x.bak", 10, @"E:\Copias", false, Agora.AddDays(-3), true, "ok");
+        Assert.Empty(ServicoEstadoSistema.Avisos(Leitura(boa), Agora));
+        Assert.Equal("Sem segunda cópia de segurança", Assert.Single(ServicoEstadoSistema.Avisos(Leitura(boa with { CopiaPara = "" }), Agora)).Titulo);
+        Assert.Equal("Segunda cópia no mesmo disco", Assert.Single(ServicoEstadoSistema.Avisos(Leitura(boa with { CopiaMesmoDisco = true }), Agora)).Titulo);
+        var falhou = Assert.Single(ServicoEstadoSistema.Avisos(Leitura(boa with { TesteRestauroSucesso = false, TesteRestauroMensagem = "sem espaço" }), Agora));
+        Assert.Equal(("aviso", "Teste de restauro falhou"), (falhou.Nivel, falhou.Titulo));
+        Assert.Contains("sem espaço", falhou.Texto);
+    }
+
+    [Fact]
     public void Sem_nenhuma_copia_so_avisa_depois_do_primeiro_dia_da_base()
     {
         var nunca = new EstadoCopias(null, null, null, null, null, null);
@@ -78,7 +90,12 @@ public class EstadoSistemaTests(AplicacaoTeste app)
                     "Mensagem":  "Sqlcmd: Error: instância não encontrada",
                     "UltimaCopiaUtc":  "2026-11-19T18:08:29Z",
                     "Ficheiro":  "",
-                    "TamanhoMB":  0
+                    "TamanhoMB":  0,
+                    "CopiaPara":  "",
+                    "CopiaMesmoDisco":  false,
+                    "TesteRestauroUtc":  "2026-11-01T21:31:00Z",
+                    "TesteRestauroSucesso":  true,
+                    "TesteRestauroMensagem":  "ok"
                 }
                 """);
             var config = new ConfigurationBuilder()
@@ -87,6 +104,7 @@ public class EstadoSistemaTests(AplicacaoTeste app)
 
             var c = servico.LerFicheiroCopias("LAMGestRestaurantDB");
             Assert.False(c.UltimaComSucesso);
+            Assert.Equal(("", true, new DateTime(2026, 11, 1, 21, 31, 0, DateTimeKind.Utc)), (c.CopiaPara, c.TesteRestauroSucesso, c.TesteRestauroUtc));
             Assert.Equal(new DateTime(2026, 11, 20, 18, 8, 38, DateTimeKind.Utc), c.UltimaExecucaoUtc);
             Assert.Equal(new DateTime(2026, 11, 19, 18, 8, 29, DateTimeKind.Utc), c.UltimaCopiaUtc);
             Assert.Contains("instância não encontrada", c.Mensagem);

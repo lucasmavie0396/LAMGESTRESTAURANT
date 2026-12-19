@@ -284,16 +284,18 @@ public sealed partial class ServicoCartoes(IAppDbContext db, IUtilizadorActual a
     }
 
     /// <summary>Devolve ao cartão o valor de um pagamento (anulação ou estorno do pedido).</summary>
-    internal async Task CreditarAsync(Pagamento pagamento, TipoMovimentoCartao tipo, string motivo)
+    internal async Task CreditarAsync(Pagamento pagamento, TipoMovimentoCartao tipo, string motivo, Pagamento? parte = null)
     {
+        // Estorno parcial: credita só a parte devolvida, no cartão do pagamento original.
+        var destino = parte ?? pagamento;
         var origem = await db.MovimentosCartao.Where(m => m.PagamentoId == pagamento.Id && m.Tipo == TipoMovimentoCartao.Pagamento)
                          .Select(m => (int?)m.CartaoEventoId).FirstOrDefaultAsync()
                      ?? throw new RegraNegocioException("Este pagamento não tem Cartão Evento associado.");
         var cartao = await db.CartoesEvento.FindAsync(origem) ?? throw new NaoEncontradoException("Cartão não encontrado.");
-        cartao.Saldo += pagamento.Valor;
-        var m = Movimento(cartao, tipo, pagamento.Valor, motivo, null);
-        m.PagamentoId = pagamento.Id;
-        m.PedidoId = pagamento.PedidoId;
+        cartao.Saldo += destino.Valor;
+        var m = Movimento(cartao, tipo, destino.Valor, motivo, null);
+        m.PagamentoId = destino.Id;
+        m.PedidoId = destino.PedidoId;
         db.MovimentosCartao.Add(m);
     }
 

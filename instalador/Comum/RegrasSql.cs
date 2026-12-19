@@ -107,6 +107,7 @@ public static class RegrasSql
     /// O nome da conta SYSTEM depende do idioma do Windows («NT AUTHORITY\SYSTEM», «AUTORIDADE NT\SISTEMA», «NT-AUTORITÄT\SYSTEM»…):
     /// o login e o utilizador procuram-se pelo SID (S-1-5-18, igual em todos) e, se não existirem, criam-se com o nome que o
     /// Windows deste computador dá à conta (<paramref name="contaSistema"/>; por omissão, <see cref="NomeContaSistema"/>).
+    /// db_owner só nesta base: a permissão vai dentro da cópia e é ela que deixa o teste de restauro ler e eliminar a base temporária.
     /// </remarks>
     public static string PermissoesCopias(string baseDados, string? contaSistema = null)
     {
@@ -134,6 +135,7 @@ public static class RegrasSql
             END;
             SET @sql = N'ALTER ROLE db_backupoperator ADD MEMBER ' + QUOTENAME(@utilizador) + N';'
                 + N' ALTER ROLE db_ddladmin ADD MEMBER ' + QUOTENAME(@utilizador) + N';'
+                + N' ALTER ROLE db_owner ADD MEMBER ' + QUOTENAME(@utilizador) + N';'
                 + N' GRANT VIEW DATABASE STATE TO ' + QUOTENAME(@utilizador) + N';';
             EXEC sp_executesql @sql;
             """;
