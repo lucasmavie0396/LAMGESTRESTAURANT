@@ -1,3 +1,4 @@
+using LAMGestRestaurant.Domain.Agenda;
 using LAMGestRestaurant.Domain.Caixa;
 using LAMGestRestaurant.Domain.Catalogo;
 using LAMGestRestaurant.Domain.Clientes;
@@ -41,6 +42,12 @@ public interface IAppDbContext
     DbSet<Mesa> Mesas { get; }
     DbSet<ElementoPlanta> ElementosPlanta { get; }
     DbSet<Reserva> Reservas { get; }
+
+    DbSet<ServicoAgenda> ServicosAgenda { get; }
+    DbSet<Profissional> Profissionais { get; }
+    DbSet<BloqueioAgenda> BloqueiosAgenda { get; }
+    DbSet<Marcacao> Marcacoes { get; }
+    DbSet<MarcacaoServico> MarcacoesServicos { get; }
 
     DbSet<Pedido> Pedidos { get; }
     DbSet<PedidoItem> PedidoItens { get; }

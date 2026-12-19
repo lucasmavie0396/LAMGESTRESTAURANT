@@ -216,6 +216,13 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     public Task<Application.Relatorios.RelatorioReservas> Reservas(DateOnly? desde, DateOnly? ate, [FromServices] Application.Relatorios.ServicoRelatoriosOperacao servico, CancellationToken ct) =>
         servico.ReservasAsync(desde ?? Hoje(), ate ?? desde ?? Hoje(), ct);
 
+    /// <param name="diasAusencia">Clientes que não voltam há mais de tantos dias (por omissão 60).</param>
+    [HttpGet("relatorios/marcacoes")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<Application.Relatorios.RelatorioMarcacoes> Marcacoes(DateOnly? desde, DateOnly? ate, [FromServices] Application.Relatorios.ServicoRelatorioMarcacoes servico, CancellationToken ct,
+        int diasAusencia = Application.Relatorios.ServicoRelatorioMarcacoes.DiasAusenciaPadrao) =>
+        servico.ObterAsync(desde ?? Hoje(), ate ?? desde ?? Hoje(), diasAusencia, ct);
+
     [HttpGet("relatorios/stock")]
     [ExigePermissao(Permissoes.RelatoriosStock)]
     public Task<RelatorioStock> Stock(DateOnly desde, DateOnly ate, int? armazemId, CancellationToken ct) => gestao.StockAsync(desde, ate, ct, armazemId);

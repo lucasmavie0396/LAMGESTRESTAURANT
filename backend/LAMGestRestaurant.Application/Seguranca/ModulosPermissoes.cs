@@ -13,7 +13,7 @@ public static class ModulosPermissoes
     private static readonly IReadOnlyDictionary<string, string[]> Prefixos = new Dictionary<string, string[]>
     {
         [ModulosLicenca.Cartoes] = ["cartoes."],
-        [ModulosLicenca.Reservas] = ["reservas."],
+        [ModulosLicenca.Reservas] = ["reservas.", "marcacoes."],
         [ModulosLicenca.Delivery] = ["delivery."],
         [ModulosLicenca.Cozinha] = ["cozinha."],
         [ModulosLicenca.Stock] = ["stock.", "compras.", "receitas."],

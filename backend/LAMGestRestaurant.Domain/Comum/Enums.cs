@@ -73,6 +73,12 @@ public enum TipoMovimentoPontos { Acumulacao, Resgate, Ajuste, Estorno }
 
 public enum EstadoReserva { Pendente, Confirmada, Chegada, Concluida, Cancelada }
 
+/// <summary>Estado de uma marcação da agenda (salão, spa…). Cancelada e Faltou libertam o horário.</summary>
+public enum EstadoMarcacao { Pendente, Confirmada, Chegada, Concluida, Cancelada, Faltou }
+
+/// <summary>Restaurante: mesas com pedidos e reservas. Servicos: cadeiras, salas e cabines da agenda de marcações.</summary>
+public enum TipoZona { Restaurante, Servicos }
+
 public enum EstadoDespesa { Confirmada, Anulada }
 
 public enum FuncaoFuncionario { Garcom, Cozinheiro, Caixa, Estafeta, Barman, Gerente, Outro }

@@ -53,7 +53,7 @@ describe('gestão de mesas e zonas', () => {
     fireEvent.change(within(ficha).getByLabelText(/Ordem/), { target: { value: '3' } })
     fireEvent.click(within(ficha).getByRole('button', { name: 'Guardar' }))
     await vi.waitFor(() => expect(aoAlterar).toHaveBeenCalledTimes(1))
-    expect(pedidos.find((p) => p.metodo === 'PUT')!.corpo).toEqual({ nome: 'Sala principal', ordem: 3, tabelaPrecoId: null })
+    expect(pedidos.find((p) => p.metodo === 'PUT')!.corpo).toEqual({ nome: 'Sala principal', ordem: 3, tabelaPrecoId: null, tipo: 'Restaurante' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Apagar zona Salão' }))
     await vi.waitFor(() => expect(aoAlterar).toHaveBeenCalledTimes(2))

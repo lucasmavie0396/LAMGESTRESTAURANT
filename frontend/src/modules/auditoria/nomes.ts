@@ -5,7 +5,7 @@ export const NOMES_MODULO: Record<string, string> = {
   fornecedor: 'Fornecedores', funcionario: 'Funcionários', imagem: 'Imagens', impressora: 'Impressoras', inventario: 'Inventários', licenca: 'Licença', loja: 'Lojas ligadas',
   lista: 'Exportações', login: 'Entradas no sistema', 'login-pin': 'Entradas no sistema (código)', logout: 'Saídas do sistema', mesa: 'Mesas', pagamento: 'Pagamentos',
   pedido: 'Pedidos', perfil: 'Perfis', promocao: 'Promoções', posto: 'Postos', produto: 'Produtos', receita: 'Fichas técnicas', reserva: 'Reservas', sistema: 'Sistema',
-  stock: 'Stock', 'tabela-precos': 'Tabelas de preço', taxa: 'Impostos', terminal: 'Postos (terminais)', unidade: 'Unidades', utilizador: 'Utilizadores', zona: 'Zonas',
+  marcacao: 'Marcações', agenda: 'Agenda de marcações', stock: 'Stock', 'tabela-precos': 'Tabelas de preço', taxa: 'Impostos', terminal: 'Postos (terminais)', unidade: 'Unidades', utilizador: 'Utilizadores', zona: 'Zonas',
 }
 
 /** Descrição das acções mais comuns; as outras mostram o código. */
@@ -47,6 +47,12 @@ export const NOMES_ACCAO: Record<string, string> = {
   'perfil.criar': 'Criou um perfil', 'perfil.editar': 'Editou um perfil (permissões)', 'perfil.eliminar': 'Eliminou um perfil',
   'configuracoes.alterar': 'Alterou as configurações', 'impressora.criar': 'Criou uma impressora', 'impressora.editar': 'Editou uma impressora',
   'licenca.activar': 'Activou a licença', 'sistema.iniciar-producao': 'Iniciou a produção',
+  'marcacao.criar': 'Registou uma marcação', 'marcacao.remarcar': 'Remarcou um cliente', 'marcacao.editar': 'Alterou uma marcação', 'marcacao.estado': 'Mudou o estado de uma marcação', 'marcacao.conta': 'Abriu a conta de uma marcação',
+  'agenda.profissional-criar': 'Criou um profissional da agenda', 'agenda.profissional-editar': 'Editou um profissional da agenda',
+  'agenda.profissional-activar': 'Activou um profissional da agenda', 'agenda.profissional-desactivar': 'Desactivou um profissional da agenda',
+  'agenda.servico': 'Guardou um serviço da agenda', 'agenda.servico-retirar': 'Retirou um serviço da agenda',
+  'agenda.ausencia': 'Registou a ausência de um profissional', 'agenda.ausencia-anular': 'Anulou a ausência de um profissional',
+  'cliente.notas-saude': 'Alterou as notas de saúde de um cliente', 'zona.tipo': 'Mudou o tipo da zona (restaurante ou salão)',
   'loja.acrescentar': 'Ligou outra loja', 'loja.retirar': 'Retirou uma loja ligada',
 }
 

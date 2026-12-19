@@ -10,7 +10,8 @@ namespace LAMGestRestaurant.Application.Sala;
 /// <summary><see cref="Postos"/>: postos (terminais) onde as mesas da zona aparecem; vazio = todos.</summary>
 /// <summary><see cref="PlantaColunas"/> × <see cref="PlantaLinhas"/>: quadrícula da planta da sala; <see cref="PlantaVersao"/>: a enviar ao gravar a planta.</summary>
 public record ZonaDto(int Id, string Nome, int Ordem, bool Activo, int NumeroMesas, int? TabelaPrecoId = null, string? TabelaPreco = null,
-    IReadOnlyList<int>? Postos = null, int PlantaColunas = Zona.PlantaPadraoColunas, int PlantaLinhas = Zona.PlantaPadraoLinhas, int PlantaVersao = 0);
+    IReadOnlyList<int>? Postos = null, int PlantaColunas = Zona.PlantaPadraoColunas, int PlantaLinhas = Zona.PlantaPadraoLinhas, int PlantaVersao = 0,
+    TipoZona Tipo = TipoZona.Restaurante);
 
 public record GuardarZona(
     [Required(ErrorMessage = "Indique o nome da zona.")]
@@ -20,7 +21,9 @@ public record GuardarZona(
     /// <summary>Tabela de preço das mesas desta zona (vazio = preço normal).</summary>
     int? TabelaPrecoId = null,
     /// <summary>Postos onde a zona aparece (vazio = todos). Null na edição mantém os actuais.</summary>
-    IReadOnlyList<int>? Postos = null);
+    IReadOnlyList<int>? Postos = null,
+    /// <summary>Restaurante ou Servicos (salão, spa: as mesas são os lugares da agenda). Null na edição mantém o actual.</summary>
+    TipoZona? Tipo = null);
 
 public record MesaDto(
     int Id,
@@ -50,7 +53,9 @@ public record MesaDto(
     /// <summary>Nome do cliente do pedido aberto (escrito ao abrir a mesa, ou o do cliente associado).</summary>
     string? NomeCliente = null,
     /// <summary>Nome da reserva desta mesa para as próximas/últimas horas (sugerido ao abrir a mesa).</summary>
-    string? NomeReserva = null);
+    string? NomeReserva = null,
+    /// <summary>Servicos = lugar da agenda de marcações (não se reserva como mesa).</summary>
+    TipoZona ZonaTipo = TipoZona.Restaurante);
 
 /// <summary>Posição de uma mesa na planta (<see cref="X"/> e <see cref="Y"/> null = retirar da planta).</summary>
 public record PosicaoMesa(
@@ -136,7 +141,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
             .OrderBy(z => z.Ordem).ThenBy(z => z.Nome)
             .Select(z => new ZonaDto(z.Id, z.Nome, z.Ordem, z.Activo, db.Mesas.Count(m => m.ZonaId == z.Id && m.Activo), z.TabelaPrecoId,
                 z.TabelaPreco != null ? z.TabelaPreco.Nome : null, z.Postos.Select(p => p.TerminalId).OrderBy(p => p).ToList(),
-                z.PlantaColunas, z.PlantaLinhas, z.PlantaVersao))
+                z.PlantaColunas, z.PlantaLinhas, z.PlantaVersao, z.Tipo))
             .ToListAsync(ct);
 
     /// <summary>A zona aparece neste posto? (sem posto conhecido, ou zona sem postos escolhidos: sim)</summary>
@@ -161,7 +166,7 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         await ValidarTabelaAsync(dados.TabelaPrecoId);
         var postos = await ValidarPostosAsync(dados.Postos ?? []);
         await using var transacao = await db.Database.BeginTransactionAsync();
-        var zona = new Zona { Nome = nome, Ordem = dados.Ordem, TabelaPrecoId = dados.TabelaPrecoId, Postos = [.. postos.Select(p => new ZonaPosto { TerminalId = p })] };
+        var zona = new Zona { Nome = nome, Tipo = dados.Tipo ?? TipoZona.Restaurante, Ordem = dados.Ordem, TabelaPrecoId = dados.TabelaPrecoId, Postos = [.. postos.Select(p => new ZonaPosto { TerminalId = p })] };
         db.Zonas.Add(zona);
         await db.SaveChangesAsync();
         auditoria.Registar("zona.criar", "Zona", zona.Id, new { zona.Nome, zona.TabelaPrecoId, Postos = postos });
@@ -188,6 +193,13 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
                 auditoria.Registar("zona.postos", "Zona", id, new { zona.Nome, Anteriores = actuais, Novos = postos });
             }
         }
+        if (dados.Tipo is { } tipo && tipo != zona.Tipo)
+        {
+            if (tipo == TipoZona.Restaurante && await TemMarcacoesPorCumprir(s => s.Mesa!.ZonaId == id))
+                throw new RegraNegocioException("A zona tem marcações por cumprir. Remarque-as ou cancele-as primeiro.");
+            auditoria.Registar("zona.tipo", "Zona", id, new { zona.Nome, De = zona.Tipo.ToString(), Para = tipo.ToString() });
+            zona.Tipo = tipo;
+        }
         zona.Nome = nome;
         zona.Ordem = dados.Ordem;
         if (zona.TabelaPrecoId != dados.TabelaPrecoId)
@@ -197,6 +209,9 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         await db.SaveChangesAsync();
         return (await ListarZonasAsync(true, default)).Single(z => z.Id == id);
     }
+
+    private Task<bool> TemMarcacoesPorCumprir(System.Linq.Expressions.Expression<Func<Domain.Agenda.MarcacaoServico, bool>> quais) =>
+        db.MarcacoesServicos.Where(quais).AnyAsync(s => s.Marcacao.Estado == EstadoMarcacao.Pendente || s.Marcacao.Estado == EstadoMarcacao.Confirmada);
 
     private async Task ValidarTabelaAsync(int? tabelaId)
     {
@@ -386,8 +401,16 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
             throw new RegraNegocioException("Só é possível apagar uma mesa livre ou indisponível, sem pedido em aberto.");
         if (await db.Reservas.AnyAsync(r => r.MesaId == id && (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada || r.Estado == EstadoReserva.Chegada)))
             throw new RegraNegocioException("A mesa tem reservas por cumprir. Mude-as de mesa ou cancele-as primeiro.");
+        if (await TemMarcacoesPorCumprir(s => s.MesaId == id))
+            throw new RegraNegocioException("O lugar tem marcações por cumprir. Remarque-as ou cancele-as primeiro.");
+        var deServicos = await db.ServicosAgenda.Include(s => s.Lugares).Where(s => s.Lugares.Any(l => l.MesaId == id)).ToListAsync();
+        // Sem este lugar, o serviço passaria a poder fazer-se em qualquer um: tem de ser o utilizador a decidir onde.
+        if (deServicos.Any(s => s.Activo && s.Lugares.Count == 1))
+            throw new RegraNegocioException("Há serviços da agenda que só se fazem neste lugar. Mude-os de lugar primeiro.");
+        db.Entry(mesa).Context.RemoveRange(deServicos.SelectMany(s => s.Lugares).Where(l => l.MesaId == id).ToList());
 
-        var usada = await db.Pedidos.AnyAsync(p => p.MesaId == id) || await db.Reservas.AnyAsync(r => r.MesaId == id);
+        var usada = await db.Pedidos.AnyAsync(p => p.MesaId == id) || await db.Reservas.AnyAsync(r => r.MesaId == id)
+            || await db.MarcacoesServicos.AnyAsync(s => s.MesaId == id);
         if (usada)
         {
             mesa.Retirada = true;
@@ -580,7 +603,8 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
                     db.Reservas.Where(r => r.MesaId == m.Id && r.InicioUtc >= desde && r.InicioUtc <= ate
                             && (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada || r.Estado == EstadoReserva.Chegada))
                         .OrderBy(r => r.InicioUtc)
-                        .Select(r => r.NomeCliente != "" ? r.NomeCliente : (r.Cliente != null ? r.Cliente.Nome : null)).FirstOrDefault()),
+                        .Select(r => r.NomeCliente != "" ? r.NomeCliente : (r.Cliente != null ? r.Cliente.Nome : null)).FirstOrDefault(),
+                    m.Zona.Tipo),
                 Responsavel = db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).OrderBy(p => p.ContaMesa).Select(p => p.UtilizadorResponsavelId).FirstOrDefault(),
             })
             .ToListAsync(ct);

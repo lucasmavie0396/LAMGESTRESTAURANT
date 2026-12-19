@@ -1,5 +1,5 @@
 import type {
-  Artigo, CartaoEvento, Categoria, Cliente, CompraResumo, Despesa, DiaOperacao, DocumentoResumo, Fornecedor, Funcionario, InventarioResumo, Mesa,
+  Artigo, CartaoEvento, Categoria, Cliente, CompraResumo, Despesa, DiaOperacao, DocumentoResumo, Fornecedor, Funcionario, InventarioResumo, MarcacaoAgenda, Mesa,
   MovimentoStock, PedidoResumo, Produto, ProdutoFicha, Reserva, SessaoCaixaResumo, Unidade, UtilizadorResumo,
 } from '../types/api'
 import { dataCurta } from './datas'
@@ -109,6 +109,12 @@ export const COLUNAS_FUNCIONARIOS: ColunaExportacao<Funcionario>[] = [
 export const COLUNAS_RESERVAS: ColunaExportacao<Reserva>[] = [
   c('Início', (x) => dh(x.inicioUtc)), c('Cliente', (x) => x.nomeCliente), c('Telefone', (x) => x.telefone), c('Mesa', (x) => x.mesaNome), c('Estado', (x) => x.estado),
   c('Observações', (x) => x.observacoes), c('Pessoas', (x) => x.numeroPessoas), c('Duração (min)', (x) => x.duracaoMinutos),
+]
+
+export const COLUNAS_MARCACOES: ColunaExportacao<MarcacaoAgenda>[] = [
+  c('Início', (x) => dh(x.inicioUtc)), c('Fim', (x) => dh(x.fimUtc)), c('Cliente', (x) => x.nomeCliente), c('Telefone', (x) => x.telefone),
+  c('Serviços', (x) => x.servicos.map((s) => s.servico).join(', ')), c('Profissionais', (x) => [...new Set(x.servicos.map((s) => s.profissional))].join(', ')),
+  c('Estado', (x) => x.estado), c('Observações', (x) => x.observacoes), c('Total previsto (MT)', (x) => x.totalPrevisto),
 ]
 
 export const COLUNAS_MESAS: ColunaExportacao<Mesa>[] = [

@@ -40,7 +40,7 @@ public class ServicoProducao(IAppDbContext db, IAuditoria auditoria, TimeProvide
     private async Task<ContagemDados> ContarAsync(CancellationToken ct) => new(
         await db.Pedidos.CountAsync(ct), await db.Documentos.CountAsync(ct), await db.Clientes.CountAsync(ct), await db.CartoesEvento.CountAsync(ct),
         await db.SessoesCaixa.CountAsync(ct), await db.MovimentosStock.CountAsync(ct), await db.Inventarios.CountAsync(ct), await db.Compras.CountAsync(ct),
-        await db.Despesas.CountAsync(ct), await db.Reservas.CountAsync(ct),
+        await db.Despesas.CountAsync(ct), await db.Reservas.CountAsync(ct) + await db.Marcacoes.CountAsync(ct),
         await db.Documentos.MinAsync(d => (DateTime?)d.EmitidoEmUtc, ct));
 
     /// <summary>Inicia a produção (uma única vez). Com <paramref name="apagar"/>, apaga primeiro os dados de teste.</summary>
@@ -105,6 +105,9 @@ public class ServicoProducao(IAppDbContext db, IAuditoria auditoria, TimeProvide
     private async Task ApagarDadosAsync(CancellationToken ct)
     {
         await db.TrabalhosImpressaoPosto.ExecuteDeleteAsync(ct);
+        // Marcações da agenda (apontam para as contas e os clientes). Serviços, profissionais e ausências são configuração: ficam.
+        await db.MarcacoesServicos.ExecuteDeleteAsync(ct);
+        await db.Marcacoes.ExecuteDeleteAsync(ct);
         // Documentos (VD, facturas, recibos, notas de crédito, cotações) e o que deles depende.
         await db.LiquidacoesFactura.ExecuteDeleteAsync(ct);
         await db.DocumentoLinhas.ExecuteDeleteAsync(ct);

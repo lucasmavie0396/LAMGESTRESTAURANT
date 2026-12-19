@@ -22,7 +22,7 @@ public enum TipoDocumentoRelatorio
     FacturasCredito, HistoricoCliente, ExtratoCliente, DescargasCartoes, FechoDia, FolhaContagem,
     Acompanhamentos, Existencias, Transferencias, Adiantamentos, ExtratoAdiantamentos,
     ContasPagar, VendasPorHora, Cotacoes, Cozinha, Delivery, Mesas, Pontos, Reservas, Gorjetas, ConsumoInterno,
-    EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal, Descontos,
+    EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal, Descontos, Marcacoes,
 }
 
 /// <summary>
@@ -45,7 +45,8 @@ public partial class ServicoDocumentosRelatorio(
     TimeProvider relogio,
     ServicoRelatoriosOperacao operacao,
     ServicoRelatoriosConsumo consumo,
-    ServicoRelatoriosAnalise analise)
+    ServicoRelatoriosAnalise analise,
+    ServicoRelatorioMarcacoes marcacoes)
 {
     // Dependências em campos: o serviço está dividido em ficheiros parciais (ServicoDocumentosRelatorio.*.cs) por assunto.
     private readonly IAppDbContext db = db;
@@ -63,6 +64,7 @@ public partial class ServicoDocumentosRelatorio(
     private readonly TimeProvider relogio = relogio;
     private readonly ServicoRelatoriosOperacao operacao = operacao;
     private readonly ServicoRelatoriosAnalise analise = analise;
+    private readonly ServicoRelatorioMarcacoes marcacoes = marcacoes;
 
     private string moeda = "MT";
     private TimeZoneInfo fuso = TimeZoneInfo.Utc;
@@ -76,7 +78,7 @@ public partial class ServicoDocumentosRelatorio(
         TipoDocumentoRelatorio.Pagamentos or TipoDocumentoRelatorio.Vendas or TipoDocumentoRelatorio.Produtos or TipoDocumentoRelatorio.ListaVendas
             or TipoDocumentoRelatorio.Clientes or TipoDocumentoRelatorio.Impostos or TipoDocumentoRelatorio.Anulacoes or TipoDocumentoRelatorio.Acompanhamentos
             or TipoDocumentoRelatorio.VendasPorHora or TipoDocumentoRelatorio.Cozinha or TipoDocumentoRelatorio.Delivery or TipoDocumentoRelatorio.Mesas
-            or TipoDocumentoRelatorio.Pontos or TipoDocumentoRelatorio.Reservas or TipoDocumentoRelatorio.Gorjetas or TipoDocumentoRelatorio.Descontos
+            or TipoDocumentoRelatorio.Pontos or TipoDocumentoRelatorio.Reservas or TipoDocumentoRelatorio.Marcacoes or TipoDocumentoRelatorio.Gorjetas or TipoDocumentoRelatorio.Descontos
             or TipoDocumentoRelatorio.ConsumoInterno or TipoDocumentoRelatorio.EngenhariaMenu or TipoDocumentoRelatorio.ComparacaoPeriodo
             or TipoDocumentoRelatorio.ComparacaoAno => Permissoes.RelatoriosVendas,
         TipoDocumentoRelatorio.ContasPagar => Permissoes.RelatoriosFinanceiros,
@@ -155,6 +157,7 @@ public partial class ServicoDocumentosRelatorio(
             TipoDocumentoRelatorio.Mesas => await MesasAsync(desde, ate, ct),
             TipoDocumentoRelatorio.Pontos => await PontosAsync(desde, ate, ct),
             TipoDocumentoRelatorio.Reservas => await ReservasAsync(desde, ate, ct),
+            TipoDocumentoRelatorio.Marcacoes => await MarcacoesAsync(desde, ate, ct),
             TipoDocumentoRelatorio.ExtratoAdiantamentos => await ExtratoAdiantamentosAsync(clienteId!.Value, desde, ate, ct),
             TipoDocumentoRelatorio.FechoDia => await FechoDiaAsync(diaId ?? throw new RegraNegocioException("Indique o dia."), ct),
             TipoDocumentoRelatorio.FolhaContagem => await FolhaContagemAsync(inventarioId ?? throw new RegraNegocioException("Indique o inventário."), folha ?? new OpcoesFolhaContagem()),

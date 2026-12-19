@@ -27,7 +27,9 @@ public record ConfiguracoesPublicas(string NomeEstabelecimento, string Moeda, st
     bool Gorjetas = false,
     /// <summary>Margens esquerda/direita (mm) da impressão pelo navegador; null = as do sistema.</summary>
     decimal? MargemEsquerdaNavegador = null,
-    decimal? MargemDireitaNavegador = null);
+    decimal? MargemDireitaNavegador = null,
+    /// <summary>Há pelo menos uma zona de serviços activa: mostra a agenda de marcações no menu.</summary>
+    bool Marcacoes = false);
 
 /// <summary>Impressora (null = automática: a de caixa do terminal) e papel (58, 80, 210; null = o da impressora) de um documento.</summary>
 public record DestinoConfigurado(int? ImpressoraId, int? Papel);
@@ -162,7 +164,8 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
                 int.TryParse(Ler(ChavesConfiguracao.PrefixoImpressora + d, ""), NumberStyles.None, CultureInfo.InvariantCulture, out var impressora) ? impressora : null,
                 Impressao.ServicoImpressao.Papel(Ler(ChavesConfiguracao.PrefixoPapel + d, "")))),
             Ler(ChavesConfiguracao.Gorjetas, "false") == "true",
-            MargemNavegador(Ler(ChavesConfiguracao.NavegadorMargemEsquerda, "")), MargemNavegador(Ler(ChavesConfiguracao.NavegadorMargemDireita, "")));
+            MargemNavegador(Ler(ChavesConfiguracao.NavegadorMargemEsquerda, "")), MargemNavegador(Ler(ChavesConfiguracao.NavegadorMargemDireita, "")),
+            await db.Zonas.AnyAsync(z => z.Activo && !z.Retirada && z.Tipo == Domain.Comum.TipoZona.Servicos, ct));
     }
 
     /// <summary>Margem da impressão pelo navegador (mm, ponto ou vírgula decimal); null se vazia ou fora de 0 a 20.</summary>

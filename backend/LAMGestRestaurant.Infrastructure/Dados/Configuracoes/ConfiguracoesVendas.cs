@@ -90,6 +90,7 @@ public class ZonaConfig : IEntityTypeConfiguration<Zona>
         // Nome único só entre as zonas não retiradas: o nome de uma zona apagada pode voltar a ser usado.
         e.HasIndex(x => x.Nome).IsUnique().HasFilter("[Retirada] = 0");
         e.Property(x => x.PrefixoMesas).HasMaxLength(20);
+        e.Property(x => x.Tipo).HasDefaultValue(Domain.Comum.TipoZona.Restaurante);
         e.HasOne(x => x.TabelaPreco).WithMany().HasForeignKey(x => x.TabelaPrecoId).OnDelete(DeleteBehavior.Restrict);
         e.HasMany(x => x.Postos).WithOne().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Cascade);
         // As zonas já existentes ficam com a quadrícula padrão.

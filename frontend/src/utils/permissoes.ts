@@ -44,6 +44,7 @@ export const NOMES_MODULOS: Record<string, string> = {
   compras: 'Compras',
   clientes: 'Clientes',
   reservas: 'Reservas',
+  marcacoes: 'Marcações (salão e spa)',
   delivery: 'Delivery',
   despesas: 'Despesas',
   funcionarios: 'Funcionários',
@@ -62,7 +63,7 @@ export const NOMES_MODULOS: Record<string, string> = {
  */
 export const MODULOS_LICENCA: { codigo: string; nome: string; prefixos: string[] }[] = [
   { codigo: 'cartoes', nome: 'Cartões Evento', prefixos: ['cartoes.'] },
-  { codigo: 'reservas', nome: 'Reservas', prefixos: ['reservas.'] },
+  { codigo: 'reservas', nome: 'Reservas e marcações', prefixos: ['reservas.', 'marcacoes.'] },
   { codigo: 'delivery', nome: 'Delivery', prefixos: ['delivery.'] },
   { codigo: 'cozinha', nome: 'Cozinha (ecrã)', prefixos: ['cozinha.'] },
   { codigo: 'stock', nome: 'Stock e Compras', prefixos: ['stock.', 'compras.', 'receitas.'] },

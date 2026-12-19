@@ -38,7 +38,8 @@ export function PaginaReservas() {
   const [editar, setEditar] = useState<Reserva | 'nova' | { mesa: Mesa; hora: string } | null>(null)
   const [cancelar, setCancelar] = useState<Reserva | null>(null)
   const lista = useDados(() => api.get<Reserva[]>('/api/reservas' + query({ desde: dia, ate: dia })), [dia])
-  const mesas = useDados(() => api.get<Mesa[]>('/api/mesas'), [])
+  // Os lugares do salão ou spa não se reservam como mesas: têm a agenda de marcações.
+  const mesas = useDados(async () => (await api.get<Mesa[]>('/api/mesas')).filter((m) => m.zonaTipo !== 'Servicos'), [])
   // Lista das reservas ou também a planta da sala à hora escolhida (só com mesas desenhadas); a escolha fica no aparelho.
   const [vista, setVista] = useState<VistaMesas>(lerVistaMesas)
   const temPlanta = !!mesas.dados?.some((m) => m.activo && m.plantaX != null)

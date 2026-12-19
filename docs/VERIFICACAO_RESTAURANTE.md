@@ -95,6 +95,7 @@ Equipamento usado (anotar marca e modelo de cada um):
 | F4 | Agendador de Tarefas → «LAMGest Restaurant - Backup SQL» → Executar | Resultado 0x0; Configurações → Sistema mostra a cópia de hoje | | 517 |
 | F5 | Produtos → filtro «Activos» → Exportar → Excel e PDF; Configurações → Sistema → Limpeza e espaço → «Trabalhos de impressão» → Limpar | O Excel e o PDF têm todos os produtos activos (não só a página); a limpeza mostra quanto apaga antes de confirmar e fica na Auditoria | | |
 | F6 | Compras → compra confirmada → «Registar pagamento» (parte, pela caixa); Relatórios → Contas a pagar, Cotações, Operação (por hora, cozinha, mesas, delivery, reservas) e Pontos | A dívida baixa e o dinheiro sai da gaveta; os relatórios mostram os dados do dia e imprimem em talão e A4 | | |
+| F7 | Só se houver salão ou spa: Mesas → zona do tipo «Salão ou spa» com um lugar; Marcações → um serviço, um profissional e uma marcação para hoje; «Chegou: abrir conta» e pagar; Relatórios → Operação → Marcações | A segunda marcação à mesma hora com o mesmo profissional é recusada; a conta abre com o cliente e o serviço; o relatório mostra a receita e imprime em A4 | | |
 
 * Linha da tarefa em `docs/TAREFAS.md` (numeração de 22/11/2026; procure pelo texto se o ficheiro tiver mudado).
 

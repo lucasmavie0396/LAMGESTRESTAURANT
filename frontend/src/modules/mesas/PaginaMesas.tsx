@@ -9,7 +9,7 @@ import { useSessao } from '../../contexts/SessaoContext'
 import { useEvento } from '../../contexts/TempoRealContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import { useNavigate } from 'react-router-dom'
-import type { EstadoMesa, Mesa, TabelaPreco, Terminal, Zona } from '../../types/api'
+import type { EstadoMesa, Mesa, TabelaPreco, Terminal, TipoZona, Zona } from '../../types/api'
 import { formatarMoeda } from '../../utils/formatar'
 import { P } from '../../utils/permissoes'
 import { avisoMesaDeOutro, mesaDeOutro } from '../../utils/mesas'
@@ -291,14 +291,16 @@ export function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: 
   const [novaMesa, setNovaMesa] = useState<ModoNovaMesa | null>(null)
   const [desenhar, setDesenhar] = useState(false)
   const [nomeZona, setNomeZona] = useState('')
+  const [tipoZona, setTipoZona] = useState<TipoZona>('Restaurante')
   const [aCriarZona, setACriarZona] = useState(false)
 
   const criarZona = async () => {
     setACriarZona(true)
     try {
-      await api.post('/api/zonas', { nome: nomeZona.trim(), ordem: zonas.length + 1 })
+      await api.post('/api/zonas', { nome: nomeZona.trim(), ordem: zonas.length + 1, tipo: tipoZona })
       avisos.sucesso('Zona criada.')
       setNomeZona('')
+      setTipoZona('Restaurante')
       await aoAlterar()
     } catch (e) {
       avisos.erro(mensagemErro(e))
@@ -336,6 +338,10 @@ export function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: 
           <label htmlFor="novaZona" className="rotulo">Nova zona</label>
           <input id="novaZona" className="campo" placeholder="Ex.: Sala principal, Esplanada, Bar" value={nomeZona} onChange={(e) => setNomeZona(e.target.value)} maxLength={200} />
         </div>
+        <div>
+          <label htmlFor="novaZonaTipo" className="rotulo">Tipo de zona</label>
+          <EscolhaTipoZona id="novaZonaTipo" valor={tipoZona} aoMudar={setTipoZona} />
+        </div>
         <button type="button" className="btn-secundario" onClick={() => void criarZona()} disabled={!podeGravar || nomeZona.trim().length === 0 || aCriarZona}>
           {aCriarZona && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Criar zona
         </button>
@@ -351,6 +357,7 @@ export function GestaoSala({ zonas, mesas, aoAlterar }: { zonas: Zona[]; mesas: 
           {zonas.map((z) => (
             <span key={z.id} className="inline-flex items-center gap-2 rounded-full bg-slate-100 py-1 pl-3 pr-1 text-sm">
               {z.nome} ({z.numeroMesas})
+              {z.tipo === 'Servicos' && <Etiqueta cor="azul">Salão ou spa</Etiqueta>}
               {!!tabelas.dados?.length && (
                 <select className="rounded-full border-0 bg-superficie py-0.5 pl-2 pr-6 text-xs text-slate-800" aria-label={`Tabela de preço de ${z.nome}`} disabled={!podeGravar}
                   value={z.tabelaPrecoId ?? ''} onChange={(e) => void mudarTabela(z, e.target.value ? Number(e.target.value) : null)}>
@@ -402,11 +409,21 @@ function descreverPostos(zona: Zona, terminais: Terminal[]) {
 }
 
 /** Nome e ordem de uma zona (os postos e a tabela de preço mantêm-se). */
+function EscolhaTipoZona({ id, valor, aoMudar }: { id: string; valor: TipoZona; aoMudar: (t: TipoZona) => void }) {
+  return (
+    <select id={id} className="campo" value={valor} onChange={(e) => aoMudar(e.target.value as TipoZona)}>
+      <option value="Restaurante">Restaurante</option>
+      <option value="Servicos">Salão ou spa</option>
+    </select>
+  )
+}
+
 function EditorZona({ zona, aoFechar, aoGuardar }: { zona: Zona; aoFechar: () => void; aoGuardar: () => Promise<void> }) {
   const avisos = useAvisos()
   const { podeGravar } = useLigacao()
   const [nome, setNome] = useState(zona.nome)
   const [ordem, setOrdem] = useState(zona.ordem)
+  const [tipo, setTipo] = useState<TipoZona>(zona.tipo ?? 'Restaurante')
   const [erro, setErro] = useState<string | null>(null)
   const [aGuardar, setAGuardar] = useState(false)
   const guardar = async () => {
@@ -414,7 +431,7 @@ function EditorZona({ zona, aoFechar, aoGuardar }: { zona: Zona; aoFechar: () =>
     setErro(null)
     setAGuardar(true)
     try {
-      await api.put(`/api/zonas/${zona.id}`, { nome: nome.trim(), ordem, tabelaPrecoId: zona.tabelaPrecoId ?? null })
+      await api.put(`/api/zonas/${zona.id}`, { nome: nome.trim(), ordem, tabelaPrecoId: zona.tabelaPrecoId ?? null, tipo })
       avisos.sucesso('Zona actualizada.')
       await aoGuardar()
     } catch (e) {
@@ -442,6 +459,11 @@ function EditorZona({ zona, aoFechar, aoGuardar }: { zona: Zona; aoFechar: () =>
         <div>
           <label htmlFor="ordemZona" className="rotulo">Ordem (as zonas aparecem da mais baixa para a mais alta)</label>
           <input id="ordemZona" type="number" inputMode="numeric" className="campo" min={0} max={9999} value={ordem} onChange={(e) => setOrdem(Number(e.target.value) || 0)} />
+        </div>
+        <div>
+          <label htmlFor="tipoZona" className="rotulo">Tipo de zona</label>
+          <EscolhaTipoZona id="tipoZona" valor={tipo} aoMudar={setTipo} />
+          {tipo === 'Servicos' && <p className="mt-1 text-xs text-slate-500">As mesas desta zona são os lugares (cadeiras, salas) da agenda, no menu Marcações.</p>}
         </div>
       </div>
     </Modal>

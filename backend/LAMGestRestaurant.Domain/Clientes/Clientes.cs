@@ -12,6 +12,8 @@ public class Cliente : EntidadeAuditavel, IDesactivavel, IConcorrente
     public string? Endereco { get; set; }
     public string? Nuit { get; set; }
     public string? Observacoes { get; set; }
+    /// <summary>Alergias, condições e cuidados. Dado sensível: só com a permissão clientes.notas-saude (nunca vai em ClienteDto).</summary>
+    public string? NotasSaude { get; set; }
     public string? CartaoFidelidade { get; set; }
     /// <summary>Saldo de pontos mantido em sincronia com MovimentoPontos (ver comentário em StockSaldo).</summary>
     public int SaldoPontos { get; set; }

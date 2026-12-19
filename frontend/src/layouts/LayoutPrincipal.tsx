@@ -7,7 +7,7 @@ import { PaginaPos } from '../paginasApp'
 import { OpcoesPda } from '../components/OpcoesPda'
 import { emPda } from '../utils/pda'
 import {
-  BarChart3, Boxes, CalendarClock, ChefHat, ClipboardList, Cog, CreditCard, FileSearch, FileText, Home, IdCard, Keyboard, KeyRound, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
+  BarChart3, Boxes, CalendarClock, CalendarHeart, ChefHat, ClipboardList, Cog, CreditCard, FileSearch, FileText, Home, IdCard, Keyboard, KeyRound, LayoutGrid, LogOut, Menu, PanelLeftClose, PanelLeftOpen,
   Moon, Package, Radio, Receipt, ShieldCheck, ShoppingCart, Sun, Truck, UserRound, Users, UsersRound, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { useTema } from '../utils/tema'
@@ -25,7 +25,7 @@ import { P } from '../utils/permissoes'
 import { guardarModoTeclado, lerModoTeclado, NOMES_MODO_TECLADO, type ModoTeclado } from '../utils/teclado'
 import { api } from '../api/cliente'
 import { useDados } from '../hooks/useDados'
-import type { EstadoProducao, EstadoSistema } from '../types/api'
+import type { ConfiguracoesPublicas, EstadoProducao, EstadoSistema } from '../types/api'
 
 interface ItemMenu {
   rotulo: string
@@ -47,6 +47,7 @@ const GRUPOS: { titulo: string; itens: ItemMenu[] }[] = [
       { rotulo: 'Caixa', icone: Wallet, rota: '/caixa', permissoes: ['caixa.operar', 'caixa.ver-todas', 'caixa.dia'] },
       { rotulo: 'Cartões Evento', icone: CreditCard, rota: '/cartoes', permissoes: ['cartoes.ver'] },
       { rotulo: 'Reservas', icone: CalendarClock, rota: '/reservas', permissoes: ['reservas.gerir'] },
+      { rotulo: 'Marcações', icone: CalendarHeart, rota: '/marcacoes', permissoes: ['marcacoes.gerir', 'marcacoes.preparar'] },
       { rotulo: 'Delivery', icone: Truck, rota: '/delivery', permissoes: ['delivery.gerir'] },
     ],
   },
@@ -117,6 +118,10 @@ export function LayoutPrincipal() {
     return () => window.clearInterval(id)
   }, [gereSistema, recarregarSistema])
   const { pathname } = useLocation()
+  // A agenda só aparece a quem tem uma zona de salão ou spa (criada em Mesas: por isso volta a ler ao sair de lá).
+  const emMesas = pathname.startsWith('/mesas')
+  const publicas = useDados(() => (utilizador ? api.get<ConfiguracoesPublicas>('/api/configuracoes/publicas') : Promise.resolve(null)), [utilizador?.id, emMesas])
+  const comMarcacoes = !!publicas.dados?.marcacoes
   // Quem vende abre o POS a seguir: descarrega-o em segundo plano, logo depois de entrar.
   const podeVender = tem(P.posUsar)
   useEffect(() => {
@@ -145,7 +150,7 @@ export function LayoutPrincipal() {
 
   const grupos = GRUPOS.map((g) => ({
     ...g,
-    itens: g.itens.filter((i) => !i.permissoes || i.permissoes.some(tem)),
+    itens: g.itens.filter((i) => !i.permissoes || i.permissoes.some(tem)).filter((i) => i.rota !== '/marcacoes' || comMarcacoes),
   })).filter((g) => g.itens.length > 0)
 
   // Alteração obrigatória de palavra-passe: sem menu (a API também bloqueia as restantes áreas).

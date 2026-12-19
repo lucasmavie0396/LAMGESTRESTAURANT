@@ -11,6 +11,7 @@ export const PaginaDespesas = pagina(() => import('./modules/despesas/PaginaDesp
 export const PaginaFacturacao = pagina(() => import('./modules/facturacao/PaginaFacturacao'), (m) => m.PaginaFacturacao)
 export const PaginaFuncionarios = pagina(() => import('./modules/pessoal/PaginaFuncionarios'), (m) => m.PaginaFuncionarios)
 export const PaginaReservas = pagina(() => import('./modules/reservas/PaginaReservas'), (m) => m.PaginaReservas)
+export const PaginaMarcacoes = pagina(() => import('./modules/marcacoes/PaginaMarcacoes'), (m) => m.PaginaMarcacoes)
 export const PaginaStock = pagina(() => import('./modules/stock/PaginaStock'), (m) => m.PaginaStock)
 export const PaginaCozinha = pagina(() => import('./modules/cozinha/PaginaCozinha'), (m) => m.PaginaCozinha)
 export const PaginaDelivery = pagina(() => import('./modules/delivery/PaginaDelivery'), (m) => m.PaginaDelivery)

@@ -11,6 +11,7 @@ import cozinha from './cozinha.json'
 import delivery from './delivery.json'
 import despesas from './despesas.json'
 import facturacao from './facturacao.json'
+import marcacoes from './marcacoes.json'
 import menus from './menus.json'
 import mesas from './mesas.json'
 import pessoal from './pessoal.json'
@@ -23,7 +24,7 @@ import stock from './stock.json'
 import utilizadores from './utilizadores.json'
 import visor from './visor.json'
 
-export const partes: Record<string, Dicionario> = { auditoria, caixa, cartoes, clientes, compras, comum, configuracoes, cozinha, delivery, despesas, facturacao, menus, mesas, pessoal, pos, produtos, relatorios, reservas, servidor, stock, utilizadores, visor }
+export const partes: Record<string, Dicionario> = { auditoria, caixa, cartoes, clientes, compras, comum, configuracoes, cozinha, delivery, despesas, facturacao, marcacoes, menus, mesas, pessoal, pos, produtos, relatorios, reservas, servidor, stock, utilizadores, visor }
 
 const en: Dicionario = { textos: {}, modelos: {} }
 for (const p of Object.values(partes)) {

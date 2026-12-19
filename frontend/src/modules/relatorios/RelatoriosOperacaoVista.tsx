@@ -4,7 +4,7 @@ import { api, query } from '../../api/cliente'
 import { Alerta, Carregando } from '../../components/ui'
 import { useDados } from '../../hooks/useDados'
 import type {
-  RelatorioContasPagar, RelatorioCotacoes, RelatorioCozinha, RelatorioDelivery, RelatorioHoras, RelatorioMesas, RelatorioPontos, RelatorioReservas,
+  RelatorioContasPagar, RelatorioCotacoes, RelatorioCozinha, RelatorioDelivery, RelatorioHoras, RelatorioMarcacoes, RelatorioMesas, RelatorioPontos, RelatorioReservas,
   SituacaoCotacao, SituacaoReserva,
 } from '../../types/api'
 import { dataCurta } from '../../utils/datas'
@@ -331,6 +331,56 @@ export function ReservasVista({ desde, ate }: { desde: string; ate: string }) {
           linhas={r.linhas.map((x) => [formatarDataHora(x.inicioUtc), x.cliente, x.mesa ?? '—', NOME_RESERVA[x.situacao], x.pessoas])} />
       </Seccao>
       <Metodologia>Reservas pela data marcada. Faltou: pendente ou confirmada e já passou mais de 1 hora da hora marcada sem o cliente chegar.</Metodologia>
+    </div>
+  )
+}
+
+// ---------------- Marcações (salão e spa) ----------------
+
+export function MarcacoesVista({ desde, ate }: { desde: string; ate: string }) {
+  const [dias, setDias] = useState(60)
+  const rel = useRelatorio<RelatorioMarcacoes>('marcacoes', { desde, ate, diasAusencia: dias }, [desde, ate, dias])
+  const r = rel.dados
+  if (!r) return <Estado erro={rel.erro} />
+  const periodo = `${desde}_${ate}`
+  return (
+    <div className={`space-y-4 ${rel.aCarregar ? 'opacity-60' : ''}`}>
+      <Indicadores itens={[
+        ['Marcações', String(r.marcacoes), `${r.canceladas} canceladas, ${r.porVir} por vir`],
+        ['Compareceram', String(r.compareceram), `${r.faltaram} faltaram; taxa de comparência ${pct(r.taxaComparencia)}`],
+        ['Receita dos serviços', formatarMoeda(r.receita), 'Só contas pagas'],
+        ['Ocupação da agenda', pct(r.ocupacaoPercentagem), 'Tempo marcado sobre o horário'],
+      ]} />
+      <Seccao titulo="Por profissional" exportar={() => tabela(`marcacoes-profissional_${periodo}`, ['Profissional', 'Serviços', 'Faltas', 'Minutos marcados', 'Minutos de horário', 'Ocupação (%)', 'Receita'],
+        r.porProfissional.map((p) => [p.profissional, p.servicos, p.faltas, p.minutosMarcados, p.minutosHorario, p.ocupacaoPercentagem, p.receita]))}>
+        <Tabela colunas={['Profissional', 'Serviços', 'Faltas', 'Ocupação', 'Receita']} direita={[1, 2, 3, 4]}
+          linhas={r.porProfissional.map((p) => [p.profissional, p.servicos, p.faltas, pct(p.ocupacaoPercentagem), formatarMoeda(p.receita)])} />
+      </Seccao>
+      <Seccao titulo="Por serviço" exportar={() => tabela(`marcacoes-servico_${periodo}`, ['Serviço', 'Marcados', 'Realizados', 'Receita'], r.porServico.map((s) => [s.servico, s.marcados, s.realizados, s.receita]))}>
+        <Tabela colunas={['Serviço', 'Marcados', 'Realizados', 'Receita']} direita={[1, 2, 3]} linhas={r.porServico.map((s) => [s.servico, s.marcados, s.realizados, formatarMoeda(s.receita)])} />
+      </Seccao>
+      <Seccao titulo="Por cliente" exportar={() => tabela(`marcacoes-cliente_${periodo}`, ['Cliente', 'Telefone', 'Marcações', 'Visitas', 'Faltas', 'Canceladas', 'Receita'],
+        r.porCliente.map((c) => [c.cliente, c.telefone, c.marcacoes, c.visitas, c.faltas, c.canceladas, c.receita]))}>
+        <Tabela colunas={['Cliente', 'Telefone', 'Visitas', 'Faltas', 'Canceladas', 'Receita']} direita={[2, 3, 4, 5]}
+          linhas={r.porCliente.map((c) => [c.cliente, c.telefone ?? '—', c.visitas, c.faltas, c.canceladas, formatarMoeda(c.receita)])} />
+      </Seccao>
+      <Seccao titulo="Marcações do período" exportar={() => tabela(`marcacoes_${periodo}`, ['Data/hora', 'Cliente', 'Telefone', 'Serviços', 'Profissionais', 'Lugares', 'Situação', 'Motivo do cancelamento', 'Receita'],
+        r.linhas.map((x) => [formatarDataHora(x.inicioUtc), x.cliente, x.telefone, x.servicos, x.profissionais, x.lugares, NOME_RESERVA[x.situacao], x.motivo, x.receita]))}>
+        {r.cortado && <Alerta tipo="aviso">Mostram-se só as primeiras 5000 marcações.</Alerta>}
+        <Tabela colunas={['Data/hora', 'Cliente', 'Serviços', 'Profissionais', 'Situação', 'Receita']} direita={[5]} alerta={(i) => r.linhas[i].situacao === 'Faltou'}
+          linhas={r.linhas.map((x) => [formatarDataHora(x.inicioUtc), x.cliente, x.servicos, x.profissionais, NOME_RESERVA[x.situacao], formatarMoeda(x.receita)])} />
+      </Seccao>
+      <Seccao titulo="Clientes que não voltam há algum tempo" exportar={() => tabela(`clientes-ausentes_${dias}-dias`, ['Cliente', 'Telefone', 'Última visita', 'Dias sem vir', 'Visitas'],
+        r.clientesAusentes.map((c) => [c.cliente, c.telefone, formatarDataHora(c.ultimaVisitaUtc), c.diasSemVir, c.visitas]))}>
+        <label className="mb-2 flex items-center gap-2 text-sm print:hidden">Sem vir há mais de
+          <select className="campo w-32" value={dias} onChange={(e) => setDias(Number(e.target.value))}>
+            {[30, 60, 90, 180, 365].map((d) => <option key={d} value={d}>{`${d} dias`}</option>)}
+          </select>
+        </label>
+        <Tabela colunas={['Cliente', 'Telefone', 'Última visita', 'Dias sem vir', 'Visitas']} direita={[3, 4]}
+          linhas={r.clientesAusentes.map((c) => [c.cliente, c.telefone ?? '—', formatarDataHora(c.ultimaVisitaUtc), c.diasSemVir, c.visitas])} />
+      </Seccao>
+      <Metodologia>Marcações pela data marcada. Receita: os serviços das contas pagas abertas a partir das marcações. Ocupação: tempo marcado sobre o horário actual de cada profissional, sem pausas nem ausências. Clientes que não voltam: com ficha, pelo menos uma visita e nada marcado.</Metodologia>
     </div>
   )
 }

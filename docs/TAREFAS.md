@@ -1097,3 +1097,15 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Testes: `DevolucaoParcialTests`, `EstadoSistemaTests`, `DialogoEstorno.test.tsx` e E2E «estorno parcial» em `02-vendas.spec.ts`
 - [ ] Dividir outros ficheiros grandes quando se mexer neles: `Assistente.cs` (instalador), `DiaOperacao.tsx`, `PaginaCartoes.tsx`
 - [ ] Instalador nas «Releases» do GitHub em vez do histórico do repositório (precisa das credenciais do utilizador)
+
+## Marcações para salão ou spa, fase 1 (19/12/2026)
+- [x] Zonas com tipo: Restaurante (como sempre) ou Salão ou spa; as mesas da zona de salão são os lugares da agenda, não se reservam como mesas, e o menu «Marcações» só aparece quando há uma zona dessas
+- [x] Serviços da agenda = produtos com duração e, se for preciso, só em certos lugares; profissionais com os serviços que fazem, horário da semana, pausa, e folgas, férias e ausências
+- [x] Agenda por dia (uma coluna por profissional), semana e lista (com exportação); tocar numa hora livre começa a marcação
+- [x] Marcação com vários serviços seguidos, cada um com o profissional escolhido ou com quem estiver livre (primeiro quem já está com o cliente, depois quem tem menos trabalho nesse dia); horas livres à vista; o mesmo profissional e o mesmo lugar nunca se sobrepõem, mesmo com dois postos a marcar ao mesmo tempo; fora do horário só com confirmação
+- [x] Confirmar, «Chegou: abrir conta» (conta no POS com o cliente e os serviços, uma só mesmo que se repita), «Só chegou», remarcar, cancelar com motivo e «Faltou» (só depois da hora); tudo na auditoria. Conta paga = marcação concluída
+- [x] Ficha do cliente: histórico de marcações e notas de saúde (permissão `clientes.notas-saude`, por omissão só o Administrador; o conteúdo não vai para a auditoria). Permissões novas `marcacoes.gerir` (Gerente e Caixa) e `marcacoes.preparar` (Gerente), no módulo «Reservas» da licença
+- [x] Relatórios → Operação → Marcações: comparência, faltas e canceladas, receita e ocupação por profissional, por serviço, por cliente, marcação a marcação, e clientes que não voltam há 30 a 365 dias; documento para imprimir e exportação
+- [x] Migration `AgendaMarcacoes` (só acréscimo); a limpeza dos dados de teste apaga as marcações e mantém serviços e profissionais
+- [x] Testes: `MarcacoesTests`, `marcacoes.test.tsx` e E2E `07-marcacoes.spec.ts`; traduções inglesas
+- [ ] Fase 2 (por decidir): sinal na marcação, comissões dos profissionais, pacotes pré-pagos e lembretes por SMS ou WhatsApp

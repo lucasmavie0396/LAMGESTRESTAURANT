@@ -4,6 +4,9 @@
 
 export type EstadoMesa = 'Livre' | 'Ocupada' | 'Reservada' | 'Indisponivel'
 
+/** Servicos = salão ou spa: as mesas são os lugares (cadeiras, salas) da agenda de marcações. */
+export type TipoZona = 'Restaurante' | 'Servicos'
+
 export interface Zona {
   id: number
   nome: string
@@ -20,6 +23,7 @@ export interface Zona {
   plantaLinhas?: number
   /** Versão da planta, a enviar ao gravar (409 se outra pessoa gravou entretanto). */
   plantaVersao?: number
+  tipo?: TipoZona
 }
 
 export interface Mesa {
@@ -50,6 +54,7 @@ export interface Mesa {
   nomeCliente?: string | null
   /** Nome da reserva desta mesa para as próximas/últimas horas (sugerido ao abrir). */
   nomeReserva?: string | null
+  zonaTipo?: TipoZona
 }
 
 export type TipoElementoPlanta = 'Parede' | 'Balcao' | 'Porta' | 'Janela' | 'CasaBanho' | 'Cozinha' | 'Planta' | 'Texto'

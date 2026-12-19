@@ -50,6 +50,9 @@ public static class DependencyInjection
         services.AddScoped<Clientes.ServicoClientes>();
         services.AddScoped<Clientes.ServicoFidelizacao>();
         services.AddScoped<Reservas.ServicoReservas>();
+        services.AddScoped<Agenda.ServicoMarcacoes>();
+        services.AddScoped<Agenda.ServicoPreparacaoAgenda>();
+        services.AddScoped<Relatorios.ServicoRelatorioMarcacoes>();
         services.AddScoped<Despesas.ServicoDespesas>();
         services.AddScoped<Pessoal.ServicoFuncionarios>();
         services.AddScoped<Sistema.ServicoConfiguracoes>();

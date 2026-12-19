@@ -15,6 +15,7 @@ public class ClienteConfig : IEntityTypeConfiguration<Cliente>
         e.Property(x => x.Telefone).HasMaxLength(30);
         e.Property(x => x.Nuit).HasMaxLength(20);
         e.Property(x => x.CartaoFidelidade).HasMaxLength(30);
+        e.Property(x => x.NotasSaude).HasMaxLength(1000);
         e.HasIndex(x => x.Nome);
         e.HasIndex(x => x.Telefone).IsUnique().HasFilter("[Telefone] IS NOT NULL");
         e.HasIndex(x => x.CartaoFidelidade).IsUnique().HasFilter("[CartaoFidelidade] IS NOT NULL");

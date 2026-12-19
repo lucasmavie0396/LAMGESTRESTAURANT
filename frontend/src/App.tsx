@@ -20,6 +20,7 @@ import {
   PaginaFacturacao,
   PaginaFuncionarios,
   PaginaReservas,
+  PaginaMarcacoes,
   PaginaStock,
   PaginaCozinha,
   PaginaDelivery,
@@ -64,6 +65,7 @@ export default function App() {
                 <Route path="stock" element={<RotaProtegida permissoes={['stock.ver', 'receitas.gerir']}><PaginaStock /></RotaProtegida>} />
                 <Route path="compras" element={<RotaProtegida permissoes={['compras.ver']}><PaginaCompras /></RotaProtegida>} />
                 <Route path="clientes" element={<RotaProtegida permissoes={['clientes.ver']}><PaginaClientes /></RotaProtegida>} />
+                <Route path="marcacoes" element={<RotaProtegida permissoes={['marcacoes.gerir', 'marcacoes.preparar']}><PaginaMarcacoes /></RotaProtegida>} />
                 <Route path="reservas" element={<RotaProtegida permissoes={['reservas.gerir']}><PaginaReservas /></RotaProtegida>} />
                 <Route path="despesas" element={<RotaProtegida permissoes={['despesas.registar']}><PaginaDespesas /></RotaProtegida>} />
                 <Route path="funcionarios" element={<RotaProtegida permissoes={['funcionarios.ver']}><PaginaFuncionarios /></RotaProtegida>} />

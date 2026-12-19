@@ -6,6 +6,8 @@ namespace LAMGestRestaurant.Domain.Sala;
 public class Zona : Entidade, IDesactivavel
 {
     public string Nome { get; set; } = string.Empty;
+    /// <summary>Numa zona de serviços (salão, spa) as mesas são os lugares da agenda de marcações.</summary>
+    public TipoZona Tipo { get; set; } = TipoZona.Restaurante;
     public int Ordem { get; set; }
     public bool Activo { get; set; } = true;
     /// <summary>Tabela de preço das mesas desta zona (vazio = preço normal).</summary>

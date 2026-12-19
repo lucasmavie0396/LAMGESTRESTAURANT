@@ -124,7 +124,9 @@ public class ServicoReservas(IAppDbContext db, IAuditoria auditoria, Configuraco
         var fim = inicio.AddMinutes(dados.DuracaoMinutos);
         if (dados.MesaId is int mesaId)
         {
-            var mesa = await db.Mesas.FirstOrDefaultAsync(m => m.Id == mesaId && m.Activo) ?? throw new RegraNegocioException("Mesa inexistente ou inactiva.");
+            var mesa = await db.Mesas.Include(m => m.Zona).FirstOrDefaultAsync(m => m.Id == mesaId && m.Activo) ?? throw new RegraNegocioException("Mesa inexistente ou inactiva.");
+            if (mesa.Zona.Tipo == TipoZona.Servicos && reserva.MesaId != mesaId)
+                throw new RegraNegocioException($"{mesa.Nome} é de uma zona de serviços. Use as Marcações.");
             if (dados.NumeroPessoas > mesa.Capacidade)
                 throw new RegraNegocioException($"A mesa {mesa.Nome} só tem {mesa.Capacidade} lugares.");
             var conflito = await db.Reservas.Where(r => r.Id != reserva.Id && r.MesaId == mesaId && Activas.Contains(r.Estado)

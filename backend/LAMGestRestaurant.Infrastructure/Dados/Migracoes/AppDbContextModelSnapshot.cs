@@ -22,6 +22,392 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.BloqueioAgenda", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("AlteradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AlteradoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Anulado")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CriadoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("FimUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("InicioUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Motivo")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ProfissionalId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlteradoPorId");
+
+                    b.HasIndex("CriadoPorId");
+
+                    b.HasIndex("ProfissionalId", "InicioUtc");
+
+                    b.ToTable("BloqueiosAgenda", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BloqueiosAgenda_Periodo", "[FimUtc] > [InicioUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.HorarioProfissional", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DiaSemana")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly>("Fim")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly>("Inicio")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly?>("PausaFim")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly?>("PausaInicio")
+                        .HasColumnType("time");
+
+                    b.Property<int>("ProfissionalId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfissionalId", "DiaSemana")
+                        .IsUnique();
+
+                    b.ToTable("HorariosProfissionais", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HorariosProfissionais_Horas", "[Fim] > [Inicio]");
+                        });
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.Marcacao", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("AlteradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AlteradoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ChegouEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ClienteId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CriadoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("FimUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("InicioUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("MotivoCancelamento")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("NomeCliente")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Observacoes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("PedidoId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Telefone")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlteradoPorId");
+
+                    b.HasIndex("CriadoPorId");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
+
+                    b.HasIndex("InicioUtc");
+
+                    b.HasIndex("PedidoId");
+
+                    b.HasIndex("ClienteId", "InicioUtc");
+
+                    b.ToTable("Marcacoes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Marcacoes_Periodo", "[FimUtc] > [InicioUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.MarcacaoServico", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("FimUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("InicioUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MarcacaoId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MesaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NomeServico")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PedidoItemId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PrecoPrevisto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProdutoId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("ProfissionalEscolhido")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ProfissionalId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MarcacaoId");
+
+                    b.HasIndex("PedidoItemId");
+
+                    b.HasIndex("ProdutoId");
+
+                    b.HasIndex("MesaId", "InicioUtc");
+
+                    b.HasIndex("ProfissionalId", "InicioUtc");
+
+                    b.ToTable("MarcacoesServicos", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MarcacoesServicos_Periodo", "[FimUtc] > [InicioUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.Profissional", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("AlteradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AlteradoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CriadoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FuncionarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlteradoPorId");
+
+                    b.HasIndex("CriadoPorId");
+
+                    b.HasIndex("FuncionarioId")
+                        .IsUnique()
+                        .HasFilter("[FuncionarioId] IS NOT NULL");
+
+                    b.HasIndex("Nome")
+                        .IsUnique();
+
+                    b.ToTable("Profissionais", (string)null);
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.ProfissionalServico", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ProfissionalId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ServicoAgendaId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServicoAgendaId");
+
+                    b.HasIndex("ProfissionalId", "ServicoAgendaId")
+                        .IsUnique();
+
+                    b.ToTable("ProfissionaisServicos", (string)null);
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.ServicoAgenda", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("AlteradoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AlteradoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CriadoPorId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DuracaoMinutos")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProdutoId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlteradoPorId");
+
+                    b.HasIndex("CriadoPorId");
+
+                    b.HasIndex("ProdutoId")
+                        .IsUnique();
+
+                    b.ToTable("ServicosAgenda", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ServicosAgenda_Duracao", "[DuracaoMinutos] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.ServicoAgendaLugar", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("MesaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ServicoAgendaId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MesaId");
+
+                    b.HasIndex("ServicoAgendaId", "MesaId")
+                        .IsUnique();
+
+                    b.ToTable("ServicosAgendaLugares", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.Aparelho", b =>
                 {
                     b.Property<int>("Id")
@@ -1936,6 +2322,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<string>("NotasSaude")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<string>("Nuit")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
@@ -3265,6 +3655,13 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.Property<int?>("TabelaPrecoId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("Restaurante");
 
                     b.Property<int>("UltimoNumeroMesa")
                         .HasColumnType("int");
@@ -4826,6 +5223,170 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("UtilizadorTokens", (string)null);
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.BloqueioAgenda", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("AlteradoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("CriadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Domain.Agenda.Profissional", "Profissional")
+                        .WithMany()
+                        .HasForeignKey("ProfissionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Profissional");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.HorarioProfissional", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Agenda.Profissional", null)
+                        .WithMany("Horarios")
+                        .HasForeignKey("ProfissionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.Marcacao", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("AlteradoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Domain.Clientes.Cliente", "Cliente")
+                        .WithMany()
+                        .HasForeignKey("ClienteId");
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("CriadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Domain.Vendas.Pedido", "Pedido")
+                        .WithMany()
+                        .HasForeignKey("PedidoId");
+
+                    b.Navigation("Cliente");
+
+                    b.Navigation("Pedido");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.MarcacaoServico", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Agenda.Marcacao", "Marcacao")
+                        .WithMany("Servicos")
+                        .HasForeignKey("MarcacaoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Sala.Mesa", "Mesa")
+                        .WithMany()
+                        .HasForeignKey("MesaId");
+
+                    b.HasOne("LAMGestRestaurant.Domain.Vendas.PedidoItem", "PedidoItem")
+                        .WithMany()
+                        .HasForeignKey("PedidoItemId");
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Produto", "Produto")
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Agenda.Profissional", "Profissional")
+                        .WithMany()
+                        .HasForeignKey("ProfissionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Marcacao");
+
+                    b.Navigation("Mesa");
+
+                    b.Navigation("PedidoItem");
+
+                    b.Navigation("Produto");
+
+                    b.Navigation("Profissional");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.Profissional", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("AlteradoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("CriadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Domain.Pessoal.Funcionario", "Funcionario")
+                        .WithMany()
+                        .HasForeignKey("FuncionarioId");
+
+                    b.Navigation("Funcionario");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.ProfissionalServico", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Agenda.Profissional", null)
+                        .WithMany("Servicos")
+                        .HasForeignKey("ProfissionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Agenda.ServicoAgenda", null)
+                        .WithMany()
+                        .HasForeignKey("ServicoAgendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.ServicoAgenda", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("AlteradoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("CriadoPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Domain.Catalogo.Produto", "Produto")
+                        .WithMany()
+                        .HasForeignKey("ProdutoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Produto");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.ServicoAgendaLugar", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Domain.Sala.Mesa", null)
+                        .WithMany()
+                        .HasForeignKey("MesaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LAMGestRestaurant.Domain.Agenda.ServicoAgenda", null)
+                        .WithMany("Lugares")
+                        .HasForeignKey("ServicoAgendaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.Aparelho", b =>
@@ -6409,6 +6970,23 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.Marcacao", b =>
+                {
+                    b.Navigation("Servicos");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.Profissional", b =>
+                {
+                    b.Navigation("Horarios");
+
+                    b.Navigation("Servicos");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Agenda.ServicoAgenda", b =>
+                {
+                    b.Navigation("Lugares");
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Caixa.DiaOperacao", b =>

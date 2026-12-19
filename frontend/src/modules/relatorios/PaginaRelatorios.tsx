@@ -15,7 +15,7 @@ import { RelatorioDescontosVista } from './RelatorioDescontosVista'
 import { RelatorioConsumoInternoVista } from './RelatorioConsumoInternoVista'
 import { RelatorioCartoesVista } from './RelatorioCartoesVista'
 import { ExtratoAdiantamentosVista, RelatorioAdiantamentosVista } from './RelatorioAdiantamentosVista'
-import { ContasPagarVista, CotacoesVista, CozinhaVista, DeliveryVista, HorasVista, MesasVista, PontosVista, ReservasVista } from './RelatoriosOperacaoVista'
+import { ContasPagarVista, CotacoesVista, CozinhaVista, DeliveryVista, HorasVista, MarcacoesVista, MesasVista, PontosVista, ReservasVista } from './RelatoriosOperacaoVista'
 import { RelatorioClientesVista } from './RelatorioClientesVista'
 import { VISTAS_CONTAS, type VistaContas } from './contas'
 import { ExtratoVista, FacturasCreditoVista, HistoricoClienteVista } from './RelatorioContasVista'
@@ -43,13 +43,14 @@ const CONTAS = ['facturacao.ver', 'relatorios.vendas', 'relatorios.financeiros']
 const FORNECEDORES = ['relatorios.financeiros', 'compras.ver']
 
 /** Vistas do separador «Operação» (cada uma com o seu documento imprimível). */
-type VistaOperacao = 'horas' | 'cozinha' | 'mesas' | 'delivery' | 'reservas'
+type VistaOperacao = 'horas' | 'cozinha' | 'mesas' | 'delivery' | 'reservas' | 'marcacoes'
 const VISTAS_OPERACAO: { vista: VistaOperacao; titulo: string; documento: TipoDocumentoRelatorio }[] = [
   { vista: 'horas', titulo: 'Vendas por hora', documento: 'VendasPorHora' },
   { vista: 'cozinha', titulo: 'Tempos da cozinha', documento: 'Cozinha' },
   { vista: 'mesas', titulo: 'Mesas', documento: 'Mesas' },
   { vista: 'delivery', titulo: 'Delivery e Take Away', documento: 'Delivery' },
   { vista: 'reservas', titulo: 'Reservas', documento: 'Reservas' },
+  { vista: 'marcacoes', titulo: 'Marcações (salão e spa)', documento: 'Marcacoes' },
 ]
 
 const TIPOS: { tipo: Tipo; titulo: string; permissoes: string[]; nota: string }[] = [
@@ -274,6 +275,7 @@ export function PaginaRelatorios() {
       {actual?.tipo === 'operacao' && vistaOperacao === 'mesas' && <MesasVista desde={desde} ate={ate} />}
       {actual?.tipo === 'operacao' && vistaOperacao === 'delivery' && <DeliveryVista desde={desde} ate={ate} />}
       {actual?.tipo === 'operacao' && vistaOperacao === 'reservas' && <ReservasVista desde={desde} ate={ate} />}
+      {actual?.tipo === 'operacao' && vistaOperacao === 'marcacoes' && <MarcacoesVista desde={desde} ate={ate} />}
       {actual?.tipo === 'stock' && <RelatorioStockVista desde={desde} ate={ate} armazemId={armazemId} />}
       {actual?.tipo === 'acompanhamentos' && <RelatorioAcompanhamentosVista desde={desde} ate={ate} />}
       {actual?.tipo === 'existencias' && <RelatorioExistenciasVista armazemId={armazemId} />}

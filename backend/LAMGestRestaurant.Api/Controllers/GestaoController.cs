@@ -20,7 +20,7 @@ public class ClientesController(ServicoClientes clientes) : ControllerBase
 {
     /// <summary>Pesquisa também disponível no POS (para associar o cliente ao pedido).</summary>
     [HttpGet]
-    [ExigeAlgumaPermissao(Permissoes.ClientesVer, Permissoes.PosUsar, Permissoes.ReservasGerir)]
+    [ExigeAlgumaPermissao(Permissoes.ClientesVer, Permissoes.PosUsar, Permissoes.ReservasGerir, Permissoes.MarcacoesGerir)]
     public Task<Pagina<ClienteDto>> Listar(string? pesquisa, bool? activo, int pagina = 1, int tamanho = 25, CancellationToken ct = default) =>
         clientes.ListarAsync(pesquisa, activo, pagina, tamanho, ct);
 
@@ -43,6 +43,14 @@ public class ClientesController(ServicoClientes clientes) : ControllerBase
         await clientes.DefinirActivoAsync(id, dados.Activo);
         return NoContent();
     }
+
+    [HttpGet("{id:int}/notas-saude")]
+    [ExigePermissao(Permissoes.ClientesNotasSaude)]
+    public Task<NotasSaudeDto> NotasSaude(int id) => clientes.NotasSaudeAsync(id);
+
+    [HttpPut("{id:int}/notas-saude")]
+    [ExigePermissao(Permissoes.ClientesNotasSaude)]
+    public Task<NotasSaudeDto> GuardarNotasSaude(int id, GuardarNotasSaude dados) => clientes.GuardarNotasSaudeAsync(id, dados);
 
     [HttpGet("{id:int}/pedidos")]
     [ExigePermissao(Permissoes.ClientesVer)]

@@ -173,6 +173,8 @@ O recibo é um **documento interno**, não uma factura fiscal certificada.
 
 **Reservas:** a mesa é opcional; duas reservas na mesma mesa não se podem sobrepor. A reserva não ocupa a mesa automaticamente: a mesa fica ocupada quando se abre o pedido.
 
+**Marcações (salão ou spa):** em Mesas → «Gerir mesas e zonas», crie uma zona do tipo «Salão ou spa»; as mesas dela são os lugares (cadeiras, salas). O menu **Marcações** aparece só quando há uma zona dessas. Em «Serviços e profissionais» escolha os produtos que são serviços (com a duração e onde se fazem) e crie os profissionais (serviços que fazem, horário da semana, pausa, folgas e férias). Cada marcação tem um ou mais serviços seguidos, com o profissional escolhido pelo cliente ou com quem estiver livre; o servidor não deixa sobrepor o mesmo profissional nem o mesmo lugar. «Chegou: abrir conta» abre a conta no POS já com o cliente e os serviços. As notas de saúde do cliente só aparecem a quem tem essa permissão (por omissão, o Administrador). Relatórios → Operação → Marcações.
+
 **Despesas:** com «Paga com dinheiro da caixa deste terminal», a despesa sai da sessão de caixa aberta (entra no valor esperado do fecho). Anular uma despesa de uma caixa já fechada não altera esse fecho.
 
 **Funcionários:** ligue cada garçom ao seu utilizador para que os pedidos que abre fiquem atribuídos a ele (relatório «Por garçom»).

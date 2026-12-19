@@ -11,6 +11,7 @@ import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { Cliente, ContaCorrente, MovimentoPontos, Pagina, PedidoCliente, TipoCliente } from '../../types/api'
 import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
 import { AdiantamentosCliente } from './AdiantamentosCliente'
+import { MarcacoesCliente, NotasSaudeCliente } from '../marcacoes/MarcacoesCliente'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista, obterTodasPaginas } from '../../utils/exportarLista'
 import { COLUNAS_CLIENTES } from '../../utils/colunasListas'
@@ -197,6 +198,8 @@ function DetalheCliente({ cliente, aoFechar }: { cliente: Cliente; aoFechar: () 
           <div className="rounded-lg bg-slate-50 p-3"><p className="flex items-center gap-1 text-xs text-slate-500"><Star className="h-3.5 w-3.5" aria-hidden /> Pontos</p><p className="text-lg font-semibold">{c.saldoPontos}</p></div>
         </div>
         {c.observacoes && <Alerta tipo="info">{c.observacoes}</Alerta>}
+        <NotasSaudeCliente clienteId={c.id} />
+        <MarcacoesCliente clienteId={c.id} />
         <ContaCorrenteCliente clienteId={c.id} />
         {tem('cartoes.ver') && <AdiantamentosCliente cliente={c} />}
         <section>

@@ -36,6 +36,11 @@ public record GuardarCliente(
     [StringLength(30)] string? CartaoFidelidade,
     byte[]? RowVersion);
 
+/// <summary>Alergias, condições e cuidados (dado sensível): só com clientes.notas-saude.</summary>
+public record NotasSaudeDto(string? Texto, byte[] RowVersion);
+
+public record GuardarNotasSaude([StringLength(1000, ErrorMessage = "As notas não podem exceder 1000 caracteres.")] string? Texto, byte[]? RowVersion);
+
 public record PedidoCliente(int Id, string Numero, TipoPedido Tipo, EstadoPedido Estado, decimal Total, DateTime CriadoEmUtc);
 
 public record MovimentoPontosDto(int Id, TipoMovimentoPontos Tipo, int Pontos, string? Motivo, string? Pedido, DateTime DataUtc);
@@ -91,6 +96,21 @@ public class ServicoClientes(IAppDbContext db, IAuditoria auditoria, TimeProvide
         auditoria.Registar("cliente.editar", "Cliente", id, new { cliente.Nome });
         await GravarAsync();
         return await ObterAsync(id);
+    }
+
+    public async Task<NotasSaudeDto> NotasSaudeAsync(int id) =>
+        await db.Clientes.AsNoTracking().Where(c => c.Id == id).Select(c => new NotasSaudeDto(c.NotasSaude, c.RowVersion)).FirstOrDefaultAsync()
+        ?? throw new NaoEncontradoException("Cliente não encontrado.");
+
+    public async Task<NotasSaudeDto> GuardarNotasSaudeAsync(int id, GuardarNotasSaude dados)
+    {
+        var cliente = await db.Clientes.FindAsync(id) ?? throw new NaoEncontradoException("Cliente não encontrado.");
+        db.VerificarVersao(cliente, dados.RowVersion);
+        cliente.NotasSaude = Limpar(dados.Texto);
+        // O conteúdo não vai para a auditoria: quem a consulta pode não ter acesso às notas.
+        auditoria.Registar("cliente.notas-saude", "Cliente", id, new { Preenchidas = cliente.NotasSaude is not null });
+        await db.SaveChangesAsync();
+        return await NotasSaudeAsync(id);
     }
 
     public async Task DefinirActivoAsync(int id, bool activo)

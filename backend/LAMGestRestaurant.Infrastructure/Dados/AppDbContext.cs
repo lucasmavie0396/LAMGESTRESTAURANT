@@ -52,6 +52,13 @@ public class AppDbContext(
     public DbSet<ElementoPlanta> ElementosPlanta => Set<ElementoPlanta>();
     public DbSet<Reserva> Reservas => Set<Reserva>();
 
+    // Agenda (salão, spa)
+    public DbSet<Domain.Agenda.ServicoAgenda> ServicosAgenda => Set<Domain.Agenda.ServicoAgenda>();
+    public DbSet<Domain.Agenda.Profissional> Profissionais => Set<Domain.Agenda.Profissional>();
+    public DbSet<Domain.Agenda.BloqueioAgenda> BloqueiosAgenda => Set<Domain.Agenda.BloqueioAgenda>();
+    public DbSet<Domain.Agenda.Marcacao> Marcacoes => Set<Domain.Agenda.Marcacao>();
+    public DbSet<Domain.Agenda.MarcacaoServico> MarcacoesServicos => Set<Domain.Agenda.MarcacaoServico>();
+
     // Vendas
     public DbSet<Pedido> Pedidos => Set<Pedido>();
     public DbSet<PedidoItem> PedidoItens => Set<PedidoItem>();

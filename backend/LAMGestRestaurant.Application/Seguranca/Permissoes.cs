@@ -59,6 +59,10 @@ public static class Permissoes
     public const string ClientesGerir = "clientes.gerir";
 
     public const string ReservasGerir = "reservas.gerir";
+    public const string MarcacoesGerir = "marcacoes.gerir";
+    public const string MarcacoesPreparar = "marcacoes.preparar";
+    /// <summary>Notas de saúde do cliente (dado sensível): por omissão só o Administrador; dá-se a quem atende.</summary>
+    public const string ClientesNotasSaude = "clientes.notas-saude";
     public const string DeliveryGerir = "delivery.gerir";
 
     public const string DespesasRegistar = "despesas.registar";
@@ -139,6 +143,9 @@ public static class Permissoes
         [ClientesVer] = "Consultar clientes",
         [ClientesGerir] = "Criar e editar clientes",
         [ReservasGerir] = "Gerir reservas",
+        [MarcacoesGerir] = "Usar a agenda de marcações (marcar, remarcar, cancelar e receber clientes)",
+        [MarcacoesPreparar] = "Preparar a agenda: serviços, profissionais, horários e ausências",
+        [ClientesNotasSaude] = "Ver e escrever as notas de saúde dos clientes (alergias, cuidados)",
         [DeliveryGerir] = "Gerir delivery e take away",
         [DespesasRegistar] = "Registar despesas",
         [DespesasAnular] = "Editar ou anular despesas confirmadas",
@@ -211,12 +218,12 @@ public static class PerfisPadrao
     {
         [Administrador] = [.. Permissoes.Todas.Keys],
         [Gerente] = [.. Permissoes.Todas.Keys.Where(p => p is not Permissoes.UtilizadoresGerir and not Permissoes.PerfisGerir and not Permissoes.ConfiguracoesGerir
-            and not Permissoes.AcessoRemoto and not Permissoes.CaixaDiaReabrir)],
+            and not Permissoes.AcessoRemoto and not Permissoes.CaixaDiaReabrir and not Permissoes.ClientesNotasSaude)],
         [Caixa] =
         [
             Permissoes.DashboardVer, Permissoes.ProdutosVer, Permissoes.PosUsar, Permissoes.MesasVer,
             Permissoes.PagamentosRegistar, Permissoes.CaixaOperar, Permissoes.CaixaMovimentos, Permissoes.PosMesasOutros, Permissoes.PosTabelaPrecos,
-            Permissoes.ClientesVer, Permissoes.ClientesGerir, Permissoes.DeliveryGerir, Permissoes.ReservasGerir,
+            Permissoes.ClientesVer, Permissoes.ClientesGerir, Permissoes.DeliveryGerir, Permissoes.ReservasGerir, Permissoes.MarcacoesGerir,
             Permissoes.DespesasRegistar, Permissoes.CozinhaVer, Permissoes.FacturacaoVer,
             Permissoes.CartoesVer, Permissoes.CartoesGerir,
         ],

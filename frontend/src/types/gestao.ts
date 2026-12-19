@@ -121,6 +121,8 @@ export interface ConfiguracoesPublicas {
   destinos?: Record<string, DestinoConfigurado> | null
   /** Gorjetas ligadas: o pagamento pergunta se o troco é gorjeta e aceita gorjeta nos outros métodos. */
   gorjetas?: boolean
+  /** Há uma zona de salão ou spa: mostra a agenda de marcações no menu. */
+  marcacoes?: boolean
 }
 export interface DestinoConfigurado { impressoraId: number | null; papel: 58 | 80 | 210 | null }
 
@@ -143,7 +145,7 @@ export interface QrPagamento { nome: string; conteudo: string; legenda?: string 
 export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Despesas' | 'Financeiro' | 'Stock' | 'FechoCaixa'
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'
   | 'Acompanhamentos' | 'Existencias' | 'Transferencias' | 'Adiantamentos' | 'ExtratoAdiantamentos'
-  | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas' | 'Gorjetas' | 'ConsumoInterno'
+  | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas' | 'Marcacoes' | 'Gorjetas' | 'ConsumoInterno'
   | 'EngenhariaMenu' | 'ComparacaoPeriodo' | 'ComparacaoAno' | 'CustoReal' | 'Descontos'
 export interface ImpressoraRelatorio { id: number; nome: string; funcao: FuncaoImpressora; larguraPapelMm: number; modo: ModoImpressora }
 
