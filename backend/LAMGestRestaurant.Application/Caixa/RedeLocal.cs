@@ -7,6 +7,17 @@ namespace LAMGestRestaurant.Application.Caixa;
 public sealed record Subrede(IPAddress Endereco, IPAddress Mascara)
 {
     public bool Contem(IPAddress ip) => RedeLocal.MesmaRede(Endereco, ip, Mascara);
+
+    /// <summary>A rede em CIDR, sem o endereço do servidor (ex.: 192.168.50.0/24): continua igual se o endereço da placa mudar.</summary>
+    public string Rede
+    {
+        get
+        {
+            var (e, m) = (Endereco.GetAddressBytes(), Mascara.GetAddressBytes());
+            var rede = new IPAddress([.. e.Select((b, i) => (byte)(b & m[i]))]);
+            return $"{rede}/{m.Sum(b => System.Numerics.BitOperations.PopCount(b))}";
+        }
+    }
 }
 
 /// <summary>
@@ -44,15 +55,22 @@ public static class RedeLocal
         return true;
     }
 
+    /// <summary>Rede escolhida para os tablets (CIDR IPv4 local), ou null se o texto não for uma rede local válida.</summary>
+    public static IPNetwork? LerRede(string? texto) =>
+        IPNetwork.TryParse(texto, out var rede) && rede.PrefixLength is >= 8 and <= 30 && (Privado(rede.BaseAddress) || Automatico(rede.BaseAddress)) ? rede : null;
+
     /// <summary>
-    /// Verifica de onde vem o registo do tablet: tem de estar numa rede do servidor e, se o endereço do posto for conhecido,
+    /// Verifica de onde vem o registo do tablet. Com uma rede escolhida para os tablets (<paramref name="redeTablets"/>), só conta essa: os postos
+    /// podem estar noutra (postos por cabo, tablets por Wi-Fi). Sem escolha, tem de estar numa rede do servidor e, se o endereço do posto for conhecido,
     /// na mesma rede desse posto. Devolve o motivo da recusa, ou null. Sem endereço do tablet (ou na própria máquina) não há o que verificar.
     /// </summary>
-    public static string? ErroEmparelhamento(IPAddress? tablet, string? enderecoPosto, string nomePosto, IReadOnlyList<Subrede> subredes)
+    public static string? ErroEmparelhamento(IPAddress? tablet, string? enderecoPosto, string nomePosto, IReadOnlyList<Subrede> subredes, string? redeTablets = null)
     {
         if (tablet is null || IPAddress.IsLoopback(tablet)) return null;
         var ip = Normalizar(tablet);
         if (ip.AddressFamily != AddressFamily.InterNetwork) return null;
+        if (LerRede(redeTablets) is { } escolhida)
+            return escolhida.Contains(ip) ? null : $"O tablet tem de estar ligado à rede dos tablets ({escolhida}), escolhida em Configurações → Postos.";
         if (!subredes.Any(s => s.Contem(ip)))
             return "O tablet tem de estar ligado à mesma rede local do servidor.";
         if (!IPAddress.TryParse(enderecoPosto, out var posto) || IPAddress.IsLoopback(posto)) return null;

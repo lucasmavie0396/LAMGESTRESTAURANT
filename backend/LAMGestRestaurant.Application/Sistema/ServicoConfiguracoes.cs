@@ -75,6 +75,8 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
             ? null : "A altura da etiqueta é de 10 a 150 mm.";
         validadores[ChavesConfiguracao.EtiquetaCampos] = Impressao.ServicoEtiquetas.ValidarCampos;
         validadores[ChavesConfiguracao.EnderecoExternoTablets] = ValidarEnderecoExterno;
+        validadores[ChavesConfiguracao.RedeTablets] = v => v.Length == 0 || Caixa.RedeLocal.LerRede(v) is not null
+            ? null : "Escolha uma das redes do servidor (ex.: 192.168.50.0/24) ou Automática.";
         validadores[ChavesConfiguracao.LojaCor] = v => System.Text.RegularExpressions.Regex.IsMatch(v, "^#[0-9a-fA-F]{6}$") ? null : "Cor inválida (use #rrggbb).";
         validadores[ChavesConfiguracao.PosNomeClienteMesa] = v => ChavesConfiguracao.ModosNomeClienteMesa.Contains(v) ? null : "Use nao, opcional ou obrigatorio.";
         validadores[ChavesConfiguracao.PosSugestoesComentario] = v => Texto(v, 1000) ?? (Sugestoes(v).Any(s => s.Length > 60) ? "Cada sugestão tem no máximo 60 caracteres." : null);

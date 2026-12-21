@@ -8,17 +8,25 @@ using Microsoft.AspNetCore.Mvc;
 namespace LAMGestRestaurant.Api.Controllers;
 
 /// <summary>Endereços do servidor na rede local, para os tablets se ligarem.</summary>
-/// <summary><see cref="EnderecosVpn"/>: endereços deste servidor numa VPN privada (Tailscale), para o acesso dos tablets fora do restaurante.</summary>
-public sealed record RedeServidor(IReadOnlyList<string> Enderecos, int Porta, IReadOnlyList<string>? EnderecosVpn = null);
+/// <summary>
+/// <see cref="Enderecos"/>: só os da rede escolhida para os tablets, se houver uma (vazio se essa rede estiver desligada).
+/// <see cref="EnderecosVpn"/>: endereços deste servidor numa VPN privada (Tailscale), para o acesso dos tablets fora do restaurante.
+/// <see cref="Redes"/>: redes locais do servidor que se podem escolher; <see cref="RedeTablets"/>: a escolhida (null = automática).
+/// </summary>
+public sealed record RedeServidor(IReadOnlyList<string> Enderecos, int Porta, IReadOnlyList<string>? EnderecosVpn = null,
+    IReadOnlyList<RedeLocalServidor>? Redes = null, string? RedeTablets = null);
+
+/// <summary>Uma rede local do servidor: CIDR, nome da placa no Windows, endereço(s) do servidor nela e se é sem fios.</summary>
+public sealed record RedeLocalServidor(string Rede, string Nome, string Endereco, bool SemFios);
 
 /// <summary>APK da app de venda no servidor (<see cref="Disponivel"/>) e os endereços completos de descarga, em HTTP.</summary>
-public sealed record AppVendaServidor(bool Disponivel, long? Tamanho, DateTime? ActualizadaEmUtc, IReadOnlyList<string> Enderecos);
+public sealed record AppVendaServidor(bool Disponivel, long? Tamanho, DateTime? ActualizadaEmUtc, IReadOnlyList<string> Enderecos, string? RedeTablets = null);
 
 /// <summary>Configurações → Postos: estado de todos os postos e escolha do posto de ligação dos tablets.</summary>
 [ApiController]
 [Route("api/configuracoes/postos")]
 [ExigePermissao(Permissoes.ConfiguracoesGerir)]
-public class PostosConfigController(ServicoPostos postos, ServicoAparelhos aparelhos) : ControllerBase
+public class PostosConfigController(ServicoPostos postos, ServicoAparelhos aparelhos, Application.Comum.ConfiguracoesSistema config) : ControllerBase
 {
     [HttpGet]
     public Task<IReadOnlyList<PostoEstadoDto>> Listar(CancellationToken ct) => postos.ListarAsync(ct);
@@ -69,14 +77,16 @@ public class PostosConfigController(ServicoPostos postos, ServicoAparelhos apare
     /// <summary>
     /// Endereços deste servidor na rede local, com a porta em que ele está à escuta: é o que os tablets vão usar.
     /// Só endereços privados (nunca públicos, que dependeriam da internet); as placas reais vêm antes das virtuais.
+    /// Com uma rede escolhida para os tablets, só os endereços dessa rede.
     /// </summary>
     [HttpGet("rede")]
-    public RedeServidor Rede()
+    public async Task<RedeServidor> Rede()
     {
+        var escolhida = await RedeTabletsAsync();
         var porta = PortaActual();
         var esquema = HttpContext.Request.Scheme;
         var vpn = PlacasDeRede.Listar().Where(PlacasDeRede.Vpn).Select(p => $"{esquema}://{p.Subrede.Endereco}:{porta}").Distinct().ToList();
-        return new RedeServidor(EnderecosLocais(esquema, porta), porta, vpn);
+        return new RedeServidor(EnderecosLocais(esquema, porta, escolhida), porta, vpn, PlacasDeRede.RedesLocais(), escolhida);
     }
 
     /// <summary>
@@ -84,25 +94,31 @@ public class PostosConfigController(ServicoPostos postos, ServicoAparelhos apare
     /// no certificado local). Sem APK, o quadro pede para actualizar o servidor com o Setup novo.
     /// </summary>
     [HttpGet("app-venda")]
-    public AppVendaServidor AppVendaInfo([FromServices] IConfiguration configuracao, [FromServices] Microsoft.AspNetCore.Hosting.Server.IServer servidor)
+    public async Task<AppVendaServidor> AppVendaInfo([FromServices] IConfiguration configuracao, [FromServices] Microsoft.AspNetCore.Hosting.Server.IServer servidor)
     {
+        var escolhida = await RedeTabletsAsync();
         var ficheiro = new FileInfo(AppVenda.Ficheiro(configuracao));
         var portaHttp = servidor.Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses
             .Select(a => Uri.TryCreate(a.Replace("://*", "://localhost").Replace("://+", "://localhost"), UriKind.Absolute, out var u) ? u : null)
             .FirstOrDefault(u => u?.Scheme == Uri.UriSchemeHttp)?.Port
             ?? (HttpContext.Request.IsHttps ? 80 : PortaActual());
-        var enderecos = EnderecosLocais(Uri.UriSchemeHttp, portaHttp).Select(e => e + AppVenda.Rota).ToList();
+        var enderecos = EnderecosLocais(Uri.UriSchemeHttp, portaHttp, escolhida).Select(e => e + AppVenda.Rota).ToList();
         return ficheiro.Exists
-            ? new AppVendaServidor(true, ficheiro.Length, ficheiro.LastWriteTimeUtc, enderecos)
-            : new AppVendaServidor(false, null, null, enderecos);
+            ? new AppVendaServidor(true, ficheiro.Length, ficheiro.LastWriteTimeUtc, enderecos, escolhida)
+            : new AppVendaServidor(false, null, null, enderecos, escolhida);
     }
 
     private int PortaActual() =>
         HttpContext.Connection.LocalPort > 0 ? HttpContext.Connection.LocalPort : HttpContext.Request.Host.Port ?? (HttpContext.Request.IsHttps ? 443 : 80);
 
-    private static List<string> EnderecosLocais(string esquema, int porta) =>
+    /// <summary>Rede escolhida para os tablets (null = automática).</summary>
+    private async Task<string?> RedeTabletsAsync() =>
+        RedeLocal.LerRede(await config.TextoAsync(Domain.Sistema.ChavesConfiguracao.RedeTablets))?.ToString();
+
+    private static List<string> EnderecosLocais(string esquema, int porta, string? redeTablets) =>
         [.. PlacasDeRede.Listar()
             .Where(p => RedeLocal.Privado(p.Subrede.Endereco) || RedeLocal.Automatico(p.Subrede.Endereco))
+            .Where(p => redeTablets is null || p.Subrede.Rede == redeTablets)
             .OrderBy(p => RedeLocal.Automatico(p.Subrede.Endereco)).ThenBy(p => p.Virtual)
             .Select(p => $"{esquema}://{p.Subrede.Endereco}:{porta}")
             .Distinct()];
@@ -217,12 +233,25 @@ public static class PlacasDeRede
 
     /// <summary><c>Radmin</c>: placa da Radmin VPN (endereços 26.x, fora das gamas privadas, só dentro da rede Radmin).</summary>
     public static IReadOnlyList<(Subrede Subrede, bool Virtual, bool Radmin)> Listar() =>
-        [.. NetworkInterface.GetAllNetworkInterfaces()
+        [.. Ligadas().Select(l => (l.Subrede, Virtual(l.Placa), (l.Placa.Name + " " + l.Placa.Description).Contains("Radmin", StringComparison.OrdinalIgnoreCase)))];
+
+    /// <summary>Redes locais que se podem escolher para os tablets, as reais antes das virtuais; duas placas na mesma rede contam como uma só.</summary>
+    public static IReadOnlyList<RedeLocalServidor> RedesLocais() =>
+        [.. Ligadas()
+            .Where(l => RedeLocal.LerRede(l.Subrede.Rede) is not null)
+            .GroupBy(l => l.Subrede.Rede)
+            .OrderBy(g => g.All(l => RedeLocal.Automatico(l.Subrede.Endereco))).ThenBy(g => g.All(l => Virtual(l.Placa)))
+            .Select(g => new RedeLocalServidor(g.Key, string.Join(" + ", g.Select(l => l.Placa.Name).Distinct()), string.Join(", ", g.Select(l => l.Subrede.Endereco)),
+                g.All(l => l.Placa.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)))];
+
+    private static bool Virtual(NetworkInterface n) => Virtuais.Any(v => (n.Name + " " + n.Description).Contains(v, StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<(NetworkInterface Placa, Subrede Subrede)> Ligadas() =>
+        NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
             .SelectMany(n => n.GetIPProperties().UnicastAddresses
                 .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a.Address))
-                .Select(a => (new Subrede(a.Address, a.IPv4Mask), Virtuais.Any(v => (n.Name + " " + n.Description).Contains(v, StringComparison.OrdinalIgnoreCase)),
-                    (n.Name + " " + n.Description).Contains("Radmin", StringComparison.OrdinalIgnoreCase))))];
+                .Select(a => (n, new Subrede(a.Address, a.IPv4Mask))));
 
     /// <summary>Endereço de uma VPN para os tablets fora do restaurante: Tailscale (100.64.0.0/10) ou a placa da Radmin VPN.</summary>
     public static bool Vpn((Subrede Subrede, bool Virtual, bool Radmin) placa) => RedeLocal.Vpn(placa.Subrede.Endereco) || placa.Radmin;

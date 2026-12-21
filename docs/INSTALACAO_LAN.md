@@ -65,6 +65,14 @@ O próprio servidor já é o posto 1 (criado pelo Setup do servidor, abre por `l
 3. A barra superior mostra «Ligado ao servidor» e «Posto N · nome». Se o servidor ou a base falharem, as gravações ficam bloqueadas e aparece uma faixa vermelha (não há modo offline).
 4. **Telemóveis e tablets (app LAMGest Venda).** A APK vem no Setup e o servidor serve-a na rede local: em **Configurações → Postos → Instalar a app de venda** aparece um QR com `http://IP-DO-SERVIDOR:8080/api/app-venda/LAMGest-Venda.apk`. No Wi-Fi do restaurante (sem internet), leia o QR com a câmara ou escreva o endereço no Chrome, descarregue e abra a app pela notificação ou em «Os meus ficheiros» → Transferências; permita «Instalar apps desconhecidas». Se o Chrome disser que a descarga não é segura (é HTTP), escolha «Manter». **Não envie a APK pelo WhatsApp:** ao abri-la lá, o Android costuma dar «Erro de análise do pacote». Depois emparelhe a app com o QR do posto (mesma página).
 
+### Duas redes: postos por cabo e tablets por Wi-Fi
+O servidor pode estar em duas redes com gamas diferentes (ex.: cabo `192.168.1.x` e Wi-Fi `192.168.50.x`) e responde nas duas. Se o Wi-Fi falhar, só param os tablets.
+1. **Ligue o servidor às duas redes** (uma placa em cada), com **IP fixo** nas duas e **gateway só numa** (a que tem internet). Se o Wi-Fi for outra gama atrás de um router e o servidor não tiver placa nela, a firewall e o emparelhamento recusam os tablets.
+2. **Corra o Setup do servidor com as duas ligadas**: o certificado HTTPS cobre os endereços activos nesse momento. Se ligar a segunda rede depois, volte a correr o Setup.
+3. **Postos:** indique o IP do cabo (ex.: `192.168.1.10`), não o nome do servidor, que o Windows pode resolver para o endereço do Wi-Fi.
+4. **Tablets:** em **Configurações → Postos → Rede dos tablets** (só aparece com mais do que uma rede), escolha a do Wi-Fi. O QR do posto e o da instalação da app passam a usar o endereço dessa rede, e só se emparelham tablets que estejam nela. Em **Automática**, o tablet tem de estar na mesma rede do posto.
+5. **Tablets já emparelhados** guardam o endereço antigo: para mudarem de rede, gere um código novo no posto e leia o QR outra vez.
+
 ## 6. Verificação final
 Siga a lista [PRODUCAO.md](PRODUCAO.md) antes de usar com dinheiro real. Comece por correr, como administrador, a verificação automática (só lê, não altera nada) no servidor e em cada posto:
 ```powershell

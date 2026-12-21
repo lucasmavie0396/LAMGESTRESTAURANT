@@ -13,6 +13,7 @@ import { ConfigurarVisor, MensagensVisor, ResumoVisor } from './VisorCliente'
 import { ConfigurarEcra } from './EcraPosto'
 import { ConfigurarBalanca, ResumoBalanca } from './BalancaPosto'
 import { descreverEcra, ECRA_NORMAL } from '../../utils/ecraPosto'
+import { RedeTablets } from './RedeTablets'
 import { TabletsAparelhos } from './TabletsAparelhos'
 import { UtilizadoresPosto } from './UtilizadoresPosto'
 import { useSessao } from '../../contexts/SessaoContext'
@@ -31,6 +32,7 @@ export function Postos() {
   const [ecra, setEcra] = useState<PostoEstado | null>(null)
   const [balanca, setBalanca] = useState<PostoEstado | null>(null)
   const [utilizadores, setUtilizadores] = useState<PostoEstado | null>(null)
+  const [versaoRede, setVersaoRede] = useState(0) // a instalação da app volta a ler os endereços quando a rede dos tablets muda
   const { tem } = useSessao()
   const esteComputador = lerTerminalLocal()
 
@@ -197,9 +199,11 @@ export function Postos() {
 
       <MensagensVisor />
 
+      <RedeTablets aoMudar={() => setVersaoRede((v) => v + 1)} />
+
       <AcessoExterno />
 
-      <InstalarAppVenda />
+      <InstalarAppVenda key={versaoRede} />
 
       <Alerta tipo="info" titulo="Ligação dos tablets (Android)">
         Ligue os tablets a um ou mais postos: cada posto tem o seu código de emparelhamento e QR code, e o tablet fica no posto cujo código leu. Os pedidos feitos
@@ -287,9 +291,13 @@ function CodigoTabletsModal({ posto, codigo, aoFechar }: { posto: PostoEstado; c
               {rede.dados.enderecos.map((e) => <option key={e} value={e}>{e}</option>)}
             </select>
           ) : <p id="tabletsServidor" className="font-mono text-sm">{escolhido}</p>}
-          {semRede && <Alerta tipo="erro">O servidor não tem nenhuma placa ligada à rede local. Ligue-o ao router ou switch do estabelecimento.</Alerta>}
+          {semRede && <Alerta tipo="erro">{rede.dados?.redeTablets
+            ? 'O servidor não está ligado à rede escolhida para os tablets. Ligue o cabo ou o Wi-Fi dessa rede, ou escolha outra em «Rede dos tablets».'
+            : 'O servidor não tem nenhuma placa ligada à rede local. Ligue-o ao router ou switch do estabelecimento.'}</Alerta>}
           <p className="mt-1 text-xs text-slate-500">
-            Os tablets têm de estar na mesma rede (Wi-Fi) do posto{posto.vistoEndereco ? ` (IP ${posto.vistoEndereco})` : ''}. Não é preciso internet.
+            {rede.dados?.redeTablets
+              ? `Os tablets têm de estar na rede escolhida para eles (${rede.dados.redeTablets}). Não é preciso internet.`
+              : <>Os tablets têm de estar na mesma rede (Wi-Fi) do posto{posto.vistoEndereco ? ` (IP ${posto.vistoEndereco})` : ''}. Não é preciso internet.</>}
           </p>
         </div>
         <div className="flex justify-center">
@@ -336,7 +344,9 @@ export function InstalarAppVenda() {
       )}
       {app.dados?.disponivel && (
         enderecos.length === 0 ? (
-          <Alerta tipo="erro">O servidor não tem nenhuma placa ligada à rede local. Ligue-o ao router ou switch do estabelecimento.</Alerta>
+          <Alerta tipo="erro">{app.dados.redeTablets
+            ? 'O servidor não está ligado à rede escolhida para os tablets. Ligue o cabo ou o Wi-Fi dessa rede, ou escolha outra em «Rede dos tablets».'
+            : 'O servidor não tem nenhuma placa ligada à rede local. Ligue-o ao router ou switch do estabelecimento.'}</Alerta>
         ) : (
           <div className="flex flex-wrap items-start gap-4">
             {qr.dados

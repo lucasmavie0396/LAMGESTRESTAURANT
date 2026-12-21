@@ -217,6 +217,7 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.PosEnviarAoSair, "true", "Ao sair do pedido (outra mesa, outro menu, terminar sessão), enviar para a cozinha/bar o que está por enviar"),
             (ChavesConfiguracao.PosNomeClienteMesa, "nao", "Nome do cliente ao abrir uma mesa (nao, opcional, obrigatorio)"),
             (ChavesConfiguracao.EnderecoExternoTablets, "", "Endereço do servidor para os tablets fora do restaurante (VPN)"),
+            (ChavesConfiguracao.RedeTablets, "", "Rede do servidor para os tablets (ex.: 192.168.50.0/24); vazio = automática"),
             (ChavesConfiguracao.LojaIdentificador, Guid.NewGuid().ToString("N"), "Identificador único deste servidor (não alterar)"),
             (ChavesConfiguracao.LojaCor, "#2563eb", "Cor desta loja no topo do ecrã e no seletor de lojas"),
             (ChavesConfiguracao.PosSugestoesComentario, "Sem cebola\nSem picante\nBem passado\nMal passado\nSem gelo\nPara levar", "Sugestões dos comentários dos produtos no POS (uma por linha)"),

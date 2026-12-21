@@ -1122,3 +1122,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Ecrã táctil: o código é verificado ao último algarismo, sem carregar em «Entrar»; errado, mostra o erro e limpa. O tamanho do código fica guardado (`PinTamanho`); nos códigos antigos aprende-se na primeira entrada (até lá, verifica 0,9 s depois da última tecla)
 - [x] Migração `UtilizadoresPostos` (só acrescenta uma tabela e uma coluna)
 - [x] Testes: `UtilizadoresPostosTests`, `DevolucaoParcialTests`, `Login.test.tsx` e E2E em `01-entrada.spec.ts`; traduções inglesas
+
+## Rede dos tablets: postos por cabo, tablets por Wi-Fi (21/12/2026)
+- [x] Configurações → Postos → «Rede dos tablets»: com o servidor em mais do que uma rede, escolhe-se a dos tablets (configuração `tablets.rede`, em CIDR; vazio = automática, como antes). O quadro só aparece com duas ou mais redes, ou com uma já escolhida
+- [x] Com uma rede escolhida, o QR do posto e o da instalação da app usam só o endereço dessa rede, e o emparelhamento exige que o tablet esteja nela, mesmo que o posto esteja noutra. Aviso se o servidor não estiver ligado a essa rede
+- [x] Sem migração (é uma configuração) e sem mudar a app dos tablets
+- [x] Testes: `PostosTests`, `RedeTablets.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas; `docs/INSTALACAO_LAN.md`
+- [ ] Experimentar no restaurante com as duas redes e um tablet real

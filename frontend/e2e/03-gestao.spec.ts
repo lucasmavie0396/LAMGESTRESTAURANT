@@ -9,6 +9,59 @@ import { sqlE2E } from './sql.mjs'
 import { gerarXlsx } from '../src/utils/xlsx'
 import { entrar, criar, garantirDiaAberto, abrirSessaoCaixa, AGENTE } from './ajudas'
 
+test('rede dos tablets: com postos por cabo e tablets por Wi-Fi, o QR e a instalação da app usam a rede escolhida', async ({ page }) => {
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const n = Date.now() % 100_000
+  const posto = await criar<{ id: number }>(page.request, '/api/terminais', { nome: `Cabo ${n}`, descricao: null, numero: null })
+  type Rede = { rede: string; nome: string; endereco: string; semFios: boolean }
+  const real = await (await page.request.get('/api/configuracoes/postos/rede')).json() as { redes: Rede[] }
+  test.skip(real.redes.length === 0, 'Este computador não tem nenhuma rede local ligada.')
+  const cabo = real.redes[0]
+  const [endereco] = cabo.endereco.split(', ')
+
+  // Este computador pode ter uma só rede: acrescenta-se à resposta do servidor uma segunda, que está de facto desligada.
+  const wifi: Rede = { rede: '10.254.253.0/24', nome: 'Wi-Fi Tablets', endereco: '10.254.253.10', semFios: true }
+  let ligada = true
+  await page.route('**/api/configuracoes/postos/rede', async (r) => {
+    const resposta = await r.fetch()
+    const dados = await resposta.json()
+    await r.fulfill({ response: resposta, json: ligada ? { ...dados, redes: [...dados.redes, wifi] } : dados })
+  })
+  try {
+    await page.goto('/configuracoes?aba=postos')
+    const quadro = page.getByLabel('Rede dos tablets', { exact: true })
+    const escolha = quadro.getByLabel('Rede para ligar os tablets')
+    await expect(escolha).toHaveValue('')
+    await escolha.selectOption(cabo.rede)
+    await quadro.getByRole('button', { name: 'Guardar' }).click()
+    await expect(quadro.getByText('Escolhida', { exact: true })).toBeVisible()
+    if (process.env.POS_CAPTURAS) await quadro.screenshot({ path: `${process.env.POS_CAPTURAS}/rt-1-escolhida.png` })
+
+    page.once('dialog', (d) => void d.accept())
+    await page.getByRole('listitem', { name: `Posto Cabo ${n}` }).getByRole('button', { name: 'Ligar tablets a este posto' }).click()
+    const codigo = page.getByRole('dialog')
+    await expect(codigo.getByText(`Os tablets têm de estar na rede escolhida para eles (${cabo.rede}). Não é preciso internet.`)).toBeVisible()
+    await expect(codigo.getByAltText('QR code de emparelhamento dos tablets')).toBeVisible()
+    await expect(codigo.locator('#tabletsServidor')).toContainText(endereco)
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/rt-2-codigo.png` })
+    await codigo.getByRole('button', { name: 'Fechar' }).last().click()
+
+    // Escolhida a que está desligada no servidor: aviso, e nenhum QR com um endereço que não serve.
+    await escolha.selectOption(wifi.rede)
+    await quadro.getByRole('button', { name: 'Guardar' }).click()
+    await expect(quadro.getByText('Rede dos tablets')).toBeVisible()
+    await expect.poll(async () => ((await (await page.request.get('/api/configuracoes/postos/rede')).json()) as { redeTablets: string }).redeTablets).toBe(wifi.rede)
+    ligada = false
+    await page.reload()
+    await expect(quadro.getByText(/não está ligado à rede escolhida para os tablets/)).toBeVisible()
+    if (process.env.POS_CAPTURAS) await quadro.screenshot({ path: `${process.env.POS_CAPTURAS}/rt-3-desligada.png` })
+  } finally {
+    await page.request.put('/api/configuracoes', { data: { valores: { 'tablets.rede': '' } } })
+    await page.request.post(`/api/configuracoes/postos/${posto.id}/tablets`, { data: { activo: false } })
+  }
+})
+
 test('impressoras do posto: o agente do computador mostra as impressoras desse Windows e a impressora fica ligada ao posto', async ({ page }) => {
   test.setTimeout(180_000) // a lista de impressoras do Windows pode demorar (ex.: redireccionadas por RDP)
   test.skip(process.platform !== 'win32' || !existsSync(AGENTE), 'Precisa do agente de impressão compilado (Windows).')

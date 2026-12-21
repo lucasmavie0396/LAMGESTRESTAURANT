@@ -1,5 +1,6 @@
 {
  "textos": {
+  "Desligada": "Disconnected",
   ", o documento abre no ecrã de quem o pediu, para imprimir ou guardar (não precisa de impressora).": ", the document opens on the screen of whoever requested it, to print or save (no printer needed).",
   ": a lista pode estar desactualizada e os documentos só saem quando o computador estiver ligado.": ": the list may be out of date and documents only print when the computer is switched on.",
   ": um posto usa as impressoras instaladas no seu próprio Windows (USB ou rede), através do agente de impressão instalado com o LAMGest-Setup (modo Posto). Em modo": ": a station uses the printers installed on its own Windows (USB or network), through the print agent installed with LAMGest-Setup (Station mode). In mode",
@@ -522,7 +523,16 @@
   "Só os marcados aparecem na entrada deste posto e dos tablets ligados a ele, e só eles podem entrar aqui. Quem gere o sistema (ex.: Administrador) entra em qualquer posto e não está nesta lista.": "Only the ticked users appear on the sign-in screen of this station and of the tablets linked to it, and only they can sign in here. Anyone who manages the system (e.g. Administrator) can sign in at any station and is not on this list.",
   "Ainda não há utilizadores para escolher.": "There are no users to choose from yet.",
   "Utilizadores do posto {0}": "Users of station {0}",
-  "Utilizadores do posto {0} guardados.": "Users of station {0} saved."
+  "Utilizadores do posto {0} guardados.": "Users of station {0} saved.",
+  "Rede dos tablets": "Tablet network",
+  "Rede para ligar os tablets": "Network for connecting the tablets",
+  "Rede dos tablets guardada.": "Tablet network saved.",
+  "Automática (a rede do posto)": "Automatic (the station's network)",
+  "Escolhida": "Chosen",
+  "Este servidor pode estar em mais do que uma rede, por exemplo os postos por cabo e os tablets por Wi-Fi. Escolha a rede em que os tablets se ligam: o QR code e a instalação da app passam a usar o endereço do servidor nessa rede.": "This server can be on more than one network, for example the stations by cable and the tablets by Wi-Fi. Choose the network the tablets connect to: the QR code and the app installation will use the server's address on that network.",
+  "O servidor não está ligado à rede escolhida para os tablets. Ligue o cabo ou o Wi-Fi dessa rede, ou escolha outra.": "The server is not connected to the network chosen for the tablets. Connect that network's cable or Wi-Fi, or choose another one.",
+  "O servidor não está ligado à rede escolhida para os tablets. Ligue o cabo ou o Wi-Fi dessa rede, ou escolha outra em «Rede dos tablets».": "The server is not connected to the network chosen for the tablets. Connect that network's cable or Wi-Fi, or choose another one under “Tablet network”.",
+  "Os tablets já ligados continuam no endereço que têm. Para os mudar de rede, gere um código novo no posto e leia o QR code outra vez.": "Tablets already connected keep the address they have. To move them to another network, generate a new code on the station and scan the QR code again."
  },
  "modelos": {
   " Caracteres por linha: 32 = 48 mm impressos, 42 = 63 mm, 48 = 72 mm; se o fim das linhas sair cortado, diminua.": " Characters per line: 32 = 48 mm printed, 42 = 63 mm, 48 = 72 mm; if the end of the lines is cut off, lower it.",
@@ -562,6 +572,7 @@
   "Total e número de pedidos de cada zona de mesas (balcão, take away e delivery aparecem como «Sem mesa»), no fecho do dia e no fecho de caixa.": "Total and number of orders per table area (counter, take away and delivery appear as «No table»), in the day close and the till close.",
   "Um caixa por posto, partilhado pelos operadores": "One till per station, shared by the operators",
   "Use o ESC/POS directo se a impressora só funcionar com o driver «Generic / Text Only» ou se o talão sair desalinhado.": "Use direct ESC/POS if the printer only works with the «Generic / Text Only» driver or if the receipt comes out misaligned.",
-  "Visor do cliente — {0}": "Customer display — {0}"
+  "Visor do cliente — {0}": "Customer display — {0}",
+  "Os tablets têm de estar na rede escolhida para eles ({0}). Não é preciso internet.": "The tablets must be on the network chosen for them ({0}). No internet is needed."
  }
 }

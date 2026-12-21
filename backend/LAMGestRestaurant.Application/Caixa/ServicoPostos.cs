@@ -44,7 +44,7 @@ public sealed record PostoEmparelhado(int TerminalId, int? Numero, string Nome, 
 /// (guardado só em hash) que os tablets usarão, juntamente com o endereço do servidor na rede.
 /// </summary>
 public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditoria auditoria, IConsultaUtilizadores utilizadores, TimeProvider relogio,
-    ServicoAparelhos aparelhos)
+    ServicoAparelhos aparelhos, ConfiguracoesSistema config)
 {
     public static readonly TimeSpan Online = TimeSpan.FromMinutes(2);
     /// <summary>Sinais mais próximos do que isto (do mesmo utilizador e endereço) não se gravam.</summary>
@@ -169,7 +169,8 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
     {
         var posto = await PostoDoCodigoAsync(dados.Codigo, ct)
             ?? throw new RegraNegocioException("Código de emparelhamento inválido. Gere um código novo em Configurações → Postos.");
-        if (RedeLocal.ErroEmparelhamento(tablet, posto.Endereco, posto.Nome, subredes) is { } erro)
+        var rede = await config.TextoAsync(Domain.Sistema.ChavesConfiguracao.RedeTablets);
+        if (RedeLocal.ErroEmparelhamento(tablet, posto.Endereco, posto.Nome, subredes, rede) is { } erro)
             throw new RegraNegocioException(erro);
         var (id, token) = await aparelhos.RegistarAsync(posto.TerminalId, dados, tablet?.ToString(), ct);
         return posto with { AparelhoId = id, Token = token };

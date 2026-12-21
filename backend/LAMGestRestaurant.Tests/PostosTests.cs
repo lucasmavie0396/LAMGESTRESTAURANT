@@ -176,6 +176,102 @@ public class PostosTests(AplicacaoTeste app)
     }
 
     [Theory]
+    [InlineData("192.168.50.31", null)]                          // no Wi-Fi escolhido, com o posto no cabo
+    [InlineData("::ffff:192.168.50.31", null)]
+    [InlineData("127.0.0.1", null)]                              // na própria máquina
+    [InlineData("192.168.1.50", "rede dos tablets (192.168.50.0/24)")] // no cabo, que é a rede do posto mas não a escolhida
+    [InlineData("8.8.8.8", "rede dos tablets (192.168.50.0/24)")]
+    public void Com_uma_rede_escolhida_o_tablet_nao_precisa_de_estar_na_rede_do_posto(string tablet, string? erro)
+    {
+        Subrede[] redes = [new(IPAddress.Parse("192.168.1.10"), IPAddress.Parse("255.255.255.0")), new(IPAddress.Parse("192.168.50.10"), IPAddress.Parse("255.255.255.0"))];
+        Assert.Equal("192.168.50.0/24", redes[1].Rede);
+        var resultado = RedeLocal.ErroEmparelhamento(IPAddress.Parse(tablet), "192.168.1.20", "Caixa", redes, redes[1].Rede);
+        if (erro is null) Assert.Null(resultado);
+        else Assert.Contains(erro, resultado);
+    }
+
+    [Theory]
+    [InlineData("192.168.50.0/24", true)]
+    [InlineData("10.0.0.0/8", true)]
+    [InlineData("172.16.4.0/22", true)]
+    [InlineData("", false)]
+    [InlineData("192.168.50.10/24", false)]  // é um endereço, não uma rede
+    [InlineData("41.220.1.0/24", false)]     // pública
+    [InlineData("0.0.0.0/0", false)]
+    [InlineData("Wi-Fi", false)]
+    public void Rede_dos_tablets_so_aceita_redes_locais(string texto, bool valida) => Assert.Equal(valida, RedeLocal.LerRede(texto) is not null);
+
+    [Fact]
+    public async Task Rede_escolhida_para_os_tablets_filtra_os_enderecos_do_servidor()
+    {
+        var (admin, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
+        Task<HttpResponseMessage> Escolher(string rede) =>
+            admin.Put("/api/configuracoes", new GuardarConfiguracoes(new Dictionary<string, string> { ["tablets.rede"] = rede }));
+        var antes = await admin.Obter<RedeServidor>($"{Postos}/rede");
+        Assert.Null(antes.RedeTablets);
+        Assert.NotNull(antes.Redes);
+        try
+        {
+            await Escolher("41.220.1.0/24").Esperar(HttpStatusCode.UnprocessableEntity);
+            foreach (var rede in antes.Redes)
+            {
+                await Escolher(rede.Rede).Esperar(HttpStatusCode.OK);
+                var depois = await admin.Obter<RedeServidor>($"{Postos}/rede");
+                Assert.Equal(rede.Rede, depois.RedeTablets);
+                Assert.Equal(rede.Endereco.Split(", ").Order(), depois.Enderecos.Select(e => new Uri(e).Host).Order());
+                Assert.Equal(antes.Redes, depois.Redes); // as outras continuam na lista para escolher
+            }
+
+            // Rede escolhida que o servidor não tem agora (cabo ou Wi-Fi desligado): nenhum endereço, em vez de um que os tablets não usam.
+            await Escolher("10.254.253.0/24").Esperar(HttpStatusCode.OK);
+            var desligada = await admin.Obter<RedeServidor>($"{Postos}/rede");
+            Assert.Equal("10.254.253.0/24", desligada.RedeTablets);
+            Assert.Empty(desligada.Enderecos);
+            var app2 = await admin.Obter<AppVendaServidor>($"{Postos}/app-venda");
+            Assert.Equal("10.254.253.0/24", app2.RedeTablets);
+            Assert.Empty(app2.Enderecos);
+        }
+        finally
+        {
+            await Escolher("").Esperar(HttpStatusCode.OK);
+        }
+        Assert.Equal(antes.Enderecos, (await admin.Obter<RedeServidor>($"{Postos}/rede")).Enderecos);
+    }
+
+    [Fact]
+    public async Task Emparelhar_segue_a_rede_escolhida_e_nao_a_do_posto()
+    {
+        var c = await CenarioVenda.CriarAsync(app);
+        var posto = c.Sessao.TerminalId;
+        var (admin, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
+        Subrede[] redes = [new(IPAddress.Parse("192.168.1.10"), IPAddress.Parse("255.255.255.0")), new(IPAddress.Parse("192.168.50.10"), IPAddress.Parse("255.255.255.0"))];
+        try
+        {
+            await using (var db = app.CriarContexto())
+            {
+                (await db.Terminais.SingleAsync(t => t.Id == posto)).VistoEndereco = "192.168.1.20"; // posto por cabo
+                await db.SaveChangesAsync();
+            }
+            var codigo = await (await c.Gerente.Post($"{Postos}/{posto}/tablets", new DefinirTablets(true)).Esperar(HttpStatusCode.OK)).Ler<CodigoTablets>();
+            async Task<PostoEmparelhado> EmparelharAsync(string ip)
+            {
+                await using var scope = app.Services.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<ServicoPostos>()
+                    .EmparelharAsync(new Emparelhar(codigo.Codigo, "Tablet Wi-Fi", "Sunmi V2", "1.9"), IPAddress.Parse(ip), redes);
+            }
+            await Assert.ThrowsAnyAsync<Exception>(() => EmparelharAsync("192.168.50.31")); // automática: rede do posto
+            await admin.Put("/api/configuracoes", new GuardarConfiguracoes(new Dictionary<string, string> { ["tablets.rede"] = "192.168.50.0/24" })).Esperar(HttpStatusCode.OK);
+            Assert.Equal(posto, (await EmparelharAsync("192.168.50.31")).TerminalId);
+            await Assert.ThrowsAnyAsync<Exception>(() => EmparelharAsync("192.168.1.50"));
+        }
+        finally
+        {
+            await admin.Put("/api/configuracoes", new GuardarConfiguracoes(new Dictionary<string, string> { ["tablets.rede"] = "" })).Esperar(HttpStatusCode.OK);
+            await c.Gerente.Post($"{Postos}/{posto}/tablets", new DefinirTablets(false)).Esperar(HttpStatusCode.NoContent);
+        }
+    }
+
+    [Theory]
     [InlineData("192.168.0.1", true)]
     [InlineData("10.1.2.3", true)]
     [InlineData("172.20.0.1", true)]
