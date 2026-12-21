@@ -10,7 +10,7 @@ public record EstadoVendaDia(string? Bloqueio, DateOnly Hoje);
 /// <summary>
 /// Só se vende no dia comercial em curso (data local menos a hora de fim do dia, ver
 /// <see cref="ConfiguracoesSistema.DiaComercialAsync"/>): o dia de operação aberto — e, sem dia de operação, o caixa aberto do posto —
-/// tem de ser de hoje. Abrir contas e juntar produtos é recusado; enviar o que já está na conta, retirar produtos e receber o
+/// tem de ser de hoje. Se a configuração exige «Abrir Dia», sem dia aberto (ainda não aberto, ou já fechado) também não se vende. Abrir contas e juntar produtos é recusado; enviar o que já está na conta, retirar produtos e receber o
 /// pagamento das contas que ficaram abertas continuam (no caixa antigo, antes de o fechar).
 /// </summary>
 public static class DiaVenda
@@ -47,6 +47,10 @@ public static class DiaVenda
                 }
             }
         }
+        if (aberto is null && await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.ExigirDiaAberto, padrao: true))
+            return new(await db.DiasOperacao.AnyAsync(d => d.Data == hoje && d.Estado == EstadoDia.Fechado, ct)
+                ? $"O dia {hoje:dd/MM/yyyy} já foi fechado: não pode abrir contas nem juntar produtos. Só o administrador o pode reabrir (menu Caixa)."
+                : "O dia ainda não foi aberto: não pode abrir contas nem juntar produtos. O gerente tem de carregar em «Abrir Dia» no menu Caixa.", hoje);
         return new(null, hoje);
     }
 

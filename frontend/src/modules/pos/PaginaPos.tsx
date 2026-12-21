@@ -91,8 +91,8 @@ export function PaginaPos() {
   // Stock nos botões dos produtos (Configurações → Documentos e POS); actualiza-se a cada pedido alterado (vendas pagas).
   const mostrarStock = !!opcoes.mostrarStock
   const stock = useDados(() => (mostrarStock ? api.get<StockPos[]>('/api/pos/stock') : Promise.resolve<StockPos[]>([])), [mostrarStock])
-  // Dia comercial: com o dia de operação (ou o caixa) de outro dia, o servidor recusa abrir contas e juntar produtos.
-  const diaVenda = useDados(() => api.get<EstadoVendaDia>('/api/caixa/dias/venda' + query({ terminalId: lerTerminalLocal() })), [Math.floor(minuto / 5)])
+  // Dia comercial: sem dia aberto, ou com o dia de operação (ou o caixa) de outro dia, o servidor recusa abrir contas e juntar produtos.
+  const diaVenda = useDados(() => api.get<EstadoVendaDia>('/api/caixa/dias/venda' + query({ terminalId: lerTerminalLocal() })), [minuto])
   const bloqueioDia = diaVenda.dados?.bloqueio ?? null
 
   // Sair do pedido (outra mesa, outra venda, fechar, outro menu, terminar sessão): o que está por enviar segue para a cozinha/bar.

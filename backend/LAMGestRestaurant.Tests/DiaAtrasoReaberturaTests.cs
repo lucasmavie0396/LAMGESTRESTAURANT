@@ -2,6 +2,7 @@ using System.Net;
 using LAMGestRestaurant.Application.Caixa;
 using LAMGestRestaurant.Application.Impressao;
 using LAMGestRestaurant.Application.Seguranca;
+using LAMGestRestaurant.Application.Vendas;
 using LAMGestRestaurant.Domain.Caixa;
 using LAMGestRestaurant.Domain.Comum;
 using LAMGestRestaurant.Tests.Infraestrutura;
@@ -26,6 +27,9 @@ public class DiaAtrasoReaberturaTests(AplicacaoTeste app)
         var conta = await c.AbrirMesaAsync(c.Gerente, c.Mesa1, (c.Prato, 2));
         await c.PagarAsync(c.Gerente, conta.Id, "DINHEIRO", conta.Total).Esperar(HttpStatusCode.Created);
 
+        var esquecida = await c.AbrirMesaAsync(c.Gerente, c.Mesa1, (c.Bebida, 1)); // mesa desse dia, por receber
+        var deHoje = await c.AbrirMesaAsync(c.Gerente, c.Mesa2, (c.Bebida, 1));
+
         // O caixa ficou aberto desde uma data antiga (única nesta base), sem dia de operação.
         var data = new DateOnly(1980, 1, 1).AddDays(Random.Shared.Next(0, 3000));
         await using (var db = app.CriarContexto())
@@ -33,6 +37,8 @@ public class DiaAtrasoReaberturaTests(AplicacaoTeste app)
             Assert.Null((await db.SessoesCaixa.SingleAsync(s => s.Id == c.Sessao.Id)).DiaOperacaoId);
             await db.SessoesCaixa.Where(s => s.Id == c.Sessao.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.AbertaEmUtc, data.ToDateTime(new TimeOnly(10, 0), DateTimeKind.Utc)));
+            await db.Pedidos.Where(p => p.Id == esquecida.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CriadoEmUtc, data.ToDateTime(new TimeOnly(11, 0), DateTimeKind.Utc)));
         }
         var estado = await c.Gerente.Obter<EstadoDiaDto>($"{Url}/estado");
         var atraso = Assert.Single(estado.CaixasEmAtraso!, x => x.SessaoId == c.Sessao.Id);
@@ -48,6 +54,15 @@ public class DiaAtrasoReaberturaTests(AplicacaoTeste app)
         Assert.Equal(EstadoSessaoCaixa.Aberta, (await c.Gerente.Obter<SessaoCaixaDto>($"/api/caixa/sessoes/{sessao.Id}")).Estado);
 
         var contagens = sessao.PorMetodo.Where(m => m.Contar).Select(m => new ContagemMetodo(m.MetodoPagamentoId, 0m)).ToList();
+        // Com uma mesa desse dia aberta não fecha (nem o caixa); a mesa aberta hoje não impede.
+        var comMesa = await (await c.Gerente.Post($"{Url}/atraso", new FecharDiaEmAtraso(sessao.Id, contagens, null, sessao.RowVersion))
+            .Esperar(HttpStatusCode.UnprocessableEntity)).Content.ReadAsStringAsync();
+        Assert.Contains($"conta {esquecida.Numero}", comMesa);
+        Assert.DoesNotContain(deHoje.Numero, comMesa);
+        Assert.Equal(EstadoSessaoCaixa.Aberta, (await c.Gerente.Obter<SessaoCaixaDto>($"/api/caixa/sessoes/{sessao.Id}")).Estado);
+        var versaoConta = (await c.Gerente.Obter<PedidoDto>($"/api/pedidos/{esquecida.Id}")).RowVersion;
+        await c.Gerente.Post($"/api/pedidos/{esquecida.Id}/cancelar", new { motivo = "Cliente desistiu", rowVersion = versaoConta }).Esperar(HttpStatusCode.OK);
+
         var resumo = await (await c.Gerente.Post($"{Url}/atraso", new FecharDiaEmAtraso(sessao.Id, contagens, "Esquecido aberto", sessao.RowVersion))
             .Esperar(HttpStatusCode.OK)).Ler<ResumoDia>();
         Assert.Equal((data, EstadoDia.Fechado, true), (resumo.Data, resumo.Estado, resumo.FechadoEmAtraso));
@@ -78,6 +93,7 @@ public class DiaAtrasoReaberturaTests(AplicacaoTeste app)
     {
         var (admin, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
         var (gerente, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Gerente);
+        await CenarioVenda.LimparMesasAbertasAsync(app);
         // Dois dias fechados numa data futura e única (o último é o mais recente da base).
         var data = new DateOnly(2090, 1, 1).AddDays(Random.Shared.Next(0, 3000));
         var marca = Guid.NewGuid().ToString("N")[..8];

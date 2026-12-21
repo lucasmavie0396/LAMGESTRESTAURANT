@@ -16,9 +16,9 @@ const FECHO: Opcao[] = [
   { chave: 'impressao.fecho-por-posto', rotulo: 'Mostrar as vendas por posto no fecho do dia', ajuda: 'Total e número de pedidos de cada posto (o terminal do caixa onde a conta foi paga), no ecrã e no documento do fecho do dia.' },
   { chave: 'impressao.fecho-por-zona', rotulo: 'Mostrar as vendas por zona nos fechos', ajuda: 'Total e número de pedidos de cada zona de mesas (balcão, take away e delivery aparecem como «Sem mesa»), no fecho do dia e no fecho de caixa.' },
   { chave: 'impressao.fecho-contagem-cega', rotulo: 'Imprimir contagem cega', ajuda: 'O documento do fecho mostra só o valor contado, sem recebimentos, valor esperado nem diferença.' },
-  { chave: 'caixa.exigir-dia', rotulo: 'Exigir «Abrir Dia» para abrir os caixas', ajuda: 'Menu Caixa: o gerente abre o dia antes dos caixas e, no fim, «Fechar Dia» junta todos os caixas num só fecho.' },
+  { chave: 'caixa.exigir-dia', rotulo: 'Exigir «Abrir Dia» para abrir os caixas e vender', ajuda: 'Menu Caixa: o gerente abre o dia antes dos caixas e, no fim, «Fechar Dia» junta todos os caixas num só fecho. Sem dia aberto não se abrem mesas nem pedidos.' },
   { chave: 'caixa.sessao-por-posto', rotulo: 'Um caixa por posto, partilhado pelos operadores', ajuda: 'Ligado: o primeiro a abrir o caixa num posto abre-o para todos; os outros operadores desse posto recebem nele e qualquer um pode fechá-lo. Desligado: cada operador abre e fecha o seu caixa. Só se muda com todos os caixas fechados.' },
-  { chave: 'caixa.fechar-dia-contas-abertas', rotulo: 'Permitir fechar o dia com contas abertas', ajuda: 'Ligado: as contas ainda abertas transitam para o dia seguinte e saem listadas no fecho. Desligado: «Fechar Dia» só é possível depois de pagar ou cancelar todas as contas.' },
+  { chave: 'caixa.fechar-dia-contas-abertas', rotulo: 'Permitir fechar o dia com pedidos sem mesa abertos', ajuda: 'O dia nunca fecha com mesas abertas. Ligado: os pedidos sem mesa ainda abertos (take away, entregas) transitam para o dia seguinte e saem listados no fecho. Desligado: também têm de ser pagos ou cancelados antes de «Fechar Dia».' },
 ]
 const LOGOTIPO: Opcao[] = [
   { chave: 'impressao.logotipo-80mm', rotulo: 'Imprimir o logótipo nos documentos de 80 mm', ajuda: 'Os papéis de 58 mm e A4 mantêm o logótipo.' },

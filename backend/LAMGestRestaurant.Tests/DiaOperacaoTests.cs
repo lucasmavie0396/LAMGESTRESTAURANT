@@ -2,6 +2,7 @@ using System.Net;
 using LAMGestRestaurant.Application.Caixa;
 using LAMGestRestaurant.Application.Impressao;
 using LAMGestRestaurant.Application.Seguranca;
+using LAMGestRestaurant.Application.Vendas;
 using LAMGestRestaurant.Domain.Comum;
 using LAMGestRestaurant.Domain.Sistema;
 using LAMGestRestaurant.Tests.Infraestrutura;
@@ -47,6 +48,7 @@ public class DiaOperacaoTests(AplicacaoTeste app)
     [Fact]
     public async Task Abrir_dia_liberta_os_caixas_e_fechar_dia_resume_todos_os_caixas()
     {
+        await CenarioVenda.LimparMesasAbertasAsync(app);
         await ExigirDiaAsync(true);
         try
         {
@@ -61,6 +63,7 @@ public class DiaOperacaoTests(AplicacaoTeste app)
             Assert.Null(estado.Aberto);
             var recusa = await caixa.Post("/api/caixa/sessoes", new AbrirCaixa(terminal.Id, 200m, null)).Esperar(HttpStatusCode.UnprocessableEntity);
             Assert.Contains("Abrir Dia", await recusa.Content.ReadAsStringAsync());
+            Assert.Contains("ainda não foi aberto", (await caixa.Obter<EstadoVendaDia>($"{Url}/venda")).Bloqueio);
             await caixa.Post(Url, new AbrirDia(null, null)).Esperar(HttpStatusCode.Forbidden);
             await admin.Post(Url, new AbrirDia(estado.Hoje.AddDays(1), null)).Esperar(HttpStatusCode.UnprocessableEntity); // dia futuro
 
@@ -91,14 +94,23 @@ public class DiaOperacaoTests(AplicacaoTeste app)
             await caixa.GetAsync($"{Url}/{dia.Id}/resumo").Esperar(HttpStatusCode.Forbidden);
             await caixa.GetAsync($"/api/relatorios/documento?tipo=FechoDia&diaId={dia.Id}").Esperar(HttpStatusCode.Forbidden);
 
-            // Conta aberta: com «fechar o dia com contas abertas» desligado o dia não fecha; ligado, fecha e a conta transita.
-            var aberta = await c.AbrirMesaAsync(c.Gerente, c.Mesa2, (c.Bebida, 1));
+            async Task<string> RecusaAsync() => await (await admin.Post($"{Url}/{dia.Id}/fechar",
+                    new FecharDia(null, (await admin.Obter<EstadoDiaDto>($"{Url}/estado")).Aberto!.RowVersion))
+                .Esperar(HttpStatusCode.UnprocessableEntity)).Content.ReadAsStringAsync();
+
+            // Mesa aberta: o dia nunca fecha, mesmo com a opção dos pedidos abertos ligada (como vem de origem).
+            var mesa = await c.AbrirMesaAsync(c.Gerente, c.Mesa2, (c.Bebida, 1));
+            Assert.Contains($"conta {mesa.Numero}", await RecusaAsync());
+            Assert.Contains($"Mesa {c.Mesa2.Nome}", Assert.Single((await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo")).Pendencias));
+            await c.Gerente.Post($"/api/pedidos/{mesa.Id}/cancelar", new { motivo = "Cliente desistiu", rowVersion = mesa.RowVersion }).Esperar(HttpStatusCode.OK);
+
+            // Pedido sem mesa: com a opção desligada também impede; ligada, o dia fecha e o pedido transita.
+            var aberta = await (await c.Gerente.PostComChave("/api/pedidos", CenarioVenda.Chave(), new NovoPedido(TipoPedido.TakeAway, null, null, null, 0, null, null, null, false,
+                [new NovoItem(c.Bebida.Id, 1, null)])).Esperar(HttpStatusCode.Created)).Ler<PedidoDto>();
             await ContasAbertasAsync(false);
             try
             {
-                var bloqueio = await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia(null, (await admin.Obter<EstadoDiaDto>($"{Url}/estado")).Aberto!.RowVersion))
-                    .Esperar(HttpStatusCode.UnprocessableEntity);
-                Assert.Contains($"conta {aberta.Numero}", await bloqueio.Content.ReadAsStringAsync());
+                Assert.Contains($"conta {aberta.Numero}", await RecusaAsync());
             }
             finally
             {
@@ -107,7 +119,8 @@ public class DiaOperacaoTests(AplicacaoTeste app)
 
             var versao = (await admin.Obter<EstadoDiaDto>($"{Url}/estado")).Aberto!.RowVersion;
             var r = await (await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia("Tudo conferido", versao)).Esperar(HttpStatusCode.OK)).Ler<ResumoDia>();
-            Assert.Contains(r.PedidosAbertos!, p => p.Numero == aberta.Numero && p.Total == aberta.Total && p.Local == $"Mesa {c.Mesa2.Nome}");
+            Assert.Contains(r.PedidosAbertos!, p => p.Numero == aberta.Numero && p.Total == aberta.Total);
+            Assert.DoesNotContain(r.PedidosAbertos!, p => p.Local.StartsWith("Mesa "));
             var documento = await admin.Obter<DocumentoImpressao>($"/api/relatorios/documento?tipo=FechoDia&diaId={dia.Id}");
             Assert.Contains(documento.Linhas, l => l.Faixa && l.Texto == "Contas transitadas para o dia seguinte");
             Assert.StartsWith("FD-", r.Numero);
@@ -145,6 +158,15 @@ public class DiaOperacaoTests(AplicacaoTeste app)
             await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia(null, null)).Esperar(HttpStatusCode.UnprocessableEntity);
             await admin.Post(Url, new AbrirDia(estado.Hoje, null)).Esperar(HttpStatusCode.Conflict);
             await caixa.Post("/api/caixa/sessoes", new AbrirCaixa(terminal.Id, 0m, null)).Esperar(HttpStatusCode.UnprocessableEntity);
+            // Nem se abrem mesas, nem se juntam produtos ao que transitou, até haver outro dia aberto.
+            var mesaSemDia = await c.Gerente.PostComChave("/api/pedidos", CenarioVenda.Chave(), new NovoPedido(TipoPedido.Mesa, c.Mesa1.Id, null, null, 2, null, null, null, false,
+                [new NovoItem(c.Bebida.Id, 1, null)])).Esperar(HttpStatusCode.UnprocessableEntity);
+            Assert.Contains("já foi fechado", await mesaSemDia.Content.ReadAsStringAsync());
+            await c.Gerente.Post($"/api/pedidos/{aberta.Id}/itens", new AdicionarItens([new NovoItem(c.Bebida.Id, 1, null)], aberta.RowVersion))
+                .Esperar(HttpStatusCode.UnprocessableEntity);
+            await ExigirDiaAsync(false); // sem a exigência de «Abrir Dia» vende-se como antes
+            Assert.Null((await caixa.Obter<EstadoVendaDia>($"{Url}/venda")).Bloqueio);
+            await ExigirDiaAsync(true);
             var depois = await admin.Obter<EstadoDiaDto>($"{Url}/estado");
             Assert.Equal((null, r.Numero), (depois.Aberto, depois.UltimoFechado?.Numero));
             Assert.Equal(r.Numero, (await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo")).Numero); // o gravado no fecho

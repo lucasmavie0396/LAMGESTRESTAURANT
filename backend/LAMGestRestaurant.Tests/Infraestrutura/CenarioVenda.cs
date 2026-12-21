@@ -5,6 +5,7 @@ using LAMGestRestaurant.Application.Sala;
 using LAMGestRestaurant.Application.Seguranca;
 using LAMGestRestaurant.Application.Vendas;
 using LAMGestRestaurant.Domain.Comum;
+using Microsoft.EntityFrameworkCore;
 using static LAMGestRestaurant.Tests.Infraestrutura.ExtensoesHttp;
 
 namespace LAMGestRestaurant.Tests.Infraestrutura;
@@ -42,6 +43,14 @@ public class CenarioVenda
         var metodos = (await gerente.Obter<List<MetodoPagamentoDto>>("/api/caixa/metodos-pagamento")).ToDictionary(m => m.Codigo, m => m.Id);
 
         return new CenarioVenda { Gerente = gerente, Prato = prato, Bebida = bebida, Mesa1 = mesa1, Mesa2 = mesa2, Sessao = sessao, Metodos = metodos };
+    }
+
+    /// <summary>A base é partilhada: fecha as contas de mesa que outros testes deixaram abertas (o dia não fecha com mesas abertas).</summary>
+    public static async Task LimparMesasAbertasAsync(AplicacaoTeste app)
+    {
+        await using var db = app.CriarContexto();
+        await db.Pedidos.Where(p => p.Estado == EstadoPedido.Aberto && p.MesaId != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Estado, EstadoPedido.Cancelado));
     }
 
     public static string Chave() => Guid.NewGuid().ToString("N");

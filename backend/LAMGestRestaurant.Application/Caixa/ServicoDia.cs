@@ -69,15 +69,15 @@ public record ControloDia(int Descontos, decimal ValorDescontos, int ItensAnulad
 /// <summary>
 /// Resumo do dia de todos os caixas. Vendas: pedidos pagos nos caixas do dia (bruto = soma das linhas, antes de descontos;
 /// líquido = total dos pedidos; IVA incluído). <see cref="TotalRecebido"/>: pagamentos que trazem dinheiro (sem Cartão Evento,
-/// já recebido na recarga, nem Fatura a Crédito). <see cref="Pendencias"/>: o que impede o fecho (caixas ainda abertos e, se a configuração
-/// <see cref="ChavesConfiguracao.FecharDiaComContasAbertas"/> estiver desligada, as contas abertas).
+/// já recebido na recarga, nem Fatura a Crédito). <see cref="Pendencias"/>: o que impede o fecho: mesas com conta aberta (sempre), caixas ainda
+/// abertos e, se a configuração <see cref="ChavesConfiguracao.FecharDiaComContasAbertas"/> estiver desligada, os pedidos abertos sem mesa.
 /// </summary>
 public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Estado, string AbertoPor, DateTime AbertoEmUtc, string? FechadoPor,
     DateTime? FechadoEmUtc, string? Observacoes, int Pedidos, decimal VendasBrutas, decimal Descontos, decimal TaxasEntrega, decimal VendasLiquidas,
     decimal Impostos, decimal TicketMedio, decimal TotalRecebido, decimal TotalEntrado, decimal TotalSaido, decimal? Diferenca,
     IReadOnlyList<CaixaDoDia> Caixas, IReadOnlyList<MetodoDoDia> Metodos, IReadOnlyList<MovimentoDoDia> Movimentos,
     IReadOnlyList<CategoriaDoDia> Categorias, ControloDia Controlo, IReadOnlyList<string> Pendencias,
-    /// <summary>Pedidos (contas) ainda abertos: no fecho, transitam para o dia seguinte (se a configuração o permitir).</summary>
+    /// <summary>Pedidos (contas) ainda abertos. No fecho só os sem mesa podem transitar para o dia seguinte (se a configuração o permitir).</summary>
     IReadOnlyList<PedidoAbertoDoDia>? PedidosAbertos = null,
     /// <summary>Vendas por posto e por zona (calculadas sempre; só se mostram com as opções do fecho ligadas).</summary>
     IReadOnlyList<Relatorios.LinhaValor>? PorPosto = null,
@@ -452,10 +452,17 @@ public class ServicoDia(
             .GroupBy(_ => 1).Select(g => new { Quantidade = g.Count(), Total = g.Sum(i => i.Total) })
             .FirstOrDefaultAsync(ct);
         var abertos = await db.Pedidos.AsNoTracking().Where(p => p.Estado == EstadoPedido.Aberto).OrderBy(p => p.CriadoEmUtc)
-            .Select(p => new { p.Id, p.Numero, p.Tipo, Mesa = p.Mesa != null ? p.Mesa.Nome : null, p.UtilizadorResponsavelId, p.CriadoPorId, p.Total, p.TotalPago })
+            .Select(p => new { p.Id, p.Numero, p.Tipo, p.MesaId, Mesa = p.Mesa != null ? p.Mesa.Nome : null, p.UtilizadorResponsavelId, p.CriadoPorId, p.Total, p.TotalPago, p.CriadoEmUtc })
             .ToListAsync(ct);
         var emAberto = abertos.Count;
-        var comContasAbertas = await config.BoolAsync(ChavesConfiguracao.FecharDiaComContasAbertas, padrao: true);
+        // O dia nunca fecha com mesas abertas; os pedidos sem mesa (take away, entregas) só transitam se a configuração o permitir.
+        // No fecho em atraso não contam os pedidos abertos depois desse dia (as mesas de hoje não prendem um dia antigo).
+        var semMesaTransita = await config.BoolAsync(ChavesConfiguracao.FecharDiaComContasAbertas, padrao: true);
+        var fuso = await config.FusoAsync();
+        var horaFim = await config.HoraFimDiaAsync();
+        var impedem = abertos.Where(p => (p.MesaId is not null || !semMesaTransita)
+                && (!dia.FechadoEmAtraso || ConfiguracoesSistema.DiaComercialDe(p.CriadoEmUtc, fuso, horaFim) <= dia.Data))
+            .Select(p => p.Id).ToHashSet();
 
         var nomes = await utilizadores.NomesAsync(sessoes.Select(s => s.UtilizadorAberturaId).Append(dia.UtilizadorAberturaId)
             .Concat(abertos.Select(p => p.UtilizadorResponsavelId ?? p.CriadoPorId).OfType<int>())
@@ -518,9 +525,10 @@ public class ServicoDia(
             caixas, metodos, porTipo, categorias,
             new ControloDia(pagos.Count(p => p.Desconto > 0), pagos.Sum(p => p.Desconto), anulados?.Quantidade ?? 0, anulados?.Total ?? 0m,
                 estornos.Count, estornos.Sum(p => p.Total), anuladosPag.Count, anuladosPag.Sum(p => p.Valor), emAberto),
-            [.. caixas.Where(c => c.Aberta).Select(c => $"caixa {c.Terminal} de {c.Operador} (sessão n.º {c.SessaoId}) ainda aberto"),
-                // Sem permissão para fechar com contas abertas, cada conta aberta impede o fecho.
-                .. comContasAbertas ? [] : listaAbertos.Select(p => $"conta {p.Numero} ({p.Local}{(p.Responsavel is null ? "" : $", {p.Responsavel}")}) ainda aberta: {p.Total - p.Pago:N2} por pagar")],
+            // As contas primeiro: recebem-se antes de fechar os caixas.
+            [.. listaAbertos.Where(p => impedem.Contains(p.PedidoId))
+                    .Select(p => $"conta {p.Numero} ({p.Local}{(p.Responsavel is null ? "" : $", {p.Responsavel}")}) ainda aberta: {p.Total - p.Pago:N2} por pagar"),
+                .. caixas.Where(c => c.Aberta).Select(c => $"caixa {c.Terminal} de {c.Operador} (sessão n.º {c.SessaoId}) ainda aberto")],
             listaAbertos,
             Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (sessoes.FirstOrDefault(s => s.Id == p.SessaoCaixaId)?.Terminal ?? Relatorios.ServicoRelatorios.SemPosto, p.Total))),
             Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (p.Zona ?? Relatorios.ServicoRelatorios.SemZona, p.Total))),

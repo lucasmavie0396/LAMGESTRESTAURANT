@@ -385,10 +385,29 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
     })
   }
 
+  // Com uma mesa aberta o dia não fecha: o botão fica bloqueado e a janela diz qual é a conta. Depois cancelam-se todas as mesas abertas.
+  const zona = await criar<{ id: number }>(page.request, '/api/zonas', { nome: `Zona Fecho ${Date.now() % 100000}`, ordem: 9 })
+  const mesa = await criar<{ id: number; nome: string }>(page.request, '/api/mesas', { nome: `FD${Date.now() % 10000}`, zonaId: zona.id, capacidade: 4, rowVersion: null })
+  const novo = await page.request.post('/api/pedidos', {
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    data: { tipo: 'Mesa', mesaId: mesa.id, numeroPessoas: 2, confirmarMesaReservada: false, itens: [] },
+  })
+  expect(novo.ok(), await novo.text()).toBeTruthy()
   await page.getByRole('link', { name: 'Caixa', exact: true }).click()
   await expect(page.getByTestId('estado-dia')).toHaveText(/^Dia .+ aberto$/)
   await page.getByRole('button', { name: 'Fechar Dia' }).click()
   const fechar = page.getByRole('dialog', { name: /^Fechar Dia/ })
+  await expect(fechar.getByRole('status').filter({ hasText: 'Ainda não pode fechar o dia' })).toContainText(`Mesa ${mesa.nome}`)
+  await expect(fechar.getByRole('button', { name: 'Fechar Dia' })).toBeDisabled()
+  await page.screenshot({ path: test.info().outputPath('fechar-dia-com-mesa.png') })
+  await fechar.getByRole('button', { name: 'Cancelar' }).click()
+  const contas = await (await page.request.get('/api/pedidos?estado=Aberto&tipo=Mesa&tamanho=200')).json() as { itens: { id: number }[] }
+  for (const { id } of contas.itens) {
+    const p = await (await page.request.get(`/api/pedidos/${id}`)).json() as { rowVersion: string }
+    const r = await page.request.post(`/api/pedidos/${id}/cancelar`, { data: { motivo: 'Fecho E2E', rowVersion: p.rowVersion } })
+    expect(r.ok(), await r.text()).toBeTruthy()
+  }
+  await page.getByRole('button', { name: 'Fechar Dia' }).click()
   await expect(fechar.getByTestId('resumo-dia')).toContainText('Ponto de situação')
   await expect(fechar.getByText('Resumo por caixa')).toBeVisible()
   await fechar.getByRole('button', { name: 'Fechar Dia' }).click()
@@ -406,6 +425,15 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
   const recusa = await page.request.post('/api/caixa/sessoes', { data: { terminalId: terminal.id, fundoInicial: 0, observacoes: null } })
   expect(recusa.status()).toBe(422)
   expect(await recusa.text()).toContain('Abrir Dia')
+  const semDia = await page.request.post('/api/pedidos', {
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    data: { tipo: 'Mesa', mesaId: mesa.id, numeroPessoas: 2, confirmarMesaReservada: false, itens: [] },
+  })
+  expect(semDia.status()).toBe(422)
+  await page.getByRole('link', { name: 'POS', exact: true }).click()
+  await expect(page.getByText(/já foi fechado: não pode abrir contas nem juntar produtos/)).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('pos-sem-dia.png') })
+  await page.getByRole('link', { name: 'Caixa', exact: true }).click()
   await page.getByRole('button', { name: 'Abrir Dia' }).click()
   const abrir = page.getByRole('dialog', { name: 'Abrir Dia' })
   await abrir.getByRole('button', { name: 'Abrir Dia' }).click()
@@ -415,9 +443,11 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
   // Histórico e documento do fecho (o mesmo que se imprime em 80 mm ou A4).
   await page.getByRole('tab', { name: 'Dias de operação' }).click()
   await expect(page.getByRole('row', { name: new RegExp(numero) })).toContainText('Fechado')
-  const estado = await (await page.request.get('/api/caixa/dias/estado')).json() as { ultimoFechado: { id: number } }
+  const estado = await (await page.request.get('/api/caixa/dias/estado')).json() as { ultimoFechado: { id: number; rowVersion: string } }
   const documento = await (await page.request.get(`/api/relatorios/documento?tipo=FechoDia&diaId=${estado.ultimoFechado.id}`)).json() as { linhas: { texto: string }[] }
   expect(documento.linhas.map((l) => l.texto)).toEqual(expect.arrayContaining(['FECHO DO DIA', '6. Produtos vendidos por categoria']))
+  // Os testes seguintes vendem: o dia volta a ficar aberto.
+  await criar(page.request, `/api/caixa/dias/${estado.ultimoFechado.id}/reabrir`, { motivo: 'Continuação dos testes E2E', rowVersion: estado.ultimoFechado.rowVersion })
 })
 
 /** Junta o algarismo de controlo EAN-13 aos 12 algarismos dados. */
@@ -570,7 +600,7 @@ test('relatórios de acompanhamentos, existências e transferências, e a condi�
 
   // Configurações → Documentos e POS: a condição existe e vem ligada (comportamento de sempre).
   await page.goto('/configuracoes?aba=documentos-pos')
-  await expect(page.getByRole('checkbox', { name: 'Permitir fechar o dia com contas abertas' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Permitir fechar o dia com pedidos sem mesa abertos' })).toBeChecked()
 })
 
 test('sistema: o administrador vê o estado do servidor (cópias de segurança, base e disco)', async ({ page }) => {

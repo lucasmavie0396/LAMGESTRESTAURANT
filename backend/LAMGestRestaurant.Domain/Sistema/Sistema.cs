@@ -65,7 +65,7 @@ public static class ChavesConfiguracao
     public const string FechoPorPosto = "impressao.fecho-por-posto";
     /// <summary>O fecho do dia e o fecho de caixa mostram as vendas por zona da mesa.</summary>
     public const string FechoPorZona = "impressao.fecho-por-zona";
-    /// <summary>«Fechar Dia» com pedidos (contas) ainda abertos: transitam para o dia seguinte. Desligado, o fecho é recusado.</summary>
+    /// <summary>«Fechar Dia» com pedidos sem mesa (take away, entregas) ainda abertos: transitam para o dia seguinte. Desligado, o fecho é recusado. Com mesas abertas é sempre recusado.</summary>
     public const string FecharDiaComContasAbertas = "caixa.fechar-dia-contas-abertas";
     /// <summary>Os documentos em papel de 80 mm levam o logótipo.</summary>
     public const string Logotipo80mm = "impressao.logotipo-80mm";

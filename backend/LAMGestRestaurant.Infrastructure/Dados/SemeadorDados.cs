@@ -169,7 +169,7 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.SessaoPorPosto, "false", "Um caixa por posto, partilhado pelos operadores desse posto (desligado: cada operador abre o seu)"),
             (ChavesConfiguracao.FechoPorPosto, "false", "O fecho do dia mostra as vendas por posto"),
             (ChavesConfiguracao.FechoPorZona, "false", "O fecho do dia e o fecho de caixa mostram as vendas por zona"),
-            (ChavesConfiguracao.FecharDiaComContasAbertas, "true", "«Fechar Dia» com contas abertas (transitam para o dia seguinte)"),
+            (ChavesConfiguracao.FecharDiaComContasAbertas, "true", "«Fechar Dia» com pedidos sem mesa abertos (transitam para o dia seguinte; com mesas abertas nunca fecha)"),
             (ChavesConfiguracao.Logotipo80mm, "true", "Os documentos de 80 mm imprimem o logótipo"),
             (ChavesConfiguracao.ContaDadosFactura, "true", "A conta imprime os dados para factura (nome comercial e NUIT, a preencher pelo cliente)"),
             (ChavesConfiguracao.PublicidadeProvedor, "true", "A conta e o recibo (58 e 80 mm) imprimem o provedor do sistema e os contactos"),

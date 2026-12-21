@@ -1138,3 +1138,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Migração `ReforcoAcessoRemoto` (só acrescenta as tabelas `UtilizadoresRemotos` e `AparelhosRemotos`)
 - [x] Testes: `ReforcoAcessoRemotoTests`, `Login.test.tsx` e E2E `06-acesso-remoto.spec.ts`; traduções inglesas; `docs/ACESSO_EXTERNO.md`
 - [ ] Experimentar com uma app de autenticação e o link reais
+
+## Fecho do dia nunca com mesas abertas (21/12/2026)
+- [x] «Fechar Dia» e o fecho em atraso são sempre recusados com mesas abertas, e a janela lista as contas a receber (antes dos caixas por fechar). No fecho em atraso só contam as mesas abertas até esse dia
+- [x] A opção «Permitir fechar o dia com contas abertas» passou a valer só para pedidos sem mesa (take away, entregas); mesma chave, sem migração
+- [x] Com «Exigir "Abrir Dia"» ligado, sem dia aberto (por abrir ou já fechado) não se abrem mesas nem outros pedidos, nem se juntam produtos (`DiaVenda`); receber contas não muda. O POS mostra a razão e actualiza-se de minuto a minuto
+- [x] Testes: `DiaOperacaoTests`, `DiaAtrasoReaberturaTests` e E2E em `03-gestao.spec.ts`; traduções inglesas
