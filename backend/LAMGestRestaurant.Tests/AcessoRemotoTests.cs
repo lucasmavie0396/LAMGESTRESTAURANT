@@ -78,7 +78,7 @@ public class AcessoRemotoTests(AplicacaoTeste app)
             // Configurar: validações; o token nunca volta para o ecrã. (Base partilhada: começa sem token guardado.)
             await using (var db = app.CriarContexto())
                 await db.Configuracoes.Where(c => c.Chave == ServicoAcessoRemoto.ChaveToken).ExecuteDeleteAsync();
-            await admin.Put(Url, new GuardarAcessoRemoto(false, null, null)).Esperar(HttpStatusCode.OK);
+            await admin.Put(Url, new GuardarAcessoRemoto(false, null, null, ExigirCodigo: false)).Esperar(HttpStatusCode.OK);
             await admin.Put(Url, new GuardarAcessoRemoto(true, "teste.lamgest.co.mz", null)).Esperar(HttpStatusCode.UnprocessableEntity);
             await admin.Put(Url, new GuardarAcessoRemoto(true, "teste.lamgest.co.mz", "isto-nao-e-um-token-valido-mas-e-comprido-o-suficiente")).Esperar(HttpStatusCode.UnprocessableEntity);
             await admin.Put(Url, new GuardarAcessoRemoto(true, "http://teste", Token)).Esperar(HttpStatusCode.UnprocessableEntity);

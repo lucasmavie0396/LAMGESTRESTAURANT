@@ -3725,6 +3725,48 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.ToTable("ZonasPostos", (string)null);
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sistema.AparelhoRemoto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("EnderecoIp")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("PrimeiraEntradaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("UltimaEntradaUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UtilizadorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("VistoEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UtilizadorId", "TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("AparelhosRemotos", (string)null);
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Sistema.Configuracao", b =>
                 {
                     b.Property<int>("Id")
@@ -4069,6 +4111,46 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasIndex("TerminalId", "ConcluidoEmUtc");
 
                     b.ToTable("TrabalhosImpressaoPosto", (string)null);
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sistema.UtilizadorRemoto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CodigoActivoDesdeUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CodigosReserva")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("SegredoCifrado")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("SegredoPorConfirmar")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("SoConsulta")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("UltimoPasso")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("UtilizadorId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UtilizadorId")
+                        .IsUnique();
+
+                    b.ToTable("UtilizadoresRemotos", (string)null);
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Stock.Armazem", b =>
@@ -6523,6 +6605,15 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sistema.AparelhoRemoto", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("UtilizadorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LAMGestRestaurant.Domain.Sistema.Configuracao", b =>
                 {
                     b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
@@ -6575,6 +6666,15 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Terminal");
+                });
+
+            modelBuilder.Entity("LAMGestRestaurant.Domain.Sistema.UtilizadorRemoto", b =>
+                {
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("UtilizadorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("LAMGestRestaurant.Domain.Stock.Artigo", b =>

@@ -1129,3 +1129,12 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Sem migração (é uma configuração) e sem mudar a app dos tablets
 - [x] Testes: `PostosTests`, `RedeTablets.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas; `docs/INSTALACAO_LAN.md`
 - [ ] Experimentar no restaurante com as duas redes e um tablet real
+
+## Reforço do acesso remoto (21/12/2026)
+- [x] Código do telemóvel (TOTP, apps de autenticação) ao entrar de fora: activa-se só dentro do restaurante, com QR code e 8 códigos de reserva; segredo cifrado, cada código serve uma vez, códigos errados contam para o bloqueio da conta. O administrador pode retirá-lo (telemóvel perdido)
+- [x] Opção «Exigir o código do telemóvel» (`acesso-remoto.exigir-codigo`): ligada em configurações novas; onde o link já existia fica desligada até a ligarem
+- [x] «Só consulta» por utilizador: de fora só ficam as permissões de ver (`Permissoes.DeConsulta`) e o servidor recusa as gravações
+- [x] Aviso no sino da primeira entrada em cada aparelho; «Conheço» e «Não reconheço» (termina as sessões) em Configurações → Acesso remoto
+- [x] Migração `ReforcoAcessoRemoto` (só acrescenta as tabelas `UtilizadoresRemotos` e `AparelhosRemotos`)
+- [x] Testes: `ReforcoAcessoRemotoTests`, `Login.test.tsx` e E2E `06-acesso-remoto.spec.ts`; traduções inglesas; `docs/ACESSO_EXTERNO.md`
+- [ ] Experimentar com uma app de autenticação e o link reais

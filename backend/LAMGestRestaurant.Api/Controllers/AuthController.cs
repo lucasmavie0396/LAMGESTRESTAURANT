@@ -13,7 +13,9 @@ using LAMGestRestaurant.Api.Seguranca;
 
 namespace LAMGestRestaurant.Api.Controllers;
 
-public record PedidoLogin([Required] string NomeUtilizador, [Required] string PalavraPasse, int? TerminalId = null);
+public record PedidoLogin([Required] string NomeUtilizador, [Required] string PalavraPasse, int? TerminalId = null,
+    /// <summary>De fora: código do telemóvel ou de reserva.</summary>
+    [StringLength(20)] string? Codigo = null);
 
 public record PedidoAlterarPalavraPasse([Required] string PalavraPasseActual, [Required] string NovaPalavraPasse);
 
@@ -24,7 +26,9 @@ public record SessaoUtilizador(
     IReadOnlyList<string> Perfis,
     IReadOnlyList<string> Permissoes,
     bool DeveAlterarPalavraPasse,
-    bool Remoto = false);
+    bool Remoto = false,
+    /// <summary>De fora só pode consultar.</summary>
+    bool SoConsulta = false);
 
 [ApiController]
 [Route("api/auth")]
@@ -37,10 +41,15 @@ public class AuthController(
 {
     private const string MensagemCredenciaisInvalidas = "Utilizador ou palavra-passe inválidos.";
 
+    /// <summary>Resposta que faz o ecrã de entrada pedir o código do telemóvel.</summary>
+    private const string TipoCodigo = "codigo-telemovel";
+    private const string CookieAparelho = "LAMGest.Aparelho";
+
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting(LimitesPedidos.Entrada)]
-    public async Task<ActionResult<SessaoUtilizador>> Login(PedidoLogin pedido, [FromServices] ServicoPin pin, [FromServices] IAparelhoActual aparelho)
+    public async Task<ActionResult<SessaoUtilizador>> Login(PedidoLogin pedido, [FromServices] ServicoPin pin, [FromServices] IAparelhoActual aparelho,
+        [FromServices] ServicoEntradaRemota entradaRemota)
     {
         var utilizador = await utilizadores.FindByNameAsync(pedido.NomeUtilizador.Trim());
 
@@ -52,29 +61,16 @@ public class AuthController(
         if (!utilizador.Activo)
             return await Recusar(utilizador.UserName, "conta desactivada", utilizador.Id);
 
+        if (PedidoRemoto.EhRemoto(HttpContext))
+            return await LoginDeFora(utilizador, pedido, entradaRemota);
+
         var resultado = await signIn.PasswordSignInAsync(utilizador, pedido.PalavraPasse, isPersistent: false, lockoutOnFailure: true);
         if (resultado.IsLockedOut)
-        {
-            auditoria.Registar("login.bloqueado", "Utilizador", utilizador.Id, new { utilizador.UserName });
-            await db.SaveChangesAsync();
-            return Problem(statusCode: StatusCodes.Status423Locked, title: "Conta bloqueada",
-                detail: "Conta bloqueada temporariamente por tentativas falhadas. Tente mais tarde ou contacte o administrador.");
-        }
+            return await Bloqueada(utilizador);
         if (!resultado.Succeeded)
             return await Recusar(utilizador.UserName, "palavra-passe errada", utilizador.Id);
 
-        // De fora do restaurante só entra quem tem a permissão do acesso remoto.
-        var remoto = PedidoRemoto.EhRemoto(HttpContext);
-        if (remoto && !(await signIn.CreateUserPrincipalAsync(utilizador)).HasClaim(Permissoes.ClaimType, Permissoes.AcessoRemoto))
-        {
-            await signIn.SignOutAsync();
-            auditoria.Registar("login.falhado", "Utilizador", utilizador.Id, new { utilizador.UserName, Motivo = "sem acesso remoto" });
-            await db.SaveChangesAsync();
-            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Acesso remoto",
-                detail: "Este utilizador não pode entrar pelo acesso remoto. Peça ao administrador a permissão «Entrar pelo acesso remoto».");
-        }
-
-        if (!remoto && !await pin.PodeEntrarNoPostoAsync(utilizador.Id, aparelho.Aparelho?.TerminalId ?? pedido.TerminalId))
+        if (!await pin.PodeEntrarNoPostoAsync(utilizador.Id, aparelho.Aparelho?.TerminalId ?? pedido.TerminalId))
         {
             await signIn.SignOutAsync();
             return await OutroPosto(utilizador);
@@ -82,10 +78,103 @@ public class AuthController(
 
         utilizador.UltimoLoginUtc = relogio.GetUtcNow().UtcDateTime;
         await utilizadores.UpdateAsync(utilizador);
-        auditoria.Registar("login", "Utilizador", utilizador.Id, remoto ? new { utilizador.UserName, Via = "acesso remoto" } : new { utilizador.UserName });
+        auditoria.Registar("login", "Utilizador", utilizador.Id, new { utilizador.UserName });
         await db.SaveChangesAsync();
 
         return await CriarSessao(utilizador);
+    }
+
+    /// <summary>
+    /// Entrada pelo link externo: palavra-passe, permissão do acesso remoto e código do telemóvel, e só no fim se abre a sessão.
+    /// Códigos errados contam para o bloqueio da conta, e a contagem só volta a zero com a entrada completa: quem souber a palavra-passe
+    /// não consegue ir experimentando códigos.
+    /// </summary>
+    private async Task<ActionResult<SessaoUtilizador>> LoginDeFora(Utilizador u, PedidoLogin pedido, ServicoEntradaRemota entrada)
+    {
+        if (await utilizadores.IsLockedOutAsync(u))
+            return await Bloqueada(u);
+        if (!await utilizadores.CheckPasswordAsync(u, pedido.PalavraPasse))
+        {
+            await utilizadores.AccessFailedAsync(u);
+            return await utilizadores.IsLockedOutAsync(u) ? await Bloqueada(u) : await Recusar(u.UserName, "palavra-passe errada", u.Id);
+        }
+        // De fora do restaurante só entra quem tem a permissão do acesso remoto.
+        if (!(await signIn.CreateUserPrincipalAsync(u)).HasClaim(Permissoes.ClaimType, Permissoes.AcessoRemoto))
+            return await RecusarDeFora(u, "sem acesso remoto",
+                "Este utilizador não pode entrar pelo acesso remoto. Peça ao administrador a permissão «Entrar pelo acesso remoto».");
+
+        switch (await entrada.VerificarAsync(u.Id, pedido.Codigo))
+        {
+            case ResultadoCodigo.Falta:
+                return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Código do telemóvel", type: TipoCodigo,
+                    detail: "Escreva o código da app do telemóvel.");
+            case ResultadoCodigo.PorActivar:
+                return await RecusarDeFora(u, "código do telemóvel por activar",
+                    "Para entrar de fora é preciso o código do telemóvel. Active-o dentro do restaurante, na chave do topo do ecrã (Alterar palavra-passe).");
+            case ResultadoCodigo.Errado:
+                await utilizadores.AccessFailedAsync(u);
+                return await utilizadores.IsLockedOutAsync(u) ? await Bloqueada(u)
+                    : await RecusarDeFora(u, "código do telemóvel errado", "Código errado ou já usado. Espere pelo código seguinte e tente de novo.", TipoCodigo);
+        }
+
+        await utilizadores.ResetAccessFailedCountAsync(u);
+        await signIn.SignInAsync(u, isPersistent: false);
+        u.UltimoLoginUtc = relogio.GetUtcNow().UtcDateTime;
+        await utilizadores.UpdateAsync(u);
+        var token = await entrada.RegistarAparelhoAsync(u, Request.Cookies[CookieAparelho], Request.Headers.UserAgent, HttpContext.Connection.RemoteIpAddress?.ToString());
+        Response.Cookies.Append(CookieAparelho, token, new CookieOptions
+        {
+            HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, IsEssential = true, MaxAge = TimeSpan.FromDays(365), Path = "/api/auth",
+        });
+        auditoria.Registar("login", "Utilizador", u.Id, new { u.UserName, Via = "acesso remoto" });
+        await db.SaveChangesAsync();
+        return await CriarSessao(u);
+    }
+
+    private async Task<ActionResult<SessaoUtilizador>> RecusarDeFora(Utilizador u, string motivo, string detalhe, string? tipo = null)
+    {
+        auditoria.Registar("login.falhado", "Utilizador", u.Id, new { u.UserName, Motivo = motivo });
+        await db.SaveChangesAsync();
+        return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Acesso remoto", detail: detalhe, type: tipo);
+    }
+
+    private async Task<ActionResult<SessaoUtilizador>> Bloqueada(Utilizador u)
+    {
+        auditoria.Registar("login.bloqueado", "Utilizador", u.Id, new { u.UserName });
+        await db.SaveChangesAsync();
+        return Problem(statusCode: StatusCodes.Status423Locked, title: "Conta bloqueada",
+            detail: "Conta bloqueada temporariamente por tentativas falhadas. Tente mais tarde ou contacte o administrador.");
+    }
+
+    // ---------- Código do telemóvel (só dentro do restaurante: ver AcessoRemotoHttp) ----------
+
+    [HttpGet("codigo-telemovel")]
+    [Authorize]
+    public Task<EstadoCodigoTelemovel> CodigoTelemovelActual([FromServices] ServicoEntradaRemota entrada, CancellationToken ct) => entrada.EstadoAsync(ct);
+
+    /// <summary>Mostra o QR code para a app do telemóvel (confirma com a palavra-passe). Só passa a valer depois de confirmar um código.</summary>
+    [HttpPost("codigo-telemovel/iniciar")]
+    [Authorize]
+    [EnableRateLimiting(LimitesPedidos.Entrada)]
+    public async Task<CodigoTelemovelNovo> IniciarCodigoTelemovel(ConfirmarPalavraPasse pedido, [FromServices] ServicoEntradaRemota entrada)
+    {
+        var (segredo, endereco) = await entrada.IniciarAsync(pedido.PalavraPasse);
+        return new CodigoTelemovelNovo(segredo, QrSvg.Desenhar(endereco));
+    }
+
+    [HttpPost("codigo-telemovel/confirmar")]
+    [Authorize]
+    [EnableRateLimiting(LimitesPedidos.Entrada)]
+    public Task<CodigosDeReserva> ConfirmarCodigoTelemovel(ConfirmarCodigoTelemovel pedido, [FromServices] ServicoEntradaRemota entrada) =>
+        entrada.ConfirmarAsync(pedido.Codigo);
+
+    [HttpPost("codigo-telemovel/desactivar")]
+    [Authorize]
+    [EnableRateLimiting(LimitesPedidos.Entrada)]
+    public async Task<IActionResult> DesactivarCodigoTelemovel(ConfirmarPalavraPasse pedido, [FromServices] ServicoEntradaRemota entrada)
+    {
+        await entrada.DesactivarMeuAsync(pedido.PalavraPasse);
+        return NoContent();
     }
 
     /// <summary>Botões do ecrã de entrada táctil (só nomes de quem tem código e foi marcado pelo administrador). Num tablet, os do posto dele.</summary>
@@ -201,6 +290,7 @@ public class AuthController(
             [.. principal.FindAll(ClaimTypes.Role).Select(c => c.Value).Order()],
             [.. principal.FindAll(Permissoes.ClaimType).Select(c => c.Value).Distinct().Order()],
             utilizador.DeveAlterarPalavraPasse,
-            principal.HasClaim(PedidoRemoto.Claim, "true"));
+            principal.HasClaim(PedidoRemoto.Claim, "true"),
+            principal.HasClaim(PedidoRemoto.ClaimSoConsulta, "true"));
     }
 }

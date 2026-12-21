@@ -52,9 +52,35 @@ do cliente (`acesso-remoto.criar`, `.codigo`, `.apagar`).
 6. Opcional (recomendado): Zero Trust → **Access** → proteger o endereço com uma lista de e-mails autorizados (código por e-mail antes da
    entrada do LAMGest).
 
+### Código do telemóvel
+
+Além da palavra-passe, de fora pede-se um código de 6 algarismos que muda a cada 30 segundos numa app de autenticação do telemóvel
+(Google Authenticator, Microsoft Authenticator ou outra). Calcula-se no telemóvel e no servidor, sem nenhum serviço de fora.
+
+- **Activar** (cada utilizador, uma vez, **dentro do restaurante**): chave do topo do ecrã (Alterar palavra-passe) → «Código do telemóvel» →
+  palavra-passe → ler o QR code com a app → escrever o código que ela mostra. Guardar em papel os 8 códigos de reserva: servem para entrar
+  sem o telemóvel, cada um uma vez.
+- **Exigir** a todos: Configurações → Acesso remoto → «Exigir o código do telemóvel a quem entra de fora». Vem ligado nos restaurantes que
+  configuram o link pela primeira vez; nos que já o usavam fica desligado até o ligarem (activem primeiro os códigos, para ninguém ficar de fora).
+  Desligada a opção, o código só é pedido a quem o activou.
+- **Telemóvel perdido**: Utilizadores → ícone do telemóvel → «Retirar», e activar de novo no restaurante.
+- De fora não se activa, não se retira nem se dispensa o código. No restaurante a entrada fica como sempre.
+- As horas do servidor e do telemóvel têm de estar certas (automáticas): com mais de meio minuto de diferença os códigos falham.
+
+### Só consulta
+
+Utilizadores → Editar → «Fora do restaurante: Só consulta». De fora esse utilizador vê os ecrãs e relatórios a que tem acesso, mas o servidor
+recusa qualquer gravação. No restaurante mantém as permissões do seu perfil.
+
+### Aparelhos novos
+
+A primeira entrada de cada utilizador num aparelho (navegador) aparece no sino de quem gere as configurações, até alguém carregar em
+«Conheço» em Configurações → Acesso remoto → «Aparelhos que entraram de fora». «Não reconheço» termina as sessões abertas desse utilizador;
+a seguir deve repor-se a palavra-passe. Limpar os dados do navegador ou usar uma janela privada conta como aparelho novo.
+
 ### Regras de quem entra pelo link
 
-- Só utilizadores com a permissão «Entrar pelo acesso remoto»; só com palavra-passe (o código do ecrã táctil não serve de fora; os nomes
+- Só utilizadores com a permissão «Entrar pelo acesso remoto»; com palavra-passe e código do telemóvel (o código do ecrã táctil não serve de fora; os nomes
   do ecrã táctil não aparecem); 5 tentativas erradas bloqueiam a conta por 15 minutos; limite de tentativas por endereço real.
 - Sem vender, cobrar, caixa (abrir, fechar, movimentos, dia), cozinha (marcar pratos) nem Cartões Evento: essas permissões são retiradas
   da sessão remota. Consultar, gerir catálogo e stock, compras, despesas, relatórios e configurações continua possível.

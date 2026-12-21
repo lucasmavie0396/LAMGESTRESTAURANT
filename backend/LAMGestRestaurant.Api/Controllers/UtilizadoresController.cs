@@ -58,6 +58,16 @@ public class UtilizadoresController(ServicoUtilizadores servico) : ControllerBas
         return NoContent();
     }
 
+    /// <summary>Telemóvel perdido: retira o código do telemóvel (só dentro do restaurante). O utilizador activa-o de novo.</summary>
+    [HttpPost("{id:int}/retirar-codigo-telemovel")]
+    public async Task<IActionResult> RetirarCodigoTelemovel(int id, [FromServices] ServicoEntradaRemota entrada)
+    {
+        if (Infrastructure.AcessoRemoto.PedidoRemoto.EhRemoto(HttpContext))
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Só no restaurante", detail: "Só dentro do restaurante se pode retirar o código do telemóvel.");
+        await entrada.RetirarAsync(id);
+        return NoContent();
+    }
+
     /// <summary>Quem aparece e pode entrar num posto (e nos tablets desse posto).</summary>
     [HttpGet("posto/{terminalId:int}")]
     public Task<IReadOnlyList<UtilizadorDoPosto>> DoPosto(int terminalId, CancellationToken ct) => servico.ListarDoPostoAsync(terminalId, ct);

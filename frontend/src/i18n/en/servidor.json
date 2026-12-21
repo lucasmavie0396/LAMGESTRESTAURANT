@@ -511,7 +511,15 @@
   "Este utilizador não pode entrar neste posto. O administrador escolhe os postos em Utilizadores.": "This user cannot sign in at this station. The administrator chooses the stations in Users.",
   "«{0}» só aparece neste posto. Escolha-lhe outro posto em Utilizadores, ou desactive-o.": "«{0}» only appears at this station. Choose another station for them in Users, or deactivate them.",
   "Posto inexistente.": "Station does not exist.",
-  "Escolha uma das redes do servidor (ex.: 192.168.50.0/24) ou Automática.": "Choose one of the server's networks (e.g. 192.168.50.0/24) or Automatic."
+  "Escolha uma das redes do servidor (ex.: 192.168.50.0/24) ou Automática.": "Choose one of the server's networks (e.g. 192.168.50.0/24) or Automatic.",
+  "Escreva o código da app do telemóvel.": "Type the code from the phone app.",
+  "Código errado ou já usado. Espere pelo código seguinte e tente de novo.": "Wrong or already used code. Wait for the next code and try again.",
+  "Para entrar de fora é preciso o código do telemóvel. Active-o dentro do restaurante, na chave do topo do ecrã (Alterar palavra-passe).": "Signing in from outside requires the phone code. Enable it inside the restaurant, with the key at the top of the screen (Change password).",
+  "Fora do restaurante, este utilizador só pode consultar. Para gravar, entre no restaurante.": "Outside the restaurant this user can only view. To save, sign in at the restaurant.",
+  "Só dentro do restaurante se pode dispensar o código do telemóvel.": "The phone code requirement can only be lifted inside the restaurant.",
+  "Só dentro do restaurante se pode retirar o código do telemóvel.": "The phone code can only be removed inside the restaurant.",
+  "Comece por ler o QR code com a app do telemóvel.": "Start by scanning the QR code with the phone app.",
+  "Código errado. Confirme que a hora do telemóvel e a do servidor estão certas (automáticas) e escreva o código que está agora no ecrã.": "Wrong code. Check that the phone and server clocks are right (automatic) and type the code now on the screen."
  },
  "modelos": {
   "«{0}»: cada artigo só pode aparecer uma vez. Some as quantidades numa única linha.": "«{0}»: each item can only appear once. Add the quantities into a single line.",

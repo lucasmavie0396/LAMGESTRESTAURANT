@@ -6,13 +6,16 @@ export class ErroApi extends Error {
   readonly titulo: string
   /** Erros por campo (respostas 400 de validação), com nomes de campo em camelCase. */
   readonly erros: Record<string, string[]>
+  /** Tipo da recusa (ex.: «codigo-telemovel»: falta o código para entrar de fora). */
+  readonly tipo?: string
 
-  constructor(estado: number, titulo: string, detalhe: string, erros: Record<string, string[]> = {}) {
+  constructor(estado: number, titulo: string, detalhe: string, erros: Record<string, string[]> = {}, tipo?: string) {
     super(detalhe || titulo)
     this.name = 'ErroApi'
     this.estado = estado
     this.titulo = titulo
     this.erros = erros
+    this.tipo = tipo
   }
 
   /** Sem resposta do servidor (rede, servidor desligado). */
@@ -75,7 +78,7 @@ async function pedido<T>(metodo: string, url: string, corpo?: unknown, cabecalho
         : resposta.status >= 500
           ? 'O servidor não conseguiu concluir a operação.'
           : 'Pedido recusado.')
-    throw new ErroApi(resposta.status, problema.title ?? `Erro ${resposta.status}`, detalhe, erros)
+    throw new ErroApi(resposta.status, problema.title ?? `Erro ${resposta.status}`, detalhe, erros, problema.type)
   }
 
   if (resposta.status === 204) return undefined as T

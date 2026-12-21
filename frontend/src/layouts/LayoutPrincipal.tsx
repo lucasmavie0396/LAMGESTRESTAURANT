@@ -16,7 +16,8 @@ import { localeDatas } from '../i18n/idioma'
 import { DESCRICAO_LIGACAO, useLigacao, type EstadoLigacao } from '../contexts/LigacaoContext'
 import { useTempoReal } from '../contexts/TempoRealContext'
 import { useSessao } from '../contexts/SessaoContext'
-import { REGIONAL_PADRAO } from '../utils/formatar'
+import { formatarDataHora, REGIONAL_PADRAO } from '../utils/formatar'
+import { EVENTO_APARELHOS_REMOTOS, URL_APARELHOS_REMOTOS, type AparelhoRemoto } from '../utils/aparelhosRemotos'
 import { lerLoginTactil, lerPostoLocal } from '../utils/terminalLocal'
 import { VisualizadorPdf } from '../components/VisualizadorPdf'
 import { SeletorLoja } from '../components/SeletorLoja'
@@ -117,6 +118,19 @@ export function LayoutPrincipal() {
     const id = window.setInterval(() => void recarregarSistema(), 30 * 60 * 1000)
     return () => window.clearInterval(id)
   }, [gereSistema, recarregarSistema])
+  // Entradas pelo acesso remoto em aparelhos novos: aviso no sino até alguém dizer que os conhece (revisto a cada 5 minutos).
+  const aparelhosNovos = useDados(() => (gereSistema ? api.get<AparelhoRemoto[]>(`${URL_APARELHOS_REMOTOS}?novos=true`) : Promise.resolve(null)), [utilizador?.id, gereSistema])
+  const recarregarAparelhos = aparelhosNovos.recarregar
+  useEffect(() => {
+    if (!gereSistema) return
+    const rever = () => void recarregarAparelhos()
+    const id = window.setInterval(rever, 5 * 60 * 1000)
+    window.addEventListener(EVENTO_APARELHOS_REMOTOS, rever)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener(EVENTO_APARELHOS_REMOTOS, rever)
+    }
+  }, [gereSistema, recarregarAparelhos])
   const { pathname } = useLocation()
   // A agenda só aparece a quem tem uma zona de salão ou spa (criada em Mesas: por isso volta a ler ao sair de lá).
   const emMesas = pathname.startsWith('/mesas')
@@ -134,6 +148,11 @@ export function LayoutPrincipal() {
   const gereConfiguracoes = tem('configuracoes.gerir')
   const licencaBloqueia = !!licenca && licenca.estado !== 'Valida' && (licenca.bloqueada || licenca.estado === 'Tolerancia')
   const notificacoes: Notificacao[] = [
+    ...(aparelhosNovos.dados ?? []).map((a): Notificacao => ({
+      chave: `aparelho:${a.id}`, nivel: 'critico',
+      texto: `${a.utilizador} entrou de fora do restaurante num aparelho novo (${a.descricao}) em ${formatarDataHora(a.primeiraEntradaUtc)}.`,
+      ligacao: { para: '/configuracoes?aba=acesso-remoto', rotulo: 'Ver aparelho' },
+    })),
     ...(sistema.dados?.avisos ?? []).map((a): Notificacao => ({
       chave: `sistema:${a.titulo}`, nivel: a.nivel, texto: `${a.titulo}: ${a.texto}`,
       ligacao: { para: '/configuracoes?aba=sistema', rotulo: 'Ver estado do servidor' },
@@ -239,6 +258,9 @@ export function LayoutPrincipal() {
               title={posto.nome ? 'Posto definido no instalador deste computador' : 'Registe este número em Caixa → Terminais'}>
               Posto {posto.numero}{posto.nome ? ` · ${posto.nome}` : ' não registado'}
             </span>
+          )}
+          {utilizador?.soConsulta && (
+            <span className="whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-900" title="Fora do restaurante só pode consultar">Só consulta</span>
           )}
           {estado === 'ligado' && (
             <span className="hidden items-center gap-1.5 whitespace-nowrap text-xs text-slate-500 xl:flex" title="Actualizações em tempo real (cozinha, mesas, pedidos)">

@@ -131,6 +131,32 @@ public class UtilizadorPostoConfig : IEntityTypeConfiguration<UtilizadorPosto>
     }
 }
 
+public class UtilizadorRemotoConfig : IEntityTypeConfiguration<Domain.Sistema.UtilizadorRemoto>
+{
+    public void Configure(EntityTypeBuilder<Domain.Sistema.UtilizadorRemoto> e)
+    {
+        e.ToTable("UtilizadoresRemotos");
+        e.HasOne<Identidade.Utilizador>().WithMany().HasForeignKey(x => x.UtilizadorId).OnDelete(DeleteBehavior.Cascade);
+        e.Property(x => x.SegredoCifrado).HasMaxLength(1000);
+        e.Property(x => x.SegredoPorConfirmar).HasMaxLength(1000);
+        e.Property(x => x.CodigosReserva).HasMaxLength(1000);
+        e.HasIndex(x => x.UtilizadorId).IsUnique();
+    }
+}
+
+public class AparelhoRemotoConfig : IEntityTypeConfiguration<Domain.Sistema.AparelhoRemoto>
+{
+    public void Configure(EntityTypeBuilder<Domain.Sistema.AparelhoRemoto> e)
+    {
+        e.ToTable("AparelhosRemotos");
+        e.HasOne<Identidade.Utilizador>().WithMany().HasForeignKey(x => x.UtilizadorId).OnDelete(DeleteBehavior.Cascade);
+        e.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+        e.Property(x => x.Descricao).HasMaxLength(100).IsRequired();
+        e.Property(x => x.EnderecoIp).HasMaxLength(64);
+        e.HasIndex(x => new { x.UtilizadorId, x.TokenHash }).IsUnique();
+    }
+}
+
 public class TabelaPrecoConfig : IEntityTypeConfiguration<TabelaPreco>
 {
     public void Configure(EntityTypeBuilder<TabelaPreco> e)

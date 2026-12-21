@@ -11,7 +11,8 @@ interface ValorSessao {
   aCarregar: boolean
   /** Erro ao verificar a sessão no arranque (ex.: servidor indisponível). */
   erroArranque: string | null
-  entrar: (nomeUtilizador: string, palavraPasse: string) => Promise<SessaoUtilizador>
+  /** codigo: código do telemóvel, pedido só a quem entra pelo acesso remoto. */
+  entrar: (nomeUtilizador: string, palavraPasse: string, codigo?: string) => Promise<SessaoUtilizador>
   /** Ecrã de entrada táctil: utilizador escolhido no botão e o seu código. */
   entrarComPin: (utilizadorId: number, pin: string) => Promise<SessaoUtilizador>
   sair: () => Promise<void>
@@ -54,8 +55,8 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(EVENTO_SESSAO_EXPIRADA, expirou)
   }, [])
 
-  const entrar = useCallback(async (nomeUtilizador: string, palavraPasse: string) => {
-    const sessao = await api.post<SessaoUtilizador>('/api/auth/login', { nomeUtilizador, palavraPasse, terminalId: lerTerminalLocal() ?? undefined })
+  const entrar = useCallback(async (nomeUtilizador: string, palavraPasse: string, codigo?: string) => {
+    const sessao = await api.post<SessaoUtilizador>('/api/auth/login', { nomeUtilizador, palavraPasse, codigo, terminalId: lerTerminalLocal() ?? undefined })
     setUtilizador(sessao)
     setErroArranque(null)
     return sessao

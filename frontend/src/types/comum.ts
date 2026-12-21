@@ -18,6 +18,8 @@ export interface SessaoUtilizador {
   deveAlterarPalavraPasse: boolean
   /** Sessão aberta pelo link externo do restaurante (acesso remoto): sem vender, cobrar, caixa nem cozinha. */
   remoto?: boolean
+  /** De fora do restaurante só pode consultar. */
+  soConsulta?: boolean
 }
 
 export interface EstadoSaude {
@@ -42,6 +44,10 @@ export interface UtilizadorResumo {
   ecraTactil: boolean
   /** Postos onde aparece e pode entrar (vazio = todos). */
   postos?: number[] | null
+  /** Pelo acesso remoto só consulta. */
+  soConsultaRemoto?: boolean
+  /** Tem o código do telemóvel activo para entrar de fora. */
+  codigoTelemovel?: boolean
 }
 
 /** Valida; AExpirar (≤ 15 dias); Tolerancia (expirou há ≤ 7 dias); Expirada, Inexistente, Invalida e Suspensa (pela LAM Company) bloqueiam as gravações. */

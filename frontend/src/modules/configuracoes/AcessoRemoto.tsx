@@ -6,6 +6,7 @@ import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import { formatarDataHora } from '../../utils/formatar'
+import { AparelhosRemotos } from './AparelhosRemotos'
 
 type EstadoTunel = 'Desligado' | 'SemPrograma' | 'SemToken' | 'ALigar' | 'Ligado' | 'Erro'
 
@@ -18,6 +19,8 @@ export interface AcessoRemotoDados {
   desdeUtc: string | null
   programaInstalado: boolean
   permissoesBloqueadas: string[]
+  /** Só entra de fora quem tiver o código do telemóvel activo. */
+  exigirCodigo: boolean
 }
 
 const ESTADOS: Record<EstadoTunel, { texto: string; cor: 'verde' | 'cinza' | 'vermelho' | 'amarelo' }> = {
@@ -39,9 +42,11 @@ export function AcessoRemoto() {
   const [endereco, setEndereco] = useState<string | null>(null)
   const [token, setToken] = useState('')
   const [codigo, setCodigo] = useState('')
+  const [exigir, setExigir] = useState<boolean | null>(null)
   const [aGuardar, setAGuardar] = useState(false)
   const d = dados.dados
   const valorEndereco = endereco ?? d?.endereco ?? ''
+  const exigirCodigo = exigir ?? undefined // só se foi mudado aqui
 
   // Enquanto está ligado, o estado do túnel actualiza-se sozinho.
   const { recarregar } = dados
@@ -55,8 +60,9 @@ export function AcessoRemoto() {
   const guardar = async (ligar: boolean) => {
     setAGuardar(true)
     try {
-      dados.setDados(await api.put<AcessoRemotoDados>(URL, { activo: ligar, endereco: valorEndereco.trim() || null, token: token.trim() || null }))
+      dados.setDados(await api.put<AcessoRemotoDados>(URL, { activo: ligar, endereco: valorEndereco.trim() || null, token: token.trim() || null, exigirCodigo }))
       setEndereco(null)
+      setExigir(null)
       setToken('')
       avisos.sucesso(ligar ? 'Acesso remoto ligado. O túnel liga em alguns segundos.' : 'Configuração guardada.')
     } catch (e) {
@@ -70,8 +76,9 @@ export function AcessoRemoto() {
   const usarCodigo = async () => {
     setAGuardar(true)
     try {
-      dados.setDados(await api.put<AcessoRemotoDados>(URL, { activo: true, endereco: null, token: null, codigo: codigo.trim() }))
+      dados.setDados(await api.put<AcessoRemotoDados>(URL, { activo: true, endereco: null, token: null, codigo: codigo.trim(), exigirCodigo }))
       setEndereco(null)
+      setExigir(null)
       setToken('')
       setCodigo('')
       avisos.sucesso('Código aceite e acesso remoto ligado. O túnel liga em alguns segundos.')
@@ -160,6 +167,16 @@ export function AcessoRemoto() {
               placeholder={d.temToken ? '••••••••' : 'Cole aqui o token da Cloudflare'} onChange={(e) => setToken(e.target.value)} />
           </div>
         </div>
+        <div>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+            <input type="checkbox" className="h-4 w-4" checked={exigir ?? d.exigirCodigo} onChange={(e) => setExigir(e.target.checked)} />
+            Exigir o código do telemóvel a quem entra de fora
+          </label>
+          <p className="text-xs text-slate-500">
+            Recomendado. Cada utilizador activa o seu uma vez, dentro do restaurante, na chave do topo do ecrã (Alterar palavra-passe). Quem ainda não o activou
+            não entra de fora. Sem esta opção, o código só é pedido a quem o activou.
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2">
           {!d.activo && (
             <button type="button" className="btn-primario" disabled={aGuardar || !podeGravar || !valorEndereco.trim() || (!d.temToken && !token.trim())}
@@ -176,11 +193,14 @@ export function AcessoRemoto() {
         </div>
       </section>
 
+      <AparelhosRemotos />
+
       <section className="cartao space-y-2 p-4 text-sm" aria-label="Quem pode entrar">
         <h3 className="font-semibold">Quem pode entrar pelo link</h3>
         <ul className="list-disc space-y-1 pl-5 text-slate-600">
           <li>Só os utilizadores com a permissão «Entrar pelo acesso remoto» (Utilizadores → Perfis). O Administrador tem-na; os outros perfis não, até lha dar.</li>
-          <li>Entrada só com palavra-passe (o código do ecrã táctil não serve de fora); 5 tentativas erradas bloqueiam a conta por 15 minutos.</li>
+          <li>Entrada com a palavra-passe e o código do telemóvel (o código do ecrã táctil não serve de fora); 5 tentativas erradas bloqueiam a conta por 15 minutos.</li>
+          <li>Quem só precisa de ver relatórios pode ficar em «Só consulta» (Utilizadores → Editar): de fora não grava nada.</li>
           <li>A sessão dura no máximo 4 horas. Cada entrada fica na auditoria com o endereço de quem entrou.</li>
           <li>Não disponível pelo link: vender, cobrar, caixa, cozinha, emparelhar tablets e o visor.</li>
         </ul>

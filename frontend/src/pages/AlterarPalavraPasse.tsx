@@ -10,6 +10,7 @@ import { useAvisos } from '../contexts/AvisosContext'
 import { useLigacao } from '../contexts/LigacaoContext'
 import { useSessao } from '../contexts/SessaoContext'
 import { erroPin, regraPalavraPasse } from '../utils/validacao'
+import { MeuCodigoTelemovel } from './CodigoTelemovel'
 
 const esquema = z
   .object({
@@ -22,7 +23,7 @@ const esquema = z
 type Dados = z.infer<typeof esquema>
 
 export function AlterarPalavraPasse() {
-  const { utilizador, recarregar, sair } = useSessao()
+  const { utilizador, recarregar, sair, tem } = useSessao()
   const { podeGravar } = useLigacao()
   const avisos = useAvisos()
   const navegar = useNavigate()
@@ -86,7 +87,7 @@ export function AlterarPalavraPasse() {
   // Quando obrigatório, mostra-se sem o menu (o utilizador ainda não pode usar outras áreas).
   return obrigatorio
     ? <div className="flex min-h-full items-center justify-center bg-slate-100 p-4">{conteudo}</div>
-    : <div className="space-y-4">{conteudo}<MeuCodigo /></div>
+    : <div className="space-y-4">{conteudo}{!utilizador?.remoto && <MeuCodigo />}{!utilizador?.remoto && tem('acesso.remoto') && <MeuCodigoTelemovel />}</div>
 }
 
 /** O próprio utilizador muda o seu código do ecrã táctil (confirma com a palavra-passe). */

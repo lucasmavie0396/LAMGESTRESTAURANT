@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<SemeadorDados>();
         services.AddScoped<ServicoUtilizadores>();
         services.AddScoped<ServicoPin>();
+        services.AddScoped<ServicoEntradaRemota>();
         services.AddScoped<IConsultaUtilizadores, ConsultaUtilizadores>();
 
         if (OperatingSystem.IsWindows())

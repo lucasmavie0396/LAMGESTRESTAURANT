@@ -3,6 +3,7 @@ using LAMGestRestaurant.Application.Seguranca;
 using LAMGestRestaurant.Infrastructure.AcessoRemoto;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -31,9 +32,13 @@ public class FabricaClaims(UserManager<Utilizador> utilizadores, RoleManager<Per
             ModulosPermissoes.Retirar(new ClaimsPrincipal(identidade), (await licenca.EstadoAsync()).ModulosExcluidos);
         if (acessor.HttpContext is { } ctx && PedidoRemoto.EhRemoto(ctx))
         {
-            foreach (var c in identidade.FindAll(c => c.Type == Permissoes.ClaimType && Permissoes.BloqueadasRemoto.Contains(c.Value)).ToList())
+            var soConsulta = await servicos.GetRequiredService<Dados.AppDbContext>().UtilizadoresRemotos.AnyAsync(r => r.UtilizadorId == utilizador.Id && r.SoConsulta);
+            foreach (var c in identidade.FindAll(c => c.Type == Permissoes.ClaimType
+                         && (Permissoes.BloqueadasRemoto.Contains(c.Value) || soConsulta && !Permissoes.DeConsulta.Contains(c.Value))).ToList())
                 identidade.RemoveClaim(c);
             identidade.AddClaim(new Claim(PedidoRemoto.Claim, "true"));
+            if (soConsulta)
+                identidade.AddClaim(new Claim(PedidoRemoto.ClaimSoConsulta, "true"));
         }
         return identidade;
     }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Grid3x3, KeyRound, Lock, Pencil, Plus, Power, Search, Unlock } from 'lucide-react'
+import { ArrowDown, ArrowUp, Grid3x3, KeyRound, Lock, Pencil, Plus, Power, Search, Smartphone, Unlock } from 'lucide-react'
 import { api, ErroApi, query } from '../../api/cliente'
 import { Alerta, Carregando, Confirmacao, Etiqueta, Paginacao, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -22,6 +22,7 @@ type Dialogo =
   | { tipo: 'repor'; utilizador: UtilizadorResumo }
   | { tipo: 'estado'; utilizador: UtilizadorResumo }
   | { tipo: 'pin'; utilizador: UtilizadorResumo }
+  | { tipo: 'telemovel'; utilizador: UtilizadorResumo }
   | null
 
 export function PaginaUtilizadores() {
@@ -176,6 +177,8 @@ export function PaginaUtilizadores() {
                           {u.bloqueadoAteUtc && <Etiqueta cor="vermelho">Bloqueado</Etiqueta>}
                           {u.deveAlterarPalavraPasse && <Etiqueta cor="amarelo">Palavra-passe temporária</Etiqueta>}
                           {u.ecraTactil ? <Etiqueta cor="azul">Ecrã táctil</Etiqueta> : u.temPin && <Etiqueta cor="cinza">Com código</Etiqueta>}
+                          {u.soConsultaRemoto && <Etiqueta cor="cinza">De fora só consulta</Etiqueta>}
+                          {u.codigoTelemovel && <Etiqueta cor="azul">Código do telemóvel</Etiqueta>}
                           {!!u.postos?.length && (
                             <Etiqueta cor="cinza">{u.postos.length === 1 ? `Só em ${terminais.find((t) => t.id === u.postos![0])?.nome ?? '1 posto'}` : `${u.postos.length} postos`}</Etiqueta>
                           )}
@@ -196,6 +199,12 @@ export function PaginaUtilizadores() {
                             onClick={() => setDialogo({ tipo: 'pin', utilizador: u })}>
                             <Grid3x3 className="h-4 w-4" />
                           </button>
+                          {u.codigoTelemovel && !eu?.remoto && (
+                            <button type="button" className="btn-icone" title="Retirar o código do telemóvel" aria-label={`Retirar o código do telemóvel de ${u.nomeCompleto}`}
+                              disabled={!podeGravar} onClick={() => setDialogo({ tipo: 'telemovel', utilizador: u })}>
+                              <Smartphone className="h-4 w-4" />
+                            </button>
+                          )}
                           {u.bloqueadoAteUtc && (
                             <button type="button" className="btn-icone" title="Desbloquear" aria-label={`Desbloquear ${u.nomeCompleto}`} disabled={!podeGravar || aProcessar}
                               onClick={() => void executar(() => api.post(`/api/utilizadores/${u.id}/desbloquear`), 'Conta desbloqueada.')}>
@@ -251,6 +260,26 @@ export function PaginaUtilizadores() {
           aoGuardar={async () => {
             setDialogo(null)
             await carregar()
+          }}
+        />
+      )}
+
+      {dialogo?.tipo === 'telemovel' && (
+        <Confirmacao
+          titulo="Retirar o código do telemóvel"
+          mensagem={
+            <>
+              Use quando <strong>{dialogo.utilizador.nomeCompleto}</strong> perdeu ou mudou de telemóvel. O código antigo e os de reserva deixam de servir;
+              para voltar a usá-lo, activa-o de novo dentro do restaurante, em Alterar palavra-passe.
+            </>
+          }
+          textoConfirmar="Retirar"
+          perigo
+          aProcessar={aProcessar}
+          aoCancelar={() => setDialogo(null)}
+          aoConfirmar={() => {
+            const u = dialogo.utilizador
+            void executar(() => api.post(`/api/utilizadores/${u.id}/retirar-codigo-telemovel`), 'Código do telemóvel retirado.')
           }}
         />
       )}

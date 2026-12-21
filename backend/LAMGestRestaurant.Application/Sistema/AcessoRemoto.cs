@@ -44,13 +44,14 @@ public sealed class ConfigAcessoRemoto
 }
 
 public sealed record AcessoRemotoDto(bool Activo, string? Endereco, bool TemToken, EstadoTunel Estado, string? Mensagem, DateTime? DesdeUtc,
-    bool ProgramaInstalado, IReadOnlyList<string> PermissoesBloqueadas);
+    bool ProgramaInstalado, IReadOnlyList<string> PermissoesBloqueadas, bool ExigirCodigo = false);
 
 /// <summary>
 /// <paramref name="Token"/>: null ou vazio = manter o guardado. <paramref name="Codigo"/>: código de acesso remoto enviado pela LAM Company
-/// (endereço e token num só texto); quando vem, substitui o endereço e o token.
+/// (endereço e token num só texto); quando vem, substitui o endereço e o token. <paramref name="ExigirCodigo"/>: só entra de fora quem tiver
+/// o código do telemóvel activo (null = não mexe; na primeira configuração fica ligado).
 /// </summary>
-public sealed record GuardarAcessoRemoto(bool Activo, string? Endereco, string? Token, string? Codigo = null);
+public sealed record GuardarAcessoRemoto(bool Activo, string? Endereco, string? Token, string? Codigo = null, bool? ExigirCodigo = null);
 
 /// <summary>Programa do túnel (cloudflared): onde está instalado neste servidor e como arrancá-lo.</summary>
 public interface IProgramaTunel
@@ -70,14 +71,15 @@ public interface IProcessoTunel : IDisposable
 /// <summary>Configurações → Acesso remoto (permissão configuracoes.gerir). O token do túnel fica cifrado e nunca é devolvido.</summary>
 public partial class ServicoAcessoRemoto(IAppDbContext db, IAuditoria auditoria, ICifraSegredos cifra, ConfigAcessoRemoto config, IProgramaTunel programa)
 {
-    public const string ChaveActivo = "acesso-remoto.activo", ChaveEndereco = "acesso-remoto.endereco", ChaveToken = "acesso-remoto.token";
+    public const string ChaveActivo = "acesso-remoto.activo", ChaveEndereco = "acesso-remoto.endereco", ChaveToken = "acesso-remoto.token",
+        ChaveExigirCodigo = "acesso-remoto.exigir-codigo";
 
     public async Task<AcessoRemotoDto> ObterAsync(CancellationToken ct = default)
     {
         var valores = await LerAsync(ct);
         var estado = config.Estado;
         return new AcessoRemotoDto(valores.Activo, valores.Endereco, valores.Token is not null, estado.Estado, estado.Mensagem, estado.DesdeUtc,
-            programa.Caminho() is not null, [.. Seguranca.Permissoes.BloqueadasRemoto.Order()]);
+            programa.Caminho() is not null, [.. Seguranca.Permissoes.BloqueadasRemoto.Order()], valores.ExigirCodigo ?? valores.Endereco is null);
     }
 
     public async Task<AcessoRemotoDto> GuardarAsync(GuardarAcessoRemoto dados, CancellationToken ct = default)
@@ -104,6 +106,13 @@ public partial class ServicoAcessoRemoto(IAppDbContext db, IAuditoria auditoria,
         await DefinirAsync(ChaveEndereco, endereco ?? "", "Endereço do acesso remoto", ct);
         if (token is not null)
             await DefinirAsync(ChaveToken, cifra.Cifrar(token), "Token do túnel do acesso remoto (cifrado)", ct);
+        // Restaurantes que já usavam o link antes desta opção: fica como estava, para ninguém ficar de fora sem aviso.
+        var exigir = dados.ExigirCodigo ?? anteriores.ExigirCodigo ?? anteriores.Endereco is null;
+        if (exigir != anteriores.ExigirCodigo)
+        {
+            await DefinirAsync(ChaveExigirCodigo, exigir ? "true" : "false", "Acesso remoto: só com o código do telemóvel", ct);
+            auditoria.Registar(exigir ? "acesso-remoto.exigir-codigo" : "acesso-remoto.dispensar-codigo", "Configuracao", ChaveExigirCodigo);
+        }
         auditoria.Registar(dados.Activo == anteriores.Activo ? "acesso-remoto.configurar" : dados.Activo ? "acesso-remoto.ligar" : "acesso-remoto.desligar",
             "Configuracao", ChaveActivo, new { dados.Activo, Endereco = endereco, TokenNovo = token is not null });
         await db.SaveChangesAsync(ct);
@@ -130,13 +139,14 @@ public partial class ServicoAcessoRemoto(IAppDbContext db, IAuditoria auditoria,
     /// <summary>Token decifrado, só para arrancar o túnel. Null se não houver ou não for possível decifrar.</summary>
     public async Task<string?> TokenAsync(CancellationToken ct = default) => (await LerAsync(ct)).Token is { } t ? cifra.Decifrar(t) : null;
 
-    private sealed record Valores(bool Activo, string? Endereco, string? Token);
+    private sealed record Valores(bool Activo, string? Endereco, string? Token, bool? ExigirCodigo);
 
     private async Task<Valores> LerAsync(CancellationToken ct)
     {
-        var lidos = await db.Configuracoes.AsNoTracking().Where(c => c.Chave == ChaveActivo || c.Chave == ChaveEndereco || c.Chave == ChaveToken)
+        var lidos = await db.Configuracoes.AsNoTracking().Where(c => c.Chave == ChaveActivo || c.Chave == ChaveEndereco || c.Chave == ChaveToken || c.Chave == ChaveExigirCodigo)
             .ToDictionaryAsync(c => c.Chave, c => c.Valor, ct);
-        return new Valores(lidos.GetValueOrDefault(ChaveActivo) == "true", Vazio(lidos.GetValueOrDefault(ChaveEndereco)), Vazio(lidos.GetValueOrDefault(ChaveToken)));
+        return new Valores(lidos.GetValueOrDefault(ChaveActivo) == "true", Vazio(lidos.GetValueOrDefault(ChaveEndereco)), Vazio(lidos.GetValueOrDefault(ChaveToken)),
+            lidos.TryGetValue(ChaveExigirCodigo, out var exigir) ? exigir == "true" : null);
     }
 
     private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;

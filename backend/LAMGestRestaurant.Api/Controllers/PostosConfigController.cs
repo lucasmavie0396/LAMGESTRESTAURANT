@@ -178,15 +178,7 @@ public class PostosConfigController(ServicoPostos postos, ServicoAparelhos apare
     {
         if (string.IsNullOrWhiteSpace(dados.Texto) || dados.Texto.Length > 500)
             throw new Application.Comum.RegraNegocioException("Texto do QR code inválido.");
-        var matriz = Infrastructure.Impressao.Qr.Matriz(dados.Texto);
-        var lado = matriz.Count;
-        var svg = new System.Text.StringBuilder(
-            $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {lado} {lado}\" shape-rendering=\"crispEdges\"><rect width=\"{lado}\" height=\"{lado}\" fill=\"#fff\"/><path fill=\"#000\" d=\"");
-        for (var y = 0; y < lado; y++)
-            for (var x = 0; x < lado; x++)
-                if (matriz[y][x]) svg.Append($"M{x} {y}h1v1h-1z");
-        svg.Append("\"/></svg>");
-        return Ok(new { svg = svg.ToString() });
+        return Ok(new { svg = QrSvg.Desenhar(dados.Texto) });
     }
 }
 

@@ -49,6 +49,8 @@ public class AppDbContext(
     public DbSet<Zona> Zonas => Set<Zona>();
     public DbSet<ZonaPosto> ZonasPostos => Set<ZonaPosto>();
     public DbSet<UtilizadorPosto> UtilizadoresPostos => Set<UtilizadorPosto>();
+    public DbSet<Domain.Sistema.UtilizadorRemoto> UtilizadoresRemotos => Set<Domain.Sistema.UtilizadorRemoto>();
+    public DbSet<Domain.Sistema.AparelhoRemoto> AparelhosRemotos => Set<Domain.Sistema.AparelhoRemoto>();
     public DbSet<Mesa> Mesas => Set<Mesa>();
     public DbSet<ElementoPlanta> ElementosPlanta => Set<ElementoPlanta>();
     public DbSet<Reserva> Reservas => Set<Reserva>();

@@ -16,6 +16,8 @@ public static class PedidoRemoto
     public const string CabecalhoIp = "Cf-Connecting-IP";
     /// <summary>Claim da sessão aberta pelo acesso remoto.</summary>
     public const string Claim = "acesso_remoto";
+    /// <summary>Claim de quem, de fora, só consulta: a API recusa todas as gravações desta sessão.</summary>
+    public const string ClaimSoConsulta = "so_consulta";
     private const string Item = "LAMGest.AcessoRemoto";
 
     public static bool EhRemoto(HttpContext ctx)

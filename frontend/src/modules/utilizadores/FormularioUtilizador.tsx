@@ -39,6 +39,7 @@ export function FormularioUtilizador({
   const { podeGravar } = useLigacao()
   const [erro, setErro] = useState<string | null>(null)
   const [postos, setPostos] = useState<number[]>(utilizador?.postos ?? [])
+  const [soConsultaRemoto, setSoConsultaRemoto] = useState(utilizador?.soConsultaRemoto ?? false)
   const { register, handleSubmit, formState, setError } = useForm<Dados>({
     // Na edição não há nome de utilizador nem palavra-passe; o esquema base chega.
     resolver: zodResolver(edicao ? (esquemaBase as unknown as typeof esquemaNovo) : esquemaNovo),
@@ -54,10 +55,10 @@ export function FormularioUtilizador({
     setErro(null)
     try {
       if (utilizador) {
-        await api.put(`/api/utilizadores/${utilizador.id}`, { nomeCompleto: d.nomeCompleto, perfis: d.perfis, postos })
+        await api.put(`/api/utilizadores/${utilizador.id}`, { nomeCompleto: d.nomeCompleto, perfis: d.perfis, postos, soConsultaRemoto })
         avisos.sucesso('Utilizador actualizado.')
       } else {
-        await api.post('/api/utilizadores', { ...d, postos })
+        await api.post('/api/utilizadores', { ...d, postos, soConsultaRemoto })
         avisos.sucesso('Utilizador criado. Comunique-lhe a palavra-passe temporária.')
       }
       aoGuardar()
@@ -139,6 +140,16 @@ export function FormularioUtilizador({
             </div>
           </fieldset>
         )}
+        <fieldset>
+          <legend className="rotulo">Fora do restaurante (acesso remoto)</legend>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm hover:bg-slate-50">
+            <input type="checkbox" className="h-4 w-4" checked={soConsultaRemoto} onChange={(e) => setSoConsultaRemoto(e.target.checked)} />
+            Só consulta
+          </label>
+          <p className="mt-1 text-xs text-slate-500">
+            De fora vê os ecrãs e os relatórios a que tem acesso, mas não grava nada. No restaurante mantém as permissões do seu perfil.
+          </p>
+        </fieldset>
       </form>
     </Modal>
   )

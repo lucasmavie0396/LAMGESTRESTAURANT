@@ -90,12 +90,23 @@ function FormularioPalavraPasse({ aoEntrar, aoUsarTactil }: { aoEntrar: (s: Sess
   const podeGravar = estado === 'ligado'
   const [erro, setErro] = useState<string | null>(null)
   const { register, handleSubmit, formState } = useForm<Dados>({ resolver: zodResolver(esquema) })
+  // De fora do restaurante, com a palavra-passe certa, o servidor pede o código do telemóvel (ou um de reserva).
+  const [pedeCodigo, setPedeCodigo] = useState(false)
+  const [codigo, setCodigo] = useState('')
+  const [comReserva, setComReserva] = useState(false)
 
   const submeter = handleSubmit(async (dados) => {
     setErro(null)
     try {
-      aoEntrar(await entrar(dados.nomeUtilizador, dados.palavraPasse))
+      aoEntrar(await entrar(dados.nomeUtilizador, dados.palavraPasse, pedeCodigo ? codigo.trim() : undefined))
     } catch (e) {
+      if (e instanceof ErroApi && e.tipo === 'codigo-telemovel') {
+        setCodigo('')
+        if (!pedeCodigo) {
+          setPedeCodigo(true)
+          return
+        }
+      }
       setErro(e instanceof ErroApi ? e.message : 'Não foi possível iniciar sessão.')
     }
   })
@@ -130,7 +141,20 @@ function FormularioPalavraPasse({ aoEntrar, aoUsarTactil }: { aoEntrar: (s: Sess
           />
           <ErroCampo mensagem={formState.errors.palavraPasse?.message} />
         </div>
-        <button type="submit" className="btn-primario w-full" disabled={formState.isSubmitting || !podeGravar}>
+        {pedeCodigo && (
+          <div>
+            <label htmlFor="codigoTelemovel" className="rotulo">{comReserva ? 'Código de reserva' : 'Código do telemóvel'}</label>
+            <input key={String(comReserva)} id="codigoTelemovel" autoFocus autoComplete="one-time-code" inputMode={comReserva ? 'text' : 'numeric'} maxLength={comReserva ? 20 : 7}
+              className="campo tracking-widest" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+            <p className="mt-1 text-xs text-slate-500">
+              {comReserva ? 'Um dos códigos que guardou quando activou o telemóvel. Cada um serve uma vez.' : 'Abra a app de autenticação e escreva o código de 6 algarismos do LAMGest.'}
+            </p>
+            <button type="button" className="mt-1 text-xs font-medium text-primaria-700 underline" onClick={() => { setComReserva((r) => !r); setCodigo('') }}>
+              {comReserva ? 'Usar o código do telemóvel' : 'Não tem o telemóvel? Usar um código de reserva'}
+            </button>
+          </div>
+        )}
+        <button type="submit" className="btn-primario w-full" disabled={formState.isSubmitting || !podeGravar || (pedeCodigo && !codigo.trim())}>
           {formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
           Entrar
         </button>

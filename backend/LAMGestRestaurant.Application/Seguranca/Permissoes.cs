@@ -102,6 +102,14 @@ public static class Permissoes
         CozinhaActualizar, CartoesGerir, CartoesCliente,
     };
 
+    /// <summary>As únicas que valem de fora para quem está em «só consulta»: ver e tirar relatórios (além disso, a API recusa qualquer gravação).</summary>
+    public static readonly IReadOnlySet<string> DeConsulta = new HashSet<string>
+    {
+        DashboardVer, ProdutosVer, MesasVer, CozinhaVer, CaixaVerTodas, StockVer, ComprasVer, ClientesVer, ClientesNotasSaude,
+        FuncionariosVer, FuncionariosDadosPessoais, AssiduidadeVer, CartoesVer, FacturacaoVer,
+        RelatoriosVendas, RelatoriosFinanceiros, RelatoriosStock, AuditoriaVer, LojasMudar, AcessoRemoto,
+    };
+
     /// <summary>Todas as permissões com descrição para o ecrã de gestão de perfis.</summary>
     public static readonly IReadOnlyDictionary<string, string> Todas = new Dictionary<string, string>
     {

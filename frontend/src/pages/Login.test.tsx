@@ -43,6 +43,27 @@ describe('ecrã de entrada', () => {
     localStorage.clear()
   })
 
+  it('de fora pede o código do telemóvel depois da palavra-passe e envia-o', async () => {
+    const pedidos = desenharLogin({
+      'POST /api/auth/login': (p: { corpo: unknown }) => ((p.corpo as { codigo?: string }).codigo === '123456' ? sessao
+        : new RespostaHttp(403, { type: 'codigo-telemovel', title: 'Código do telemóvel', detail: 'Escreva o código da app do telemóvel.' })),
+    })
+    await preencher('dono', 'segredo1')
+    const campo = await screen.findByLabelText('Código do telemóvel')
+    expect(screen.queryByText('Escreva o código da app do telemóvel.')).not.toBeInTheDocument() // ainda não é um erro
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeDisabled()
+    fireEvent.change(campo, { target: { value: '000000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByText('Escreva o código da app do telemóvel.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /código de reserva/ }))
+    expect(screen.getByLabelText('Código de reserva')).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: 'Usar o código do telemóvel' }))
+    fireEvent.change(screen.getByLabelText('Código do telemóvel'), { target: { value: '123456' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByText('Página inicial')).toBeInTheDocument()
+    expect(pedidos.filter((p) => p.url === '/api/auth/login')).toHaveLength(3)
+  })
+
   it('a foto de fundo escolhida em Configurações aparece atrás do quadro de entrada; sem foto fica o fundo azul', async () => {
     const id = 'a'.repeat(32)
     desenharLogin({ 'GET /api/entrada/aparencia': { fundo: `/api/entrada/fundo/${id}` } })

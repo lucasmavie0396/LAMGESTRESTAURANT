@@ -57,10 +57,11 @@ public class ServicoUtilizadores(
                                          select new { ur.UserId, r.Name }).ToListAsync(ct);
 
         var postos = await db.UtilizadoresPostos.AsNoTracking().Where(p => ids.Contains(p.UtilizadorId)).ToListAsync(ct);
+        var remotos = await db.UtilizadoresRemotos.AsNoTracking().Where(r => ids.Contains(r.UtilizadorId)).ToDictionaryAsync(r => r.UtilizadorId, ct);
         var agora = relogio.GetUtcNow();
         var itens = pagUtilizadores.Select(u => Resumo(u,
             perfisPorUtilizador.Where(x => x.UserId == u.Id).Select(x => x.Name!).Order().ToList(),
-            [.. postos.Where(p => p.UtilizadorId == u.Id).Select(p => p.TerminalId).Order()], agora)).ToList();
+            [.. postos.Where(p => p.UtilizadorId == u.Id).Select(p => p.TerminalId).Order()], remotos.GetValueOrDefault(u.Id), agora)).ToList();
         return new Pagina<UtilizadorResumo>(itens, total, pagina, tamanho);
     }
 
@@ -68,7 +69,8 @@ public class ServicoUtilizadores(
     {
         var u = await Encontrar(id);
         return Resumo(u, [.. (await utilizadores.GetRolesAsync(u)).Order()],
-            await db.UtilizadoresPostos.Where(p => p.UtilizadorId == id).Select(p => p.TerminalId).Order().ToListAsync(), relogio.GetUtcNow());
+            await db.UtilizadoresPostos.Where(p => p.UtilizadorId == id).Select(p => p.TerminalId).Order().ToListAsync(),
+            await db.UtilizadoresRemotos.AsNoTracking().FirstOrDefaultAsync(r => r.UtilizadorId == id), relogio.GetUtcNow());
     }
 
     public async Task<UtilizadorResumo> CriarAsync(CriarUtilizador dados)
@@ -88,6 +90,7 @@ public class ServicoUtilizadores(
         Verificar(await utilizadores.AddToRolesAsync(u, dados.Perfis.Distinct()));
 
         await DefinirPostosAsync(u, dados.Postos);
+        await DefinirSoConsultaAsync(u, dados.SoConsultaRemoto);
         auditoria.Registar("utilizador.criar", "Utilizador", u.Id, new { u.UserName, Perfis = dados.Perfis });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
@@ -116,6 +119,7 @@ public class ServicoUtilizadores(
             Verificar(await utilizadores.UpdateSecurityStampAsync(u));
 
         await DefinirPostosAsync(u, dados.Postos);
+        await DefinirSoConsultaAsync(u, dados.SoConsultaRemoto);
         auditoria.Registar("utilizador.editar", "Utilizador", u.Id, new { PerfisRemovidos = remover, PerfisAdicionados = adicionar });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
@@ -168,6 +172,17 @@ public class ServicoUtilizadores(
         Verificar(await utilizadores.ResetAccessFailedCountAsync(u));
         auditoria.Registar("utilizador.desbloquear", "Utilizador", u.Id, new { u.UserName });
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>Pelo acesso remoto só consulta (null = não mexe). Numa sessão já aberta de fora, vale no prazo de 1 minuto.</summary>
+    private async Task DefinirSoConsultaAsync(Utilizador u, bool? soConsulta)
+    {
+        var r = await db.UtilizadoresRemotos.FirstOrDefaultAsync(x => x.UtilizadorId == u.Id);
+        if (soConsulta is not { } novo || novo == (r?.SoConsulta ?? false))
+            return;
+        r ??= db.UtilizadoresRemotos.Add(new Domain.Sistema.UtilizadorRemoto { UtilizadorId = u.Id }).Entity;
+        r.SoConsulta = novo;
+        auditoria.Registar("utilizador.so-consulta-remoto", "Utilizador", u.Id, new { u.UserName, SoConsulta = novo });
     }
 
     // ---------- Postos ----------
@@ -346,10 +361,12 @@ public class ServicoUtilizadores(
             throw new RegraNegocioException($"Permissão desconhecida: {string.Join(", ", desconhecidas)}.");
     }
 
-    private static UtilizadorResumo Resumo(Utilizador u, IReadOnlyList<string> perfisUtilizador, IReadOnlyList<int> postos, DateTimeOffset agora) => new(
+    private static UtilizadorResumo Resumo(Utilizador u, IReadOnlyList<string> perfisUtilizador, IReadOnlyList<int> postos,
+        Domain.Sistema.UtilizadorRemoto? remoto, DateTimeOffset agora) => new(
         u.Id, u.UserName!, u.NomeCompleto, u.Activo, u.DeveAlterarPalavraPasse,
         u.LockoutEnd > agora ? u.LockoutEnd.Value.UtcDateTime : null,
-        u.UltimoLoginUtc, perfisUtilizador, u.PinHash is not null, u.EcraTactil, postos);
+        u.UltimoLoginUtc, perfisUtilizador, u.PinHash is not null, u.EcraTactil, postos,
+        remoto?.SoConsulta ?? false, remoto?.SegredoCifrado is not null);
 
     private static void Verificar(IdentityResult resultado)
     {
