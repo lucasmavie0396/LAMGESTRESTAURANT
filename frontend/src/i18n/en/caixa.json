@@ -102,7 +102,6 @@
   "Reembolsos (estornos)": "Refunds (reversals)",
   "Registe cada computador (caixa, cozinha, gerência…) com um número de posto. No instalador do computador indica-se esse número: o atalho criado já abre o sistema associado ao posto. Também pode escolher o posto manualmente no ecrã Caixa. Com o": "Register each computer (register, kitchen, management…) with a station number. That number is entered in the computer's installer: the shortcut created already opens the system linked to the station. You can also choose the station manually on the Register screen. With the",
   "Relatório de fecho de caixa": "Register closing report",
-  "Resolva primeiro:": "First resolve:",
   "Resumo por caixa": "Summary by register",
   "Saída de caixa": "Cash out",
   "Saída registada.": "Outflow recorded.",
@@ -123,7 +122,14 @@
   "Valor contado": "Counted amount",
   "Vendas brutas": "Gross sales",
   "Vendas líquidas": "Net sales",
-  "Vendas por meio de pagamento": "Sales by means of payment"
+  "Vendas por meio de pagamento": "Sales by means of payment",
+  "Receba primeiro as contas em aberto:": "First settle the open bills:",
+  "Caixas ainda abertos": "Registers still open",
+  "Os caixas fecham-se aqui depois de recebidas as contas em aberto.": "The registers are closed here once the open bills are settled.",
+  "Conte e feche cada caixa aqui. Depois pode fechar o dia.": "Count and close each register here. Then you can close the day.",
+  "Fechar este caixa": "Close this register",
+  "Tem de ser fechado por": "Must be closed by",
+  "ou pelo gerente": "or by the manager"
  },
  "modelos": {
   "· Último fecho: {0} ({1})": "· Last closing: {0} ({1})",
@@ -139,6 +145,7 @@
   "Fecho do dia {0} · {1}": "Day closing {0} · {1}",
   "Indique o valor contado em: {0}.": "Enter the counted amount in: {0}.",
   "Retirar a chave do agente de impressão do posto {0}? As impressoras ligadas a este posto deixam de imprimir até voltar a instalar o agente.": "Remove the print agent key of station {0}? The printers connected to this station stop printing until the agent is reinstalled.",
-  "Valor contado em {0}": "Counted amount in {0}"
+  "Valor contado em {0}": "Counted amount in {0}",
+  "Fechar caixa · {0} ({1})": "Close register · {0} ({1})"
  }
 }

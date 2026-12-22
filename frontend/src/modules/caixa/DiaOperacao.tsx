@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Ban, CalendarCheck, CalendarX, Loader2, Printer } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Ban, CalendarCheck, CalendarX, Loader2, Lock, Printer } from 'lucide-react'
 import { api, ErroApi } from '../../api/cliente'
 import { DialogoImprimir } from '../../components/DialogoImprimir'
 import { Alerta, Carregando, Confirmacao, Etiqueta, Modal, Paginacao, Vazio } from '../../components/ui'
@@ -16,6 +16,7 @@ import { avisosAbrirDia } from '../../utils/relogio'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista, obterTodasPaginas } from '../../utils/exportarLista'
 import { COLUNAS_DIAS } from '../../utils/colunasListas'
+import { FecharCaixaModal } from './FecharCaixaModal'
 
 const NOMES_MOVIMENTO: Record<TipoMovimentoCaixa, string> = {
   Entrada: 'Entradas (recargas, recebimentos, reforços)',
@@ -43,9 +44,9 @@ export function BotaoImprimirDia({ diaId, texto = 'Imprimir' }: { diaId: number;
 
 /**
  * Barra do dia de operação no topo do menu Caixa: estado do dia e botões «Abrir Dia» / «Fechar Dia» (permissão caixa.dia).
- * `aoMudar` recarrega o estado (o caixa deste terminal depende do dia aberto).
+ * `aoMudar` recarrega o estado (o caixa deste terminal depende do dia aberto); `aoFecharCaixa`: um caixa foi fechado em «Fechar Dia».
  */
-export function PainelDia({ estado, aoMudar }: { estado: EstadoDiaOperacao; aoMudar: () => void }) {
+export function PainelDia({ estado, aoMudar, aoFecharCaixa }: { estado: EstadoDiaOperacao; aoMudar: () => void; aoFecharCaixa?: () => void }) {
   const { tem } = useSessao()
   const { podeGravar } = useLigacao()
   const [dialogo, setDialogo] = useState<'abrir' | 'fechar' | 'anular' | null>(null)
@@ -112,7 +113,7 @@ export function PainelDia({ estado, aoMudar }: { estado: EstadoDiaOperacao; aoMu
         aoFechar={() => setDialogo(null)} aoAbrir={() => { setDialogo(null); aoMudar() }} />}
       {dialogo === 'anular' && dia && <AnularDiaModal dia={dia} aoFechar={() => setDialogo(null)} aoAnular={() => { setDialogo(null); aoMudar() }} />}
       {dialogo === 'fechar' && dia && (
-        <FecharDiaModal dia={dia} aoFechar={() => { setDialogo(null); aoMudar() }}
+        <FecharDiaModal dia={dia} aoFechar={() => { setDialogo(null); aoMudar() }} aoFecharCaixa={() => { aoFecharCaixa?.(); aoMudar() }}
           aoFecharDia={(r) => { setDialogo(null); setFechado(r); aoMudar() }} />
       )}
       {fechado && (
@@ -336,7 +337,13 @@ function AbrirDiaModal({ hoje, agoraUtc, fimDiaComercial, ultimoDia, aoFechar, a
   )
 }
 
-function FecharDiaModal({ dia, aoFechar, aoFecharDia }: { dia: DiaOperacao; aoFechar: () => void; aoFecharDia: (r: ResumoDia) => void }) {
+/**
+ * «Fechar Dia»: com mesas por receber fica sempre bloqueado. Sem elas, os caixas ainda abertos contam-se e fecham-se aqui, um a um, e só
+ * depois se confirma o fecho do dia. O servidor volta a verificar tudo ao confirmar.
+ */
+function FecharDiaModal({ dia, aoFechar, aoFecharCaixa, aoFecharDia }: {
+  dia: DiaOperacao; aoFechar: () => void; aoFecharCaixa: () => void; aoFecharDia: (r: ResumoDia) => void
+}) {
   const avisos = useAvisos()
   const { podeGravar } = useLigacao()
   const resumo = useDados(() => api.get<ResumoDia>(`/api/caixa/dias/${dia.id}/resumo`), [dia.id])
@@ -344,7 +351,33 @@ function FecharDiaModal({ dia, aoFechar, aoFecharDia }: { dia: DiaOperacao; aoFe
   const [erro, setErro] = useState<string | null>(null)
   const [confirmar, setConfirmar] = useState(false)
   const [aFechar, setAFechar] = useState(false)
+  const [sessao, setSessao] = useState<SessaoCaixa | null>(null)
+  const [aAbrir, setAAbrir] = useState<number | null>(null)
   const pendencias = resumo.dados?.pendencias ?? []
+  const contas = resumo.dados?.pedidosAbertos?.filter((p) => p.impede) ?? []
+  const abertos = resumo.dados?.caixas.filter((c) => c.aberta) ?? []
+
+  // Enquanto houver mesas ou caixas por fechar, acompanha o que os outros postos vão recebendo e fechando.
+  const { recarregar } = resumo
+  const porResolver = pendencias.length > 0
+  useEffect(() => {
+    if (!porResolver) return
+    const relogio = setInterval(() => void recarregar(), 15_000)
+    return () => clearInterval(relogio)
+  }, [porResolver, recarregar])
+
+  const contar = async (id: number) => {
+    setErro(null)
+    setAAbrir(id)
+    try {
+      setSessao(await api.get<SessaoCaixa>(`/api/caixa/sessoes/${id}`))
+    } catch (e) {
+      setErro(mensagemErro(e))
+      void recarregar()
+    } finally {
+      setAAbrir(null)
+    }
+  }
 
   const fechar = async () => {
     setAFechar(true)
@@ -356,10 +389,18 @@ function FecharDiaModal({ dia, aoFechar, aoFecharDia }: { dia: DiaOperacao; aoFe
     } catch (e) {
       setConfirmar(false)
       setErro(e instanceof ErroApi && e.estado === 409 ? `${e.message} Feche esta janela e volte a tentar.` : mensagemErro(e))
+      void recarregar() // ex.: abriram uma mesa entretanto
     } finally {
       setAFechar(false)
     }
   }
+
+  if (sessao)
+    return (
+      <FecharCaixaModal sessao={sessao} titulo={`Fechar caixa · ${sessao.terminal} (${sessao.abertaPor})`}
+        aoFechar={() => { setSessao(null); void recarregar() }}
+        aoFecharSessao={() => { setSessao(null); void recarregar(); aoFecharCaixa() }} />
+    )
 
   return (
     <>
@@ -375,14 +416,41 @@ function FecharDiaModal({ dia, aoFechar, aoFecharDia }: { dia: DiaOperacao; aoFe
           {erro && <Alerta tipo="erro">{erro}</Alerta>}
           {resumo.erro && <Alerta tipo="erro">{resumo.erro}</Alerta>}
           {!resumo.dados && !resumo.erro && <Carregando />}
-          {pendencias.length > 0 && (
+          {contas.length > 0 && (
             <Alerta tipo="aviso" titulo="Ainda não pode fechar o dia">
-              Resolva primeiro: {pendencias.join('; ')}.
+              Receba primeiro as contas em aberto: {contas.map((c) => c.local).join(', ')}.
             </Alerta>
+          )}
+          {abertos.length > 0 && (
+            <div className="space-y-2">
+              <Alerta tipo="aviso" titulo="Caixas ainda abertos">
+                {contas.length > 0 ? 'Os caixas fecham-se aqui depois de recebidas as contas em aberto.' : 'Conte e feche cada caixa aqui. Depois pode fechar o dia.'}
+              </Alerta>
+              <table className="w-full text-sm" aria-label="Caixas ainda abertos">
+                <thead className="bg-slate-50 text-left text-slate-600">
+                  <tr><th className="px-3 py-1.5">Caixa</th><th className="px-3 py-1.5">Aberto por</th><th className="px-3 py-1.5">Desde</th><th className="px-3 py-1.5"><span className="sr-only">Acções</span></th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {abertos.map((c) => (
+                    <tr key={c.sessaoId}>
+                      <td className="px-3 py-1.5 font-medium">{c.terminal}</td><td className="px-3 py-1.5">{c.operador}</td>
+                      <td className="px-3 py-1.5 tabular-nums">{formatarDataHora(c.abertaEmUtc)}</td>
+                      <td className="px-3 py-1.5 text-right">
+                        {c.podeFechar ? (
+                          <button type="button" className="btn-secundario" disabled={!podeGravar || contas.length > 0 || aAbrir !== null} onClick={() => void contar(c.sessaoId)}>
+                            {aAbrir === c.sessaoId ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />} Fechar este caixa
+                          </button>
+                        ) : <span className="text-slate-600">Tem de ser fechado por {c.operador} ou pelo gerente</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {resumo.dados && resumo.dados.controlo.pedidosEmAberto > 0 && (
             <div className="space-y-2">
-              {!pendencias.some((p) => p.startsWith('conta ')) && (
+              {contas.length === 0 && (
                 <Alerta tipo="aviso">Há {resumo.dados.controlo.pedidosEmAberto} conta(s) em aberto. Se fechar o dia, transitam para o dia seguinte e saem listadas no fecho.</Alerta>
               )}
               {(resumo.dados.pedidosAbertos?.length ?? 0) > 0 && (

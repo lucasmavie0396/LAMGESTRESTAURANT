@@ -397,6 +397,11 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
     })
   }
 
+  // Fica um caixa aberto, que se fecha dentro da janela «Fechar Dia».
+  const nomeCaixa = `Caixa Fecho ${Date.now() % 100000}`
+  const terminalFecho = await criar<{ id: number }>(page.request, '/api/terminais', { nome: nomeCaixa, descricao: null })
+  await criar(page.request, '/api/caixa/sessoes', { terminalId: terminalFecho.id, fundoInicial: 100, observacoes: null })
+
   // Com uma mesa aberta o dia não fecha: o botão fica bloqueado e a janela diz qual é a conta. Depois cancelam-se todas as mesas abertas.
   const zona = await criar<{ id: number }>(page.request, '/api/zonas', { nome: `Zona Fecho ${Date.now() % 100000}`, ordem: 9 })
   const mesa = await criar<{ id: number; nome: string }>(page.request, '/api/mesas', { nome: `FD${Date.now() % 10000}`, zonaId: zona.id, capacidade: 4, rowVersion: null })
@@ -411,6 +416,7 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
   const fechar = page.getByRole('dialog', { name: /^Fechar Dia/ })
   await expect(fechar.getByRole('status').filter({ hasText: 'Ainda não pode fechar o dia' })).toContainText(`Mesa ${mesa.nome}`)
   await expect(fechar.getByRole('button', { name: 'Fechar Dia' })).toBeDisabled()
+  await expect(fechar.getByRole('button', { name: 'Fechar este caixa' })).toBeDisabled()
   await page.screenshot({ path: test.info().outputPath('fechar-dia-com-mesa.png') })
   await fechar.getByRole('button', { name: 'Cancelar' }).click()
   const contas = await (await page.request.get('/api/pedidos?estado=Aberto&tipo=Mesa&tamanho=200')).json() as { itens: { id: number }[] }
@@ -422,6 +428,18 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
   await page.getByRole('button', { name: 'Fechar Dia' }).click()
   await expect(fechar.getByTestId('resumo-dia')).toContainText('Ponto de situação')
   await expect(fechar.getByText('Resumo por caixa')).toBeVisible()
+  // Sem mesas: o caixa aberto conta-se e fecha-se aqui, e só depois o dia pode fechar.
+  await expect(fechar.getByRole('button', { name: 'Fechar Dia' })).toBeDisabled()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/fd-1-caixa-aberto.png` })
+  await fechar.getByRole('table', { name: 'Caixas ainda abertos' }).getByRole('row', { name: new RegExp(nomeCaixa) }).getByRole('button', { name: 'Fechar este caixa' }).click()
+  const contagem = page.getByRole('dialog', { name: new RegExp(`^Fechar caixa · ${nomeCaixa}`) })
+  await contagem.getByLabel('Valor contado em Dinheiro').fill('100')
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/fd-2-contagem.png` })
+  await contagem.getByRole('button', { name: 'Fechar caixa' }).click()
+  await page.getByRole('button', { name: 'Confirmar fecho', exact: true }).click()
+  await expect(fechar.getByRole('button', { name: 'Fechar Dia' })).toBeEnabled()
+  await expect(fechar.getByRole('table', { name: 'Caixas ainda abertos' })).toBeHidden()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/fd-3-pronto.png` })
   await fechar.getByRole('button', { name: 'Fechar Dia' }).click()
   await page.getByRole('button', { name: 'Confirmar fecho do dia' }).click()
   const fecho = page.getByRole('dialog', { name: /^Fecho do dia .+ · FD-/ })

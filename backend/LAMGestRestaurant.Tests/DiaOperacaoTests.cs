@@ -85,6 +85,8 @@ public class DiaOperacaoTests(AplicacaoTeste app)
             var ponto = await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo");
             Assert.Equal((2, 2, 1, 961m, (decimal?)null), (ponto.Caixas.Count, ponto.Pendencias.Count, ponto.Pedidos, ponto.VendasLiquidas, ponto.Diferenca));
 
+            Assert.All(ponto.Caixas, x => Assert.True(x.PodeFechar)); // o administrador fecha os dois na janela «Fechar Dia»
+
             var versaoGerente = (await c.Gerente.Obter<SessaoCaixaDto>($"/api/caixa/sessoes/{c.Sessao.Id}")).RowVersion;
             await c.Gerente.Post($"/api/caixa/sessoes/{c.Sessao.Id}/fechar", new FecharCaixa([new ContagemMetodo(dinheiro, 1961m)], null, versaoGerente)).Esperar(HttpStatusCode.OK);
             await caixa.Post($"/api/caixa/sessoes/{sessaoCaixa.Id}/fechar", new FecharCaixa([new ContagemMetodo(dinheiro, 190m)], "Faltam 10", sessaoCaixa.RowVersion)).Esperar(HttpStatusCode.OK);
@@ -102,6 +104,7 @@ public class DiaOperacaoTests(AplicacaoTeste app)
             var mesa = await c.AbrirMesaAsync(c.Gerente, c.Mesa2, (c.Bebida, 1));
             Assert.Contains($"conta {mesa.Numero}", await RecusaAsync());
             Assert.Contains($"Mesa {c.Mesa2.Nome}", Assert.Single((await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo")).Pendencias));
+            Assert.True((await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo")).PedidosAbertos!.Single(p => p.Numero == mesa.Numero).Impede);
             await c.Gerente.Post($"/api/pedidos/{mesa.Id}/cancelar", new { motivo = "Cliente desistiu", rowVersion = mesa.RowVersion }).Esperar(HttpStatusCode.OK);
 
             // Pedido sem mesa: com a opção desligada também impede; ligada, o dia fecha e o pedido transita.
@@ -120,7 +123,8 @@ public class DiaOperacaoTests(AplicacaoTeste app)
             var versao = (await admin.Obter<EstadoDiaDto>($"{Url}/estado")).Aberto!.RowVersion;
             var r = await (await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia("Tudo conferido", versao)).Esperar(HttpStatusCode.OK)).Ler<ResumoDia>();
             Assert.Contains(r.PedidosAbertos!, p => p.Numero == aberta.Numero && p.Total == aberta.Total);
-            Assert.DoesNotContain(r.PedidosAbertos!, p => p.Local.StartsWith("Mesa "));
+            Assert.DoesNotContain(r.PedidosAbertos!, p => p.Local.StartsWith("Mesa ") || p.Impede);
+            Assert.DoesNotContain(r.Caixas, x => x.PodeFechar);
             var documento = await admin.Obter<DocumentoImpressao>($"/api/relatorios/documento?tipo=FechoDia&diaId={dia.Id}");
             Assert.Contains(documento.Linhas, l => l.Faixa && l.Texto == "Contas transitadas para o dia seguinte");
             Assert.StartsWith("FD-", r.Numero);

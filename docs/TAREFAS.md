@@ -1145,3 +1145,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] A opção «Permitir fechar o dia com contas abertas» passou a valer só para pedidos sem mesa (take away, entregas); mesma chave, sem migração
 - [x] Com «Exigir "Abrir Dia"» ligado, sem dia aberto (por abrir ou já fechado) não se abrem mesas nem outros pedidos, nem se juntam produtos (`DiaVenda`); receber contas não muda. O POS mostra a razão e actualiza-se de minuto a minuto
 - [x] Testes: `DiaOperacaoTests`, `DiaAtrasoReaberturaTests` e E2E em `03-gestao.spec.ts`; traduções inglesas
+
+## Fechar os caixas abertos dentro de «Fechar Dia» (22/12/2026)
+- [x] Sem mesas por receber, a janela «Fechar Dia» lista os caixas ainda abertos e cada um conta-se e fecha-se ali («Fechar este caixa»), com a contagem cega e a impressão do fecho normal; só depois se fecha o dia. Nenhum caixa fecha sem contagem
+- [x] Com mesas por receber (ou pedidos sem mesa, se a opção os impedir de transitar) nem os caixas nem o dia se fecham nessa janela. Actualiza-se de 15 em 15 segundos e o servidor volta a verificar ao confirmar
+- [x] Mesmas permissões do fecho de caixa: sem elas, a janela diz quem o deve fechar. Sem migração
+- [x] Testes: `DiaOperacaoTests`, `DiaOperacao.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas

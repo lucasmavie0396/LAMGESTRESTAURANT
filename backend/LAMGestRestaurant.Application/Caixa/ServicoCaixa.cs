@@ -356,8 +356,10 @@ public class ServicoCaixa(
     internal Task<bool> PorPostoAsync() => config.BoolAsync(Domain.Sistema.ChavesConfiguracao.SessaoPorPosto);
 
     /// <summary>Quem abriu, quem tem caixa.ver-todas, ou qualquer operador quando o caixa é por posto.</summary>
-    internal async Task<bool> PodeOperarAsync(SessaoCaixa sessao) =>
-        sessao.UtilizadorAberturaId == actual.Id || actual.TemPermissao(Permissoes.CaixaVerTodas) || await PorPostoAsync();
+    internal Task<bool> PodeOperarAsync(SessaoCaixa sessao) => PodeOperarAsync(sessao.UtilizadorAberturaId);
+
+    internal async Task<bool> PodeOperarAsync(int utilizadorAberturaId) =>
+        utilizadorAberturaId == actual.Id || actual.TemPermissao(Permissoes.CaixaVerTodas) || await PorPostoAsync();
 
     private async Task GarantirAcessoAsync(SessaoCaixa sessao)
     {

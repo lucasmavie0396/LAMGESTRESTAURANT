@@ -47,10 +47,11 @@ public record EstadoDiaDto(bool Exigir, DiaOperacaoDto? Aberto, DiaOperacaoDto? 
 
 /// <summary>
 /// Um caixa (sessão) do dia. <see cref="Recebido"/>: pagamentos válidos (todos os métodos). Esperado, contado e diferença
-/// (todos os métodos, como no fecho de caixa) só existem depois de o caixa fechar.
+/// (todos os métodos, como no fecho de caixa) só existem depois de o caixa fechar. <see cref="PodeFechar"/>: caixa aberto que o utilizador
+/// actual pode contar e fechar a partir da janela «Fechar Dia» (mesmas regras do fecho de caixa).
 /// </summary>
 public record CaixaDoDia(int SessaoId, string Terminal, string Operador, DateTime AbertaEmUtc, DateTime? FechadaEmUtc, bool Aberta,
-    int Pedidos, decimal Recebido, decimal Fundo, decimal? Esperado, decimal? Contado, decimal? Diferenca);
+    int Pedidos, decimal Recebido, decimal Fundo, decimal? Esperado, decimal? Contado, decimal? Diferenca, bool PodeFechar = false);
 
 /// <summary>Pagamentos de um método: um valor por caixa (pela ordem de <see cref="ResumoDia.Caixas"/>) e o total.</summary>
 public record MetodoDoDia(string Metodo, IReadOnlyList<decimal> PorCaixa, decimal Total);
@@ -96,8 +97,8 @@ public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Esta
 /// <summary>Consumo interno de um dia: fora das vendas e do caixa.</summary>
 public record ConsumoInternoDia(int Pedidos, decimal Valor, decimal Custo, IReadOnlyList<Relatorios.LinhaConsumo> PorTipo);
 
-/// <summary>Conta ainda aberta no momento do resumo/fecho do dia.</summary>
-public record PedidoAbertoDoDia(int PedidoId, string Numero, string Local, string? Responsavel, decimal Total, decimal Pago);
+/// <summary>Conta ainda aberta no momento do resumo/fecho do dia. <see cref="Impede"/>: tem de ser recebida (ou cancelada) antes de fechar o dia.</summary>
+public record PedidoAbertoDoDia(int PedidoId, string Numero, string Local, string? Responsavel, decimal Total, decimal Pago, bool Impede = false);
 
 /// <summary>
 /// Dia de operação (menu Caixa): «Abrir Dia» liberta a abertura dos caixas (se <see cref="ChavesConfiguracao.ExigirDiaAberto"/>);
@@ -469,6 +470,12 @@ public class ServicoDia(
             .Concat(dia.UtilizadorFechoId is int uf ? [uf] : [])
             .Concat(validos.Where(p => p.Gorjeta > 0 && p.Empregado is null).Select(p => p.Responsavel)).Distinct(), ct);
 
+        HashSet<int> podeFechar = [];
+        if (actual.TemPermissao(Seguranca.Permissoes.CaixaOperar))
+            foreach (var s in sessoes.Where(s => s.Estado == EstadoSessaoCaixa.Aberta))
+                if (await caixa.PodeOperarAsync(s.UtilizadorAberturaId))
+                    podeFechar.Add(s.Id);
+
         var caixas = sessoes.Select(s =>
         {
             var f = fecho.GetValueOrDefault(s.Id);
@@ -476,7 +483,7 @@ public class ServicoDia(
             var daSessao = validos.Where(p => p.SessaoCaixaId == s.Id).ToList();
             return new CaixaDoDia(s.Id, s.Terminal, nomes.GetValueOrDefault(s.UtilizadorAberturaId, "?"), s.AbertaEmUtc, s.FechadaEmUtc, aberta,
                 daSessao.Select(p => p.PedidoId).Distinct().Count(), daSessao.Sum(p => p.Valor), s.FundoInicial,
-                aberta ? null : f?.Esperado ?? 0m, aberta ? null : f?.Contado ?? 0m, aberta ? null : f?.Diferenca ?? 0m);
+                aberta ? null : f?.Esperado ?? 0m, aberta ? null : f?.Contado ?? 0m, aberta ? null : f?.Diferenca ?? 0m, podeFechar.Contains(s.Id));
         }).ToList();
 
         var metodos = validos.GroupBy(p => new { p.MetodoPagamentoId, p.Metodo, p.Ordem }).OrderBy(g => g.Key.Ordem)
@@ -494,7 +501,7 @@ public class ServicoDia(
             .ToList();
 
         var listaAbertos = abertos.Select(p => new PedidoAbertoDoDia(p.Id, p.Numero, Impressao.ComposicaoImpressao.DescreverTipo(p.Tipo, p.Mesa),
-            (p.UtilizadorResponsavelId ?? p.CriadoPorId) is int r ? nomes.GetValueOrDefault(r) : null, p.Total, p.TotalPago)).ToList();
+            (p.UtilizadorResponsavelId ?? p.CriadoPorId) is int r ? nomes.GetValueOrDefault(r) : null, p.Total, p.TotalPago, impedem.Contains(p.Id))).ToList();
         var semDinheiro = new[] { Cartoes.ServicoCartoes.CodigoMetodo, Facturacao.ServicoDocumentos.CodigoFacturaCredito };
         var recebido = validos.Where(p => !semDinheiro.Contains(p.Codigo)).Sum(p => p.Valor);
         // Gorjetas: as dos pedidos estornados foram devolvidas ao cliente (no reembolso) e não contam.

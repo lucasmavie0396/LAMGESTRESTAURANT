@@ -21,6 +21,78 @@ const sessao = {
   porMetodo: [{ metodoPagamentoId: 1, metodo: 'Dinheiro', contar: true }, { metodoPagamentoId: 2, metodo: 'M-Pesa', contar: false }],
 }
 
+const resumo = (caixas: object[], pedidosAbertos: object[]) => ({
+  diaId: 5, numero: null, data: '2026-12-17', estado: 'Aberto', abertoPor: 'Rui', abertoEmUtc: '2026-12-17T06:00:00Z', fechadoPor: null, fechadoEmUtc: null,
+  observacoes: null, pedidos: 0, vendasBrutas: 0, descontos: 0, taxasEntrega: 0, vendasLiquidas: 0, impostos: 0, ticketMedio: 0, totalRecebido: 0, totalEntrado: 0,
+  totalSaido: 0, diferenca: null, caixas, metodos: [], movimentos: [], categorias: [],
+  controlo: { descontos: 0, valorDescontos: 0, itensAnulados: 0, valorItensAnulados: 0, estornos: 0, valorEstornos: 0, pagamentosAnulados: 0, valorPagamentosAnulados: 0, pedidosEmAberto: pedidosAbertos.length },
+  pendencias: [...pedidosAbertos.map(() => 'conta'), ...caixas.filter((c) => (c as { aberta: boolean }).aberta).map(() => 'caixa')], pedidosAbertos,
+})
+const caixaDia = (sessaoId: number, terminal: string, operador: string, podeFechar: boolean, aberta = true) => ({
+  sessaoId, terminal, operador, abertaEmUtc: '2026-12-17T06:30:00Z', fechadaEmUtc: null, aberta, pedidos: 0, recebido: 0, fundo: 0,
+  esperado: aberta ? null : 0, contado: aberta ? null : 0, diferenca: aberta ? null : 0, podeFechar,
+})
+
+describe('Fechar Dia com caixas abertos', () => {
+  const comDia: EstadoDiaOperacao = { ...estado, caixasEmAtraso: [], aberto: {
+    id: 5, data: '2026-12-17', estado: 'Aberto', numero: null, abertoPor: 'Rui', abertoEmUtc: '2026-12-17T06:00:00Z', fechadoPor: null, fechadoEmUtc: null,
+    caixas: 2, caixasAbertos: 2, rowVersion: 'AAAA' } }
+  afterEach(() => {
+    cleanup()
+    permissoes.lista.clear()
+    vi.unstubAllGlobals()
+  })
+  const abrir = async () => {
+    permissoes.lista.add('caixa.dia')
+    const aoFecharCaixa = vi.fn()
+    desenhar(<AvisosProvider><PainelDia estado={comDia} aoMudar={() => undefined} aoFecharCaixa={aoFecharCaixa} /></AvisosProvider>)
+    const botao = screen.getByRole('button', { name: 'Fechar Dia' })
+    await vi.waitFor(() => expect(botao).toBeEnabled())
+    fireEvent.click(botao)
+    return { janela: await screen.findByRole('dialog'), aoFecharCaixa }
+  }
+
+  it('com uma mesa por receber, nem o dia nem os caixas se fecham', async () => {
+    servidorFalso({ 'GET /api/caixa/dias/5/resumo': resumo([caixaDia(4, 'CAIXA', 'Ana', true)],
+      [{ pedidoId: 1, numero: 'P-1', local: 'Mesa 7', responsavel: 'Ana', total: 500, pago: 0, impede: true }]) })
+    const { janela } = await abrir()
+    expect(await within(janela).findByText(/Receba primeiro as contas em aberto: Mesa 7/)).toBeInTheDocument()
+    expect(within(janela).getByRole('button', { name: 'Fechar este caixa' })).toBeDisabled()
+    expect(within(janela).getByRole('button', { name: 'Fechar Dia' })).toBeDisabled()
+  })
+
+  it('conta e fecha o caixa na própria janela e depois deixa fechar o dia', async () => {
+    let fechado = false
+    const { pedidos } = servidorFalso({
+      'GET /api/caixa/dias/5/resumo': () => resumo([caixaDia(4, 'CAIXA', 'Ana', !fechado, !fechado)], []),
+      'GET /api/caixa/sessoes/4': sessao,
+      'POST /api/caixa/sessoes/4/fechar': () => { fechado = true; return { ...sessao, estado: 'Fechada' } },
+    })
+    const { janela, aoFecharCaixa } = await abrir()
+    fireEvent.click(await within(janela).findByRole('button', { name: 'Fechar este caixa' }))
+    const contagem = await screen.findByRole('dialog', { name: 'Fechar caixa · CAIXA (Ana)' })
+    fireEvent.click(within(contagem).getByRole('button', { name: 'Fechar caixa' }))
+    expect(await within(contagem).findByText(/Indique o valor contado em: Dinheiro/)).toBeInTheDocument() // nunca fecha sem contar
+    fireEvent.change(within(contagem).getByLabelText('Valor contado em Dinheiro'), { target: { value: '900' } })
+    fireEvent.click(within(contagem).getByRole('button', { name: 'Fechar caixa' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar fecho' }))
+
+    const dia = await screen.findByRole('dialog', { name: 'Fechar Dia 17/12/2026' })
+    await vi.waitFor(() => expect(within(dia).getByRole('button', { name: 'Fechar Dia' })).toBeEnabled())
+    expect(within(dia).queryByRole('table', { name: 'Caixas ainda abertos' })).not.toBeInTheDocument()
+    expect(aoFecharCaixa).toHaveBeenCalledOnce()
+    expect(pedidos.find((p) => p.metodo === 'POST')!.corpo).toMatchObject({ contagens: [{ metodoPagamentoId: 1, valorContado: 900 }], rowVersion: 'BBBB' })
+  })
+
+  it('sem permissão sobre o caixa de outro, diz quem o deve fechar', async () => {
+    servidorFalso({ 'GET /api/caixa/dias/5/resumo': resumo([caixaDia(4, 'CAIXA', 'Ana', false)], []) })
+    const { janela } = await abrir()
+    expect(await within(janela).findByText(/Tem de ser fechado por Ana ou pelo gerente/)).toBeInTheDocument()
+    expect(within(janela).queryByRole('button', { name: 'Fechar este caixa' })).not.toBeInTheDocument()
+    expect(within(janela).getByRole('button', { name: 'Fechar Dia' })).toBeDisabled()
+  })
+})
+
 describe('menu Caixa: caixa esquecido aberto desde um dia anterior', () => {
   afterEach(() => {
     cleanup()

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, Loader2, Lock, MonitorSmartphone, Printer, Unlock } from 'lucide-react'
 import { api, ErroApi } from '../../api/cliente'
 import { DialogoImprimir } from '../../components/DialogoImprimir'
-import { Alerta, Carregando, Confirmacao, Etiqueta, Modal, Paginacao, Vazio } from '../../components/ui'
+import { Alerta, Carregando, Etiqueta, Modal, Paginacao, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { useSessao } from '../../contexts/SessaoContext'
@@ -11,11 +11,11 @@ import type { EstadoDiaOperacao, MetodoPagamento, Pagina, SessaoCaixa, SessaoCai
 import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
 import { P } from '../../utils/permissoes'
 import { guardarTerminalLocal, lerTerminalLocal } from '../../utils/terminalLocal'
+import { FecharCaixaModal } from './FecharCaixaModal'
 import { GestaoTerminais } from './GestaoTerminais'
 import { ResumoSessao } from './ResumoSessao'
 import { HistoricoDias, PainelDia } from './DiaOperacao'
 import { naoCredito } from '../../utils/metodos'
-import { imprimirFechoAutomatico } from '../../utils/fechoAutomatico'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista, obterTodasPaginas } from '../../utils/exportarLista'
 import { COLUNAS_SESSOES_CAIXA } from '../../utils/colunasListas'
@@ -33,7 +33,7 @@ export function PaginaCaixa() {
   const { tem } = useSessao()
   const [separador, setSeparador] = useState<'actual' | 'historico' | 'dias'>(tem(P.caixaOperar) || tem(P.caixaVerTodas) ? 'actual' : 'dias')
   const [gerirTerminais, setGerirTerminais] = useState(false)
-  // Muda ao fechar a gestão de terminais, para recarregar a lista de terminais do ecrã.
+  // Muda ao fechar a gestão de terminais ou um caixa em «Fechar Dia», para recarregar a lista de terminais do ecrã.
   const [versaoTerminais, setVersaoTerminais] = useState(0)
   // Dia de operação: «Abrir Dia» liberta a abertura dos caixas; «Fechar Dia» junta todos os caixas num fecho.
   const dia = useDados(() => api.get<EstadoDiaOperacao>('/api/caixa/dias/estado'), [])
@@ -51,7 +51,8 @@ export function PaginaCaixa() {
         )}
       </div>
       {dia.erro && <Alerta tipo="erro">{dia.erro}</Alerta>}
-      {dia.dados && <PainelDia estado={dia.dados} aoMudar={() => void dia.recarregar()} />}
+      {dia.dados && <PainelDia estado={dia.dados} aoMudar={() => void dia.recarregar()}
+        aoFecharCaixa={() => setVersaoTerminais((v) => v + 1)} />}
       <div className="flex gap-1 border-b border-slate-200 print:hidden" role="tablist">
         {separadores.map((s) => (
           <button key={s} type="button" role="tab" aria-selected={separador === s} onClick={() => setSeparador(s)}
@@ -220,7 +221,7 @@ function CaixaActual({ diaFechado, aoMudarCaixa }: { diaFechado: boolean; aoMuda
             />
           )}
           {dialogo === 'fechar' && (
-            <FecharModal
+            <FecharCaixaModal
               sessao={estado.sessao}
               aoFechar={() => setDialogo(null)}
               aoFecharSessao={(s) => {
@@ -361,107 +362,6 @@ function MovimentoModal({ sessao, tipo, aoFechar, aoGuardar }: {
         </div>
       </div>
     </Modal>
-  )
-}
-
-function FecharModal({ sessao, aoFechar, aoFecharSessao }: { sessao: SessaoCaixa; aoFechar: () => void; aoFecharSessao: (s: SessaoCaixa) => void }) {
-  const { podeGravar } = useLigacao()
-  const avisos = useAvisos()
-  // Fecho cego: o servidor diz o que contar, mas não quanto devia haver.
-  const linhas = sessao.porMetodo.filter((m) => m.contar)
-  const [contagens, setContagens] = useState<Record<number, string>>({})
-  const [observacoes, setObservacoes] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
-  const [confirmar, setConfirmar] = useState(false)
-  const [aFechar, setAFechar] = useState(false)
-
-  const valorContado = (id: number) => (contagens[id] === undefined || contagens[id] === '' ? null : Number(contagens[id]))
-  const emFalta = linhas.filter((l) => valorContado(l.metodoPagamentoId) === null)
-  const invalidos = linhas.filter((l) => {
-    const v = valorContado(l.metodoPagamentoId)
-    return v !== null && (!Number.isFinite(v) || v < 0)
-  })
-
-  const pedirConfirmacao = () => {
-    if (emFalta.length > 0) return setErro(`Indique o valor contado em: ${emFalta.map((l) => l.metodo).join(', ')}.`)
-    if (invalidos.length > 0) return setErro('Há valores contados inválidos.')
-    setErro(null)
-    setConfirmar(true)
-  }
-
-  const fechar = async () => {
-    setAFechar(true)
-    try {
-      const s = await api.post<SessaoCaixa>(`/api/caixa/sessoes/${sessao.id}/fechar`, {
-        contagens: linhas.map((l) => ({ metodoPagamentoId: l.metodoPagamentoId, valorContado: valorContado(l.metodoPagamentoId) ?? 0 })),
-        observacoes: observacoes || null,
-        rowVersion: sessao.rowVersion,
-      })
-      avisos.sucesso('Caixa fechado.')
-      void imprimirFechoAutomatico({ sessaoId: s.id }, avisos, 80)
-      aoFecharSessao(s)
-    } catch (e) {
-      setConfirmar(false)
-      setErro(e instanceof ErroApi && e.estado === 409 ? `${e.message} Feche esta janela para ver os valores actualizados.` : mensagemErro(e))
-    } finally {
-      setAFechar(false)
-    }
-  }
-
-  return (
-    <>
-      <Modal titulo="Fechar caixa" aoFechar={aoFechar} largura="max-w-2xl"
-        rodape={<>
-          <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>
-          <button type="button" className="btn-perigo" onClick={pedirConfirmacao} disabled={!podeGravar}>Fechar caixa</button>
-        </>}>
-        <div className="space-y-4">
-          {erro && <Alerta tipo="erro">{erro}</Alerta>}
-          <p className="text-sm text-slate-600">
-            Conte o dinheiro e os comprovativos de cada método e introduza o que contou. O valor esperado e as diferenças só aparecem
-            depois de confirmar o fecho, no relatório; os valores contados não podem ser alterados depois.
-          </p>
-          <table className="w-full text-sm">
-            <thead className="text-left text-slate-600">
-              <tr>
-                <th scope="col" className="py-2">Método</th>
-                <th scope="col" className="py-2 text-right">Valor contado</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {linhas.map((l) => (
-                <tr key={l.metodoPagamentoId} className="border-t border-slate-100">
-                  <td className="py-2 font-medium">{l.metodo}</td>
-                  <td className="py-2 pl-4">
-                    <input type="number" inputMode="decimal" min={0} step="0.01" className="campo text-right" aria-label={`Valor contado em ${l.metodo}`}
-                      value={contagens[l.metodoPagamentoId] ?? ''} onChange={(e) => setContagens((c) => ({ ...c, [l.metodoPagamentoId]: e.target.value }))} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div>
-            <label htmlFor="obsFecho" className="rotulo">Observações (ex.: justificação de diferenças)</label>
-            <textarea id="obsFecho" rows={2} className="campo py-2" maxLength={1000} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} />
-          </div>
-        </div>
-      </Modal>
-      {confirmar && (
-        <Confirmacao
-          titulo="Confirmar fecho de caixa"
-          mensagem={<>
-            A sessão será fechada com os valores contados:{' '}
-            <strong>{linhas.map((l) => `${l.metodo} ${formatarMoeda(valorContado(l.metodoPagamentoId) ?? 0)}`).join(' · ')}</strong>.
-            Esta operação não pode ser desfeita; a seguir aparece o relatório com o valor esperado e as diferenças.
-          </>}
-          textoConfirmar="Confirmar fecho"
-          perigo
-          aProcessar={aFechar}
-          aoCancelar={() => setConfirmar(false)}
-          aoConfirmar={() => void fechar()}
-        />
-      )}
-    </>
   )
 }
 

@@ -190,6 +190,8 @@ export interface EstadoVendaDia { bloqueio: string | null; hoje: string }
 export interface CaixaDoDia {
   sessaoId: number; terminal: string; operador: string; abertaEmUtc: string; fechadaEmUtc: string | null; aberta: boolean
   pedidos: number; recebido: number; fundo: number; esperado: number | null; contado: number | null; diferenca: number | null
+  /** Caixa aberto que o utilizador pode contar e fechar a partir de «Fechar Dia». */
+  podeFechar?: boolean
 }
 export interface ResumoDia {
   diaId: number; numero: string | null; data: string; estado: EstadoDia; abertoPor: string; abertoEmUtc: string; fechadoPor: string | null
@@ -205,7 +207,7 @@ export interface ResumoDia {
   }
   pendencias: string[]
   /** Contas ainda abertas (no fecho, só as sem mesa podem transitar para o dia seguinte). */
-  pedidosAbertos?: { pedidoId: number; numero: string; local: string; responsavel: string | null; total: number; pago: number }[] | null
+  pedidosAbertos?: { pedidoId: number; numero: string; local: string; responsavel: string | null; total: number; pago: number; /** Tem de ser recebida antes de fechar o dia. */ impede?: boolean }[] | null
   /** Vendas por posto e por zona: só vêm com as opções do fecho ligadas (Documentos e POS). */
   porPosto?: { rotulo: string; valor: number; quantidade: number }[] | null
   /** Gorjetas do dia (não são vendas) e por empregado (a entregar). */
