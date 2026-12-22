@@ -95,9 +95,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Não foi possível dar acesso ao SQL Server (a
 
 Write-Host '== Firewall'
 $regra = "LAMGest Restaurant (TCP $Porta)"
-# Sem internet o Windows classifica a rede como publica: a regra vale em todos os perfis, mas so para a rede local.
+# Sem internet o Windows classifica a rede como publica: a regra vale em todos os perfis, mas so para redes locais (tambem as que ficam atras de outro router).
 Remove-NetFirewallRule -DisplayName $regra -ErrorAction SilentlyContinue
-New-NetFirewallRule -DisplayName $regra -Direction Inbound -Protocol TCP -LocalPort $Porta -Profile Any -RemoteAddress LocalSubnet -Action Allow | Out-Null
+New-NetFirewallRule -DisplayName $regra -Direction Inbound -Protocol TCP -LocalPort $Porta -Profile Any -RemoteAddress LocalSubnet, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 -Action Allow | Out-Null
 
 Write-Host '== Arranque'
 Start-Service $NomeServico

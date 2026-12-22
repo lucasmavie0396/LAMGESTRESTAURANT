@@ -469,7 +469,9 @@ public sealed class InstalacaoServidor(OpcoesServidor o, IProgress<string> progr
     /// as VPN dos tablets fora do restaurante: Tailscale (100.64.0.0/10) e, se estiver instalada neste servidor, Radmin VPN
     /// (26.0.0.0/8, endereços que a Radmin usa só dentro da sua rede). Nunca para a internet.
     /// </summary>
-    internal static string RemotosFirewall(bool radmin) => radmin ? "localsubnet,100.64.0.0/10,26.0.0.0/8" : "localsubnet,100.64.0.0/10";
+    /// <remarks>As gamas privadas deixam entrar os tablets de um Wi-Fi atrás de outro router do estabelecimento, que não é «localsubnet».</remarks>
+    internal static string RemotosFirewall(bool radmin) =>
+        "localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10" + (radmin ? ",26.0.0.0/8" : "");
 
     /// <summary>Placa «Radmin VPN» neste computador (instalada, ligada ou não).</summary>
     internal static bool TemRadmin() =>

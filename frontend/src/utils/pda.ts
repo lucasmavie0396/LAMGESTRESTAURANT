@@ -154,6 +154,20 @@ export function enderecoPreferido(enderecos: string[], ipPosto: string | null): 
   return enderecos.find((e) => servidor(e) === ipPosto) ?? enderecos.find((e) => rede(servidor(e)) === rede(ipPosto)) ?? enderecos[0]
 }
 
+/** Endereço do servidor com o nome da placa de rede («Wi-Fi · http://…»), para se escolher a rede certa quando há várias. */
+export function rotuloEndereco(endereco: string, redes: { nome: string; endereco: string }[] = []): string {
+  const ip = endereco.replace(/^https?:\/\//, '').replace(/[:/].*$/, '')
+  const rede = redes.find((r) => r.endereco.split(', ').includes(ip))
+  return rede ? `${rede.nome} · ${endereco}` : endereco
+}
+
+/** Rede dos tablets escrita à mão: aceita o IP de um tablet (192.168.50.23) ou a rede (192.168.50.0/24). Vazio se não for nenhum dos dois. */
+export function redeEscrita(texto: string): string {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(texto.trim())
+  if (!m || m.slice(1, 5).some((n) => Number(n) > 255)) return ''
+  return !m[5] || m[5] === '24' ? `${[m[1], m[2], m[3]].map(Number).join('.')}.0/24` : texto.trim()
+}
+
 /** A app do PDA consegue ler códigos com a câmara? */
 export const temCamara = () => typeof pda()?.lerCodigo === 'function'
 

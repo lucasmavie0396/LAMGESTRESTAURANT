@@ -67,7 +67,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
     private static Dictionary<string, Func<string, string?>> CriarValidadores()
     {
         var validadores = ValidadoresBase();
-        foreach (var chave in new[] { ChavesConfiguracao.FechoImprimeProdutos, ChavesConfiguracao.FechoContagemCega, ChavesConfiguracao.FechoAutomatico, ChavesConfiguracao.ExigirDiaAberto, ChavesConfiguracao.FecharDiaComContasAbertas, ChavesConfiguracao.SessaoPorPosto, ChavesConfiguracao.FechoPorPosto, ChavesConfiguracao.FechoPorZona, ChavesConfiguracao.Logotipo80mm, ChavesConfiguracao.ContaDadosFactura, ChavesConfiguracao.PublicidadeProvedor, ChavesConfiguracao.PosCodigoBarras, ChavesConfiguracao.PosMostrarStock, ChavesConfiguracao.PosEnviarAoSair, ChavesConfiguracao.BalancaEtiquetas, ChavesConfiguracao.QrConta, ChavesConfiguracao.QrVendaDinheiro, ChavesConfiguracao.QrFactura }.Concat(ChavesConfiguracao.ModosPos))
+        foreach (var chave in new[] { ChavesConfiguracao.FechoImprimeProdutos, ChavesConfiguracao.FechoContagemCega, ChavesConfiguracao.FechoAutomatico, ChavesConfiguracao.ExigirDiaAberto, ChavesConfiguracao.FecharDiaComContasAbertas, ChavesConfiguracao.SessaoPorPosto, ChavesConfiguracao.FechoPorPosto, ChavesConfiguracao.FechoPorZona, ChavesConfiguracao.Logotipo80mm, ChavesConfiguracao.ContaDadosFactura, ChavesConfiguracao.PublicidadeProvedor, ChavesConfiguracao.PosCodigoBarras, ChavesConfiguracao.PosMostrarStock, ChavesConfiguracao.PosEnviarAoSair, ChavesConfiguracao.BalancaEtiquetas, ChavesConfiguracao.QrConta, ChavesConfiguracao.QrVendaDinheiro, ChavesConfiguracao.QrFactura, ChavesConfiguracao.RedeTabletsPorRouter }.Concat(ChavesConfiguracao.ModosPos))
             validadores[chave] = v => v is "true" or "false" ? null : "Use true ou false.";
         validadores[ChavesConfiguracao.EtiquetaLargura] = v => Decimal(v, Impressao.ServicoEtiquetas.LarguraMinima) && Impressao.ServicoEtiquetas.Mm(v) <= Impressao.ServicoEtiquetas.LarguraMaxima
             ? null : "A largura da etiqueta é de 20 a 150 mm.";
@@ -76,7 +76,7 @@ public class ServicoConfiguracoes(IAppDbContext db, IAuditoria auditoria, TimePr
         validadores[ChavesConfiguracao.EtiquetaCampos] = Impressao.ServicoEtiquetas.ValidarCampos;
         validadores[ChavesConfiguracao.EnderecoExternoTablets] = ValidarEnderecoExterno;
         validadores[ChavesConfiguracao.RedeTablets] = v => v.Length == 0 || Caixa.RedeLocal.LerRede(v) is not null
-            ? null : "Escolha uma das redes do servidor (ex.: 192.168.50.0/24) ou Automática.";
+            ? null : "Rede dos tablets inválida: escolha uma das redes do servidor ou indique uma rede local (ex.: 192.168.50.0/24).";
         validadores[ChavesConfiguracao.LojaCor] = v => System.Text.RegularExpressions.Regex.IsMatch(v, "^#[0-9a-fA-F]{6}$") ? null : "Cor inválida (use #rrggbb).";
         validadores[ChavesConfiguracao.PosNomeClienteMesa] = v => ChavesConfiguracao.ModosNomeClienteMesa.Contains(v) ? null : "Use nao, opcional ou obrigatorio.";
         validadores[ChavesConfiguracao.PosSugestoesComentario] = v => Texto(v, 1000) ?? (Sugestoes(v).Any(s => s.Length > 60) ? "Cada sugestão tem no máximo 60 caracteres." : null);

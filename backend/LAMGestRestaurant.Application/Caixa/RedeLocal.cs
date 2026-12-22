@@ -26,8 +26,6 @@ public sealed record Subrede(IPAddress Endereco, IPAddress Mascara)
 /// </summary>
 public static class RedeLocal
 {
-    private static readonly IPAddress Mascara24 = IPAddress.Parse("255.255.255.0");
-
     private static IPAddress Normalizar(IPAddress ip) => ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
 
     /// <summary>10.x, 172.16-31.x ou 192.168.x: endereços que só existem na rede local.</summary>
@@ -61,22 +59,20 @@ public static class RedeLocal
 
     /// <summary>
     /// Verifica de onde vem o registo do tablet. Com uma rede escolhida para os tablets (<paramref name="redeTablets"/>), só conta essa: os postos
-    /// podem estar noutra (postos por cabo, tablets por Wi-Fi). Sem escolha, tem de estar numa rede do servidor e, se o endereço do posto for conhecido,
-    /// na mesma rede desse posto. Devolve o motivo da recusa, ou null. Sem endereço do tablet (ou na própria máquina) não há o que verificar.
+    /// podem estar noutra (postos por cabo, tablets por Wi-Fi). Com <paramref name="porRouter"/> essa rede fica atrás de um router e o servidor não tem
+    /// placa nela: aceitam-se também as redes do servidor, porque um router com NAT mostra o endereço dele em vez do do tablet. Sem escolha, serve qualquer
+    /// rede do servidor (o posto pode estar no cabo e o tablet no Wi-Fi). Devolve o motivo da recusa, ou null. Sem endereço do tablet (ou na própria
+    /// máquina) não há o que verificar.
     /// </summary>
-    public static string? ErroEmparelhamento(IPAddress? tablet, string? enderecoPosto, string nomePosto, IReadOnlyList<Subrede> subredes, string? redeTablets = null)
+    public static string? ErroEmparelhamento(IPAddress? tablet, IReadOnlyList<Subrede> subredes, string? redeTablets = null, bool porRouter = false)
     {
         if (tablet is null || IPAddress.IsLoopback(tablet)) return null;
         var ip = Normalizar(tablet);
         if (ip.AddressFamily != AddressFamily.InterNetwork) return null;
         if (LerRede(redeTablets) is { } escolhida)
-            return escolhida.Contains(ip) ? null : $"O tablet tem de estar ligado à rede dos tablets ({escolhida}), escolhida em Configurações → Postos.";
-        if (!subredes.Any(s => s.Contem(ip)))
-            return "O tablet tem de estar ligado à mesma rede local do servidor.";
-        if (!IPAddress.TryParse(enderecoPosto, out var posto) || IPAddress.IsLoopback(posto)) return null;
-        posto = Normalizar(posto);
-        if (posto.AddressFamily != AddressFamily.InterNetwork) return null;
-        var mascara = subredes.FirstOrDefault(s => s.Contem(posto))?.Mascara ?? Mascara24;
-        return MesmaRede(posto, ip, mascara) ? null : $"O tablet tem de estar na mesma rede do posto {nomePosto} ({posto}).";
+            return escolhida.Contains(ip) || (porRouter && subredes.Any(s => s.Contem(ip))) ? null
+                : $"Este tablet está noutra rede (IP {ip}). Tem de estar ligado à rede dos tablets ({escolhida}), escolhida em Configurações → Postos.";
+        return subredes.Any(s => s.Contem(ip)) ? null
+            : $"Este tablet está numa rede que não é a do servidor (IP {ip}). Se o Wi-Fi dos tablets for de outro router, indique essa rede em Configurações → Postos → Rede dos tablets.";
     }
 }

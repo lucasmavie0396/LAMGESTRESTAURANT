@@ -67,11 +67,21 @@ O próprio servidor já é o posto 1 (criado pelo Setup do servidor, abre por `l
 
 ### Duas redes: postos por cabo e tablets por Wi-Fi
 O servidor pode estar em duas redes com gamas diferentes (ex.: cabo `192.168.1.x` e Wi-Fi `192.168.50.x`) e responde nas duas. Se o Wi-Fi falhar, só param os tablets.
-1. **Ligue o servidor às duas redes** (uma placa em cada), com **IP fixo** nas duas e **gateway só numa** (a que tem internet). Se o Wi-Fi for outra gama atrás de um router e o servidor não tiver placa nela, a firewall e o emparelhamento recusam os tablets.
+1. **Ligue o servidor às duas redes** (uma placa em cada), com **IP fixo** nas duas e **gateway só numa** (a que tem internet). Se o servidor só tiver o cabo, veja «Wi-Fi atrás de outro router», abaixo.
 2. **Corra o Setup do servidor com as duas ligadas**: o certificado HTTPS cobre os endereços activos nesse momento. Se ligar a segunda rede depois, volte a correr o Setup.
 3. **Postos:** indique o IP do cabo (ex.: `192.168.1.10`), não o nome do servidor, que o Windows pode resolver para o endereço do Wi-Fi.
-4. **Tablets:** em **Configurações → Postos → Rede dos tablets** (só aparece com mais do que uma rede), escolha a do Wi-Fi. O QR do posto e o da instalação da app passam a usar o endereço dessa rede, e só se emparelham tablets que estejam nela. Em **Automática**, o tablet tem de estar na mesma rede do posto.
+4. **Tablets:** em **Configurações → Postos → Rede dos tablets**, escolha a do Wi-Fi. O QR do posto e o da instalação da app passam a usar o endereço dessa rede, e só se emparelham tablets que estejam nela. Em **Automática** serve qualquer rede do servidor, mas confirme ao gerar o código que o endereço escolhido é o da rede dos tablets.
 5. **Tablets já emparelhados** guardam o endereço antigo: para mudarem de rede, gere um código novo no posto e leia o QR outra vez.
+
+**Wi-Fi atrás de outro router (o servidor só tem o cabo).** Os tablets usam o endereço do servidor na rede dos postos e é o router que os leva até lá:
+1. Corra o Setup desta versão no servidor: a regra da firewall passa a aceitar as redes privadas (10.x, 172.16–31.x e 192.168.x); antes só aceitava as redes em que o servidor está ligado. A internet continua recusada.
+2. Em **Rede dos tablets**, escolha «Outra rede, atrás de um router» e escreva o IP de um tablet (ex.: `192.168.50.23`). Gere o código no posto e leia o QR.
+3. Router ligado pela porta **WAN** à rede do cabo: normalmente funciona sem mais nada (o servidor vê o IP do router). Se o router não fizer NAT, o servidor precisa de saber o caminho de volta: uma rota no router principal para a rede dos tablets, ou no servidor `route -p add 192.168.50.0 mask 255.255.255.0 IP-DO-ROUTER-NA-REDE-DO-CABO`.
+4. A rede dos tablets não pode ser «de convidados» nem ter isolamento de clientes: bloqueiam o servidor.
+
+**Tablet que não liga: onde está a falha.** No Chrome do tablet abra `http://IP-DO-SERVIDOR:8080/api/saude`, com o IP que está no QR.
+- **Não abre:** a falha é da rede (endereço da rede errada, isolamento do Wi-Fi, router sem rota ou firewall). No servidor, corra `verificar-instalacao.ps1`, que mostra as redes, os gateways e a regra da firewall.
+- **Abre, mas a app recusa:** a mensagem da app diz o IP do tablet visto pelo servidor; confirme a **Rede dos tablets**.
 
 ## 6. Verificação final
 Siga a lista [PRODUCAO.md](PRODUCAO.md) antes de usar com dinheiro real. Comece por correr, como administrador, a verificação automática (só lê, não altera nada) no servidor e em cada posto:

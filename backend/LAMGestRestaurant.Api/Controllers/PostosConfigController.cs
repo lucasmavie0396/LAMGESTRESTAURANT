@@ -9,18 +9,20 @@ namespace LAMGestRestaurant.Api.Controllers;
 
 /// <summary>Endereços do servidor na rede local, para os tablets se ligarem.</summary>
 /// <summary>
-/// <see cref="Enderecos"/>: só os da rede escolhida para os tablets, se houver uma (vazio se essa rede estiver desligada).
+/// <see cref="Enderecos"/>: só os da rede escolhida para os tablets, se houver uma (vazio se essa rede estiver desligada; todos se ficar atrás de um router).
 /// <see cref="EnderecosVpn"/>: endereços deste servidor numa VPN privada (Tailscale), para o acesso dos tablets fora do restaurante.
 /// <see cref="Redes"/>: redes locais do servidor que se podem escolher; <see cref="RedeTablets"/>: a escolhida (null = automática).
+/// <see cref="PorRouter"/>: a escolhida fica atrás de um router e o servidor não está ligado a ela.
 /// </summary>
 public sealed record RedeServidor(IReadOnlyList<string> Enderecos, int Porta, IReadOnlyList<string>? EnderecosVpn = null,
-    IReadOnlyList<RedeLocalServidor>? Redes = null, string? RedeTablets = null);
+    IReadOnlyList<RedeLocalServidor>? Redes = null, string? RedeTablets = null, bool PorRouter = false);
 
 /// <summary>Uma rede local do servidor: CIDR, nome da placa no Windows, endereço(s) do servidor nela e se é sem fios.</summary>
 public sealed record RedeLocalServidor(string Rede, string Nome, string Endereco, bool SemFios);
 
 /// <summary>APK da app de venda no servidor (<see cref="Disponivel"/>) e os endereços completos de descarga, em HTTP.</summary>
-public sealed record AppVendaServidor(bool Disponivel, long? Tamanho, DateTime? ActualizadaEmUtc, IReadOnlyList<string> Enderecos, string? RedeTablets = null);
+public sealed record AppVendaServidor(bool Disponivel, long? Tamanho, DateTime? ActualizadaEmUtc, IReadOnlyList<string> Enderecos, string? RedeTablets = null,
+    IReadOnlyList<RedeLocalServidor>? Redes = null);
 
 /// <summary>Configurações → Postos: estado de todos os postos e escolha do posto de ligação dos tablets.</summary>
 [ApiController]
@@ -82,11 +84,11 @@ public class PostosConfigController(ServicoPostos postos, ServicoAparelhos apare
     [HttpGet("rede")]
     public async Task<RedeServidor> Rede()
     {
-        var escolhida = await RedeTabletsAsync();
+        var (escolhida, porRouter) = await RedeTabletsAsync();
         var porta = PortaActual();
         var esquema = HttpContext.Request.Scheme;
         var vpn = PlacasDeRede.Listar().Where(PlacasDeRede.Vpn).Select(p => $"{esquema}://{p.Subrede.Endereco}:{porta}").Distinct().ToList();
-        return new RedeServidor(EnderecosLocais(esquema, porta, escolhida), porta, vpn, PlacasDeRede.RedesLocais(), escolhida);
+        return new RedeServidor(EnderecosLocais(esquema, porta, porRouter ? null : escolhida), porta, vpn, PlacasDeRede.RedesLocais(), escolhida, porRouter);
     }
 
     /// <summary>
@@ -96,24 +98,32 @@ public class PostosConfigController(ServicoPostos postos, ServicoAparelhos apare
     [HttpGet("app-venda")]
     public async Task<AppVendaServidor> AppVendaInfo([FromServices] IConfiguration configuracao, [FromServices] Microsoft.AspNetCore.Hosting.Server.IServer servidor)
     {
-        var escolhida = await RedeTabletsAsync();
+        var (escolhida, porRouter) = await RedeTabletsAsync();
         var ficheiro = new FileInfo(AppVenda.Ficheiro(configuracao));
         var portaHttp = servidor.Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses
             .Select(a => Uri.TryCreate(a.Replace("://*", "://localhost").Replace("://+", "://localhost"), UriKind.Absolute, out var u) ? u : null)
             .FirstOrDefault(u => u?.Scheme == Uri.UriSchemeHttp)?.Port
             ?? (HttpContext.Request.IsHttps ? 80 : PortaActual());
-        var enderecos = EnderecosLocais(Uri.UriSchemeHttp, portaHttp, escolhida).Select(e => e + AppVenda.Rota).ToList();
+        var enderecos = EnderecosLocais(Uri.UriSchemeHttp, portaHttp, porRouter ? null : escolhida).Select(e => e + AppVenda.Rota).ToList();
         return ficheiro.Exists
-            ? new AppVendaServidor(true, ficheiro.Length, ficheiro.LastWriteTimeUtc, enderecos, escolhida)
+            ? new AppVendaServidor(true, ficheiro.Length, ficheiro.LastWriteTimeUtc, enderecos, escolhida, PlacasDeRede.RedesLocais())
             : new AppVendaServidor(false, null, null, enderecos, escolhida);
     }
 
     private int PortaActual() =>
         HttpContext.Connection.LocalPort > 0 ? HttpContext.Connection.LocalPort : HttpContext.Request.Host.Port ?? (HttpContext.Request.IsHttps ? 443 : 80);
 
-    /// <summary>Rede escolhida para os tablets (null = automática).</summary>
-    private async Task<string?> RedeTabletsAsync() =>
-        RedeLocal.LerRede(await config.TextoAsync(Domain.Sistema.ChavesConfiguracao.RedeTablets))?.ToString();
+    /// <summary>
+    /// Rede escolhida para os tablets (null = automática) e se fica atrás de um router. Se o servidor tiver entretanto uma placa nessa rede, é uma
+    /// rede dele como as outras: usa-se o endereço directo.
+    /// </summary>
+    private async Task<(string? Rede, bool PorRouter)> RedeTabletsAsync()
+    {
+        var rede = RedeLocal.LerRede(await config.TextoAsync(Domain.Sistema.ChavesConfiguracao.RedeTablets))?.ToString();
+        var porRouter = rede is not null && await config.TextoAsync(Domain.Sistema.ChavesConfiguracao.RedeTabletsPorRouter) == "true"
+            && PlacasDeRede.Listar().All(p => p.Subrede.Rede != rede);
+        return (rede, porRouter);
+    }
 
     private static List<string> EnderecosLocais(string esquema, int porta, string? redeTablets) =>
         [.. PlacasDeRede.Listar()

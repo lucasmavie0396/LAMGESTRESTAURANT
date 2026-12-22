@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DocumentoImpressao, LinhaImpressao } from '../types/api'
-import { enderecoPreferido, linhasPda } from './pda'
+import { enderecoPreferido, linhasPda, redeEscrita, rotuloEndereco } from './pda'
 
 const linha = (texto: string, resto: Partial<LinhaImpressao> = {}): LinhaImpressao =>
   ({ texto, direita: null, alinhamento: 'Esquerda', negrito: false, grande: false, separador: false, ...resto })
@@ -56,6 +56,21 @@ describe('linhasPda', () => {
   })
 })
 
+
+describe('redes dos tablets', () => {
+  it('aceita o IP de um tablet ou a rede', () => {
+    expect(redeEscrita(' 192.168.50.23 ')).toBe('192.168.50.0/24')
+    expect(redeEscrita('192.168.50.1/24')).toBe('192.168.50.0/24')
+    expect(redeEscrita('172.16.4.0/22')).toBe('172.16.4.0/22')
+    expect(redeEscrita('192.168.50.300')).toBe('')
+    expect(redeEscrita('Wi-Fi')).toBe('')
+  })
+  it('mostra o nome da placa de cada endereço', () => {
+    const redes = [{ nome: 'Wi-Fi', endereco: '192.168.50.10' }]
+    expect(rotuloEndereco('http://192.168.50.10:8080/api/x.apk', redes)).toBe('Wi-Fi · http://192.168.50.10:8080/api/x.apk')
+    expect(rotuloEndereco('http://192.168.50.1:8080', redes)).toBe('http://192.168.50.1:8080')
+  })
+})
 
 describe('enderecoPreferido', () => {
   const enderecos = ['http://10.0.0.5:8080', 'http://192.168.1.10:8080']

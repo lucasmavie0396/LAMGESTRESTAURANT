@@ -512,7 +512,6 @@
   "Este utilizador não pode entrar neste posto. O administrador escolhe os postos em Utilizadores.": "This user cannot sign in at this station. The administrator chooses the stations in Users.",
   "«{0}» só aparece neste posto. Escolha-lhe outro posto em Utilizadores, ou desactive-o.": "«{0}» only appears at this station. Choose another station for them in Users, or deactivate them.",
   "Posto inexistente.": "Station does not exist.",
-  "Escolha uma das redes do servidor (ex.: 192.168.50.0/24) ou Automática.": "Choose one of the server's networks (e.g. 192.168.50.0/24) or Automatic.",
   "Escreva o código da app do telemóvel.": "Type the code from the phone app.",
   "Código errado ou já usado. Espere pelo código seguinte e tente de novo.": "Wrong or already used code. Wait for the next code and try again.",
   "Para entrar de fora é preciso o código do telemóvel. Active-o dentro do restaurante, na chave do topo do ecrã (Alterar palavra-passe).": "Signing in from outside requires the phone code. Enable it inside the restaurant, with the key at the top of the screen (Change password).",
@@ -520,7 +519,8 @@
   "Só dentro do restaurante se pode dispensar o código do telemóvel.": "The phone code requirement can only be lifted inside the restaurant.",
   "Só dentro do restaurante se pode retirar o código do telemóvel.": "The phone code can only be removed inside the restaurant.",
   "Comece por ler o QR code com a app do telemóvel.": "Start by scanning the QR code with the phone app.",
-  "Código errado. Confirme que a hora do telemóvel e a do servidor estão certas (automáticas) e escreva o código que está agora no ecrã.": "Wrong code. Check that the phone and server clocks are right (automatic) and type the code now on the screen."
+  "Código errado. Confirme que a hora do telemóvel e a do servidor estão certas (automáticas) e escreva o código que está agora no ecrã.": "Wrong code. Check that the phone and server clocks are right (automatic) and type the code now on the screen.",
+  "Rede dos tablets inválida: escolha uma das redes do servidor ou indique uma rede local (ex.: 192.168.50.0/24).": "Invalid tablet network: choose one of the server's networks or enter a local network (e.g. 192.168.50.0/24)."
  },
  "modelos": {
   "«{0}»: cada artigo só pode aparecer uma vez. Some as quantidades numa única linha.": "«{0}»: each item can only appear once. Add the quantities into a single line.",
@@ -617,6 +617,7 @@
   "Unidade inválida para {0} (gerido em {1}).": "Invalid unit for {0} (managed in {1}).",
   "Unidades incompatíveis para {0}: {1} e {2}.": "Incompatible units for {0}: {1} and {2}.",
   "{0}: só se podem anular até {1}.": "{0}: you can void up to {1} only.",
-  "O tablet tem de estar ligado à rede dos tablets ({0}), escolhida em Configurações → Postos.": "The tablet must be connected to the tablet network ({0}), chosen in Settings → Stations."
+  "Este tablet está noutra rede (IP {0}). Tem de estar ligado à rede dos tablets ({1}), escolhida em Configurações → Postos.": "This tablet is on another network (IP {0}). It must be connected to the tablet network ({1}), chosen in Settings → Stations.",
+  "Este tablet está numa rede que não é a do servidor (IP {0}). Se o Wi-Fi dos tablets for de outro router, indique essa rede em Configurações → Postos → Rede dos tablets.": "This tablet is on a network that is not the server's (IP {0}). If the tablets' Wi-Fi comes from another router, enter that network in Settings → Stations → Tablet network."
  }
 }

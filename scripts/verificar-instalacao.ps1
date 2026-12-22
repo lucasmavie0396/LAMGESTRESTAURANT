@@ -115,7 +115,25 @@ if ($servico) {
 
     foreach ($p in @($portaHttp, $portaHttps) | Where-Object { $_ }) {
         $regra = Get-NetFirewallRule -DisplayName "LAMGest Restaurant (TCP $p)" -ErrorAction SilentlyContinue
-        if ($regra -and $regra.Enabled -eq 'True') { Ok "Firewall (porta $p)" 'regra activa' } else { Aviso "Firewall (porta $p)" 'sem regra: os postos podem não chegar ao servidor' }
+        if ($regra -and $regra.Enabled -eq 'True') {
+            $remotos = @(($regra | Get-NetFirewallAddressFilter).RemoteAddress)
+            if ($remotos -contains 'Any' -or ($remotos -like '192.168.0.0*')) { Ok "Firewall (porta $p)" 'regra activa' }
+            else { Aviso "Firewall (porta $p)" 'regra activa, mas recusa tablets num Wi-Fi atrás de outro router: volte a correr o Setup no servidor' }
+        } else { Aviso "Firewall (porta $p)" 'sem regra: os postos podem não chegar ao servidor' }
+    }
+
+    # Redes do servidor: com cabo e Wi-Fi, cada uma na sua gama e gateway só numa.
+    $placas = @(Get-NetIPConfiguration | Where-Object { $_.NetAdapter.Status -eq 'Up' -and $_.IPv4Address })
+    foreach ($n in $placas) {
+        $gw = @($n.IPv4DefaultGateway | ForEach-Object { $_.NextHop }) -join ', '
+        Ok "Rede «$($n.InterfaceAlias)»" "$(@($n.IPv4Address | ForEach-Object { "$($_.IPAddress)/$($_.PrefixLength)" }) -join ', ')$(if ($gw) { ", gateway $gw" })"
+    }
+    if (@($placas | Where-Object { $_.IPv4DefaultGateway -and "$($_.InterfaceAlias) $($_.InterfaceDescription)" -notmatch 'Radmin|Tailscale|VPN' }).Count -gt 1) {
+        Aviso 'Gateway das redes' 'há gateway em mais do que uma placa: as respostas podem sair pela rede errada; deixe-o só na que tem internet'
+    }
+    $gamas = @($placas | Where-Object { $_.NetAdapter.Virtual -ne $true } | ForEach-Object { $_.IPv4Address } | Where-Object { $_.PrefixLength -eq 24 } | ForEach-Object { $_.IPAddress -replace '\.\d+$', '' })
+    if (@($gamas | Select-Object -Unique).Count -lt $gamas.Count) {
+        Aviso 'Gamas das redes' 'duas placas na mesma gama: o cabo e o Wi-Fi têm de ter gamas diferentes (ex.: 192.168.1.x e 192.168.50.x)'
     }
 
     $config = Join-Path $dados 'config\servidor.json'

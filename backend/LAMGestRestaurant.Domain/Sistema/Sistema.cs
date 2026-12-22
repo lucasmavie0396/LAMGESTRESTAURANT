@@ -163,9 +163,11 @@ public static class ChavesConfiguracao
     public const string EnderecoExternoTablets = "tablets.endereco-externo";
     /// <summary>
     /// Rede do servidor por onde os tablets se ligam, em CIDR (ex.: 192.168.50.0/24), quando o servidor tem mais do que uma (cabo e Wi-Fi).
-    /// Vazio = automática: o tablet tem de estar na rede do posto.
+    /// Vazio = automática: serve qualquer rede em que o servidor esteja ligado.
     /// </summary>
     public const string RedeTablets = "tablets.rede";
+    /// <summary>A <see cref="RedeTablets"/> fica atrás de um router: o servidor não tem placa nela e os tablets usam o endereço dele na rede dos postos.</summary>
+    public const string RedeTabletsPorRouter = "tablets.rede-por-router";
     /// <summary>Id do terminal do próprio servidor (posto que abre por localhost), escolhido pelo instalador. Não se edita no ecrã.</summary>
     public const string PostoServidor = "postos.servidor";
     /// <summary>Identificador único deste servidor (gerado na primeira execução; distingue as lojas do mesmo dono). Não se altera.</summary>

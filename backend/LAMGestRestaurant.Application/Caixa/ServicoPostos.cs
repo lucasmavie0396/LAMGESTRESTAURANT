@@ -170,7 +170,8 @@ public class ServicoPostos(IAppDbContext db, IUtilizadorActual actual, IAuditori
         var posto = await PostoDoCodigoAsync(dados.Codigo, ct)
             ?? throw new RegraNegocioException("Código de emparelhamento inválido. Gere um código novo em Configurações → Postos.");
         var rede = await config.TextoAsync(Domain.Sistema.ChavesConfiguracao.RedeTablets);
-        if (RedeLocal.ErroEmparelhamento(tablet, posto.Endereco, posto.Nome, subredes, rede) is { } erro)
+        var porRouter = await config.TextoAsync(Domain.Sistema.ChavesConfiguracao.RedeTabletsPorRouter) == "true";
+        if (RedeLocal.ErroEmparelhamento(tablet, subredes, rede, porRouter) is { } erro)
             throw new RegraNegocioException(erro);
         var (id, token) = await aparelhos.RegistarAsync(posto.TerminalId, dados, tablet?.ToString(), ct);
         return posto with { AparelhoId = id, Token = token };

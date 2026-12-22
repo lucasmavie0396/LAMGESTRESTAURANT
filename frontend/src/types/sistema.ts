@@ -23,10 +23,10 @@ export interface PostoEstado {
 export interface CodigoTablets { terminalId: number; codigo: string; geradoEmUtc: string }
 /** `enderecosVpn`: endereços do servidor numa VPN privada (Tailscale), para os tablets fora do restaurante. */
 /** redes = redes locais do servidor; redeTablets = a escolhida para os tablets (null = automática), e então enderecos só tem os dessa rede. */
-export interface RedeServidor { enderecos: string[]; porta: number; enderecosVpn?: string[]; redes?: RedeLocalServidor[]; redeTablets?: string | null }
+export interface RedeServidor { enderecos: string[]; porta: number; enderecosVpn?: string[]; redes?: RedeLocalServidor[]; redeTablets?: string | null; /** A rede escolhida fica atrás de um router (enderecos tem então todos). */ porRouter?: boolean }
 export interface RedeLocalServidor { rede: string; nome: string; endereco: string; semFios: boolean }
 /** APK da app de venda servida pelo servidor; enderecos = endereços completos de descarga (HTTP). */
-export interface AppVendaServidor { disponivel: boolean; tamanho: number | null; actualizadaEmUtc: string | null; enderecos: string[]; redeTablets?: string | null }
+export interface AppVendaServidor { disponivel: boolean; tamanho: number | null; actualizadaEmUtc: string | null; enderecos: string[]; redeTablets?: string | null; redes?: RedeLocalServidor[] }
 
 // ---------- Modo de testes / produção ----------
 

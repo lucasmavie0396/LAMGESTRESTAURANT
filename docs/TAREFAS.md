@@ -1128,6 +1128,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Com uma rede escolhida, o QR do posto e o da instalação da app usam só o endereço dessa rede, e o emparelhamento exige que o tablet esteja nela, mesmo que o posto esteja noutra. Aviso se o servidor não estiver ligado a essa rede
 - [x] Sem migração (é uma configuração) e sem mudar a app dos tablets
 - [x] Testes: `PostosTests`, `RedeTablets.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas; `docs/INSTALACAO_LAN.md`
+- [x] Revisão depois de falhar num cliente: em **Automática** o tablet no Wi-Fi era recusado com o posto no cabo (agora serve qualquer rede do servidor); com várias redes, o código do posto avisa e mostra o nome de cada rede; Wi-Fi atrás de outro router com o servidor só no cabo («Outra rede, atrás de um router», configuração `tablets.rede-por-router`), com a firewall do Setup aberta às redes privadas; mensagens de recusa com o IP do tablet; redes e gateways no `verificar-instalacao.ps1`
 - [ ] Experimentar no restaurante com as duas redes e um tablet real
 
 ## Reforço do acesso remoto (21/12/2026)

@@ -56,8 +56,20 @@ test('rede dos tablets: com postos por cabo e tablets por Wi-Fi, o QR e a instal
     await page.reload()
     await expect(quadro.getByText(/não está ligado à rede escolhida para os tablets/)).toBeVisible()
     if (process.env.POS_CAPTURAS) await quadro.screenshot({ path: `${process.env.POS_CAPTURAS}/rt-3-desligada.png` })
+
+    // A mesma rede atrás de um router: o QR volta a aparecer, com o endereço do servidor na rede dos postos.
+    await escolha.selectOption('router')
+    await quadro.getByLabel('IP de um tablet ou rede dele').fill('10.254.253.23')
+    await quadro.getByRole('button', { name: 'Guardar' }).click()
+    await expect(quadro.getByText('Escolhida', { exact: true })).toBeVisible()
+    if (process.env.POS_CAPTURAS) await quadro.screenshot({ path: `${process.env.POS_CAPTURAS}/rt-4-router.png` })
+    page.once('dialog', (d) => void d.accept())
+    await page.getByRole('listitem', { name: `Posto Cabo ${n}` }).getByRole('button', { name: 'Novo código dos tablets' }).click()
+    await expect(codigo.getByAltText('QR code de emparelhamento dos tablets')).toBeVisible()
+    await expect(codigo.locator('#tabletsServidor')).toContainText(endereco)
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/rt-5-router-codigo.png` })
   } finally {
-    await page.request.put('/api/configuracoes', { data: { valores: { 'tablets.rede': '' } } })
+    await page.request.put('/api/configuracoes', { data: { valores: { 'tablets.rede': '', 'tablets.rede-por-router': 'false' } } })
     await page.request.post(`/api/configuracoes/postos/${posto.id}/tablets`, { data: { activo: false } })
   }
 })

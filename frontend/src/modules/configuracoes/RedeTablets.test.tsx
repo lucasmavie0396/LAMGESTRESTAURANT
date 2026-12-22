@@ -28,7 +28,7 @@ describe('rede dos tablets', () => {
     fireEvent.change(escolha, { target: { value: WIFI.rede } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(aoMudar).toHaveBeenCalled())
-    expect(pedidos.find((p) => p.metodo === 'PUT')?.corpo).toEqual({ valores: { 'tablets.rede': '192.168.50.0/24' } })
+    expect(pedidos.find((p) => p.metodo === 'PUT')?.corpo).toEqual({ valores: { 'tablets.rede': '192.168.50.0/24', 'tablets.rede-por-router': 'false' } })
   })
 
   it('avisa quando o servidor não está na rede escolhida, mesmo que só reste uma', async () => {
@@ -39,12 +39,26 @@ describe('rede dos tablets', () => {
     expect(screen.getByLabelText('Rede para ligar os tablets')).toHaveValue(WIFI.rede)
   })
 
-  it('com uma só rede e nada escolhido não aparece', async () => {
-    const { pedidos } = servidorFalso({ 'GET /api/configuracoes/postos/rede': rede([CABO]) })
+  it('com o servidor só no cabo, indica-se o Wi-Fi atrás de outro router pelo IP de um tablet', async () => {
+    const { pedidos } = servidorFalso({ 'GET /api/configuracoes/postos/rede': rede([CABO]), 'PUT /api/configuracoes': [] })
     desenhar(<AvisosProvider><RedeTablets aoMudar={() => {}} /></AvisosProvider>)
 
-    await waitFor(() => expect(pedidos).toHaveLength(1))
-    await new Promise((r) => setTimeout(r, 20))
-    expect(screen.queryByText('Rede dos tablets')).not.toBeInTheDocument()
+    fireEvent.change(await screen.findByLabelText('Rede para ligar os tablets'), { target: { value: 'router' } })
+    expect(screen.getByText('192.168.1.10:8080')).toBeInTheDocument() // o endereço a experimentar no tablet
+    const gravar = screen.getByRole('button', { name: 'Guardar' })
+    expect(gravar).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('IP de um tablet ou rede dele'), { target: { value: '192.168.50.23' } })
+    fireEvent.click(gravar)
+    await waitFor(() => expect(pedidos.find((p) => p.metodo === 'PUT')?.corpo)
+      .toEqual({ valores: { 'tablets.rede': '192.168.50.0/24', 'tablets.rede-por-router': 'true' } }))
+  })
+
+  it('rede atrás de um router já guardada: não aparece como desligada', async () => {
+    servidorFalso({ 'GET /api/configuracoes/postos/rede': { ...rede([CABO], WIFI.rede), porRouter: true } })
+    desenhar(<AvisosProvider><RedeTablets aoMudar={() => {}} /></AvisosProvider>)
+
+    expect(await screen.findByLabelText('IP de um tablet ou rede dele')).toHaveValue(WIFI.rede)
+    expect(screen.getByText('Escolhida')).toBeInTheDocument()
+    expect(screen.queryByText(/não está ligado à rede escolhida/)).not.toBeInTheDocument()
   })
 })

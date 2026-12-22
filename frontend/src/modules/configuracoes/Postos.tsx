@@ -7,7 +7,7 @@ import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { AppVendaServidor, CodigoTablets, PostoEstado, RedeServidor } from '../../types/api'
 import { formatarDataHora, haQuanto } from '../../utils/formatar'
-import { enderecoPreferido } from '../../utils/pda'
+import { enderecoPreferido, rotuloEndereco } from '../../utils/pda'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { ConfigurarVisor, MensagensVisor, ResumoVisor } from './VisorCliente'
 import { ConfigurarEcra } from './EcraPosto'
@@ -288,16 +288,21 @@ function CodigoTabletsModal({ posto, codigo, aoFechar }: { posto: PostoEstado; c
           <label htmlFor="tabletsServidor" className="rotulo">Endereço do servidor na rede</label>
           {rede.dados && rede.dados.enderecos.length > 1 ? (
             <select id="tabletsServidor" className="campo" value={escolhido ?? ''} onChange={(e) => setEndereco(e.target.value)}>
-              {rede.dados.enderecos.map((e) => <option key={e} value={e}>{e}</option>)}
+              {rede.dados.enderecos.map((e) => <option key={e} value={e} translate="no">{rotuloEndereco(e, rede.dados?.redes)}</option>)}
             </select>
           ) : <p id="tabletsServidor" className="font-mono text-sm">{escolhido}</p>}
+          {rede.dados && rede.dados.enderecos.length > 1 && (!rede.dados.redeTablets || rede.dados.porRouter) && (
+            <div className="mt-2"><Alerta tipo="aviso">
+              O servidor está em mais do que uma rede. Escolha o endereço da rede em que os tablets estão: com o endereço de outra rede, o tablet não encontra o servidor.
+            </Alerta></div>
+          )}
           {semRede && <Alerta tipo="erro">{rede.dados?.redeTablets
             ? 'O servidor não está ligado à rede escolhida para os tablets. Ligue o cabo ou o Wi-Fi dessa rede, ou escolha outra em «Rede dos tablets».'
             : 'O servidor não tem nenhuma placa ligada à rede local. Ligue-o ao router ou switch do estabelecimento.'}</Alerta>}
           <p className="mt-1 text-xs text-slate-500">
             {rede.dados?.redeTablets
               ? `Os tablets têm de estar na rede escolhida para eles (${rede.dados.redeTablets}). Não é preciso internet.`
-              : <>Os tablets têm de estar na mesma rede (Wi-Fi) do posto{posto.vistoEndereco ? ` (IP ${posto.vistoEndereco})` : ''}. Não é preciso internet.</>}
+              : 'Os tablets têm de estar na mesma rede deste endereço do servidor. Não é preciso internet.'}
           </p>
         </div>
         <div className="flex justify-center">
@@ -357,7 +362,7 @@ export function InstalarAppVenda() {
                 <label htmlFor="appVendaEndereco" className="rotulo">Endereço de descarga</label>
                 {enderecos.length > 1 ? (
                   <select id="appVendaEndereco" className="campo" value={escolhido ?? ''} onChange={(e) => setEndereco(e.target.value)}>
-                    {enderecos.map((e) => <option key={e} value={e}>{e}</option>)}
+                    {enderecos.map((e) => <option key={e} value={e} translate="no">{rotuloEndereco(e, app.dados?.redes)}</option>)}
                   </select>
                 ) : <p id="appVendaEndereco" className="break-all font-mono" translate="no">{escolhido}</p>}
                 <p className="mt-1 text-xs text-slate-500">

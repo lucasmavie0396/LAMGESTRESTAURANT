@@ -160,17 +160,16 @@ public class PostosTests(AplicacaoTeste app)
     }
 
     [Theory]
-    [InlineData("192.168.1.50", "192.168.1.20", null)]                                // mesma rede do servidor e do posto
-    [InlineData("192.168.1.50", null, null)]                                          // posto ainda sem endereço conhecido
-    [InlineData("192.168.1.50", "127.0.0.1", null)]                                   // o posto é o próprio servidor
-    [InlineData("127.0.0.1", "10.9.9.9", null)]                                       // na própria máquina
-    [InlineData("::ffff:192.168.1.50", "192.168.1.20", null)]                         // IPv4 em formato IPv6
-    [InlineData("8.8.8.8", "192.168.1.20", "mesma rede local do servidor")]           // de fora da rede local
-    [InlineData("192.168.1.50", "10.0.0.7", "mesma rede do posto Bar (10.0.0.7)")]    // noutra rede do servidor
-    public void Registo_do_tablet_depende_da_rede_do_servidor_e_do_posto(string tablet, string? posto, string? erro)
+    [InlineData("192.168.1.50", null)]
+    [InlineData("10.0.0.7", null)]                       // na outra rede do servidor, esteja o posto onde estiver
+    [InlineData("127.0.0.1", null)]                      // na própria máquina
+    [InlineData("::ffff:192.168.1.50", null)]            // IPv4 em formato IPv6
+    [InlineData("8.8.8.8", "IP 8.8.8.8")]                // de fora da rede local
+    [InlineData("192.168.50.31", "IP 192.168.50.31")]    // Wi-Fi de outro router, por indicar
+    public void Sem_rede_escolhida_o_tablet_serve_em_qualquer_rede_do_servidor(string tablet, string? erro)
     {
         Subrede[] redes = [new(IPAddress.Parse("192.168.1.10"), IPAddress.Parse("255.255.255.0")), new(IPAddress.Parse("10.0.0.5"), IPAddress.Parse("255.255.255.0"))];
-        var resultado = RedeLocal.ErroEmparelhamento(IPAddress.Parse(tablet), posto, "Bar", redes);
+        var resultado = RedeLocal.ErroEmparelhamento(IPAddress.Parse(tablet), redes);
         if (erro is null) Assert.Null(resultado);
         else Assert.Contains(erro, resultado);
     }
@@ -185,9 +184,20 @@ public class PostosTests(AplicacaoTeste app)
     {
         Subrede[] redes = [new(IPAddress.Parse("192.168.1.10"), IPAddress.Parse("255.255.255.0")), new(IPAddress.Parse("192.168.50.10"), IPAddress.Parse("255.255.255.0"))];
         Assert.Equal("192.168.50.0/24", redes[1].Rede);
-        var resultado = RedeLocal.ErroEmparelhamento(IPAddress.Parse(tablet), "192.168.1.20", "Caixa", redes, redes[1].Rede);
+        var resultado = RedeLocal.ErroEmparelhamento(IPAddress.Parse(tablet), redes, redes[1].Rede);
         if (erro is null) Assert.Null(resultado);
         else Assert.Contains(erro, resultado);
+    }
+
+    [Theory]
+    [InlineData("192.168.50.31", true)]   // o router encaminha: o servidor vê o IP do tablet
+    [InlineData("192.168.1.2", true)]     // o router faz NAT: o servidor vê o IP do router
+    [InlineData("192.168.60.31", false)]
+    [InlineData("8.8.8.8", false)]
+    public void Rede_atras_de_um_router_com_o_servidor_so_no_cabo(string origem, bool aceite)
+    {
+        Subrede[] redes = [new(IPAddress.Parse("192.168.1.10"), IPAddress.Parse("255.255.255.0"))];
+        Assert.Equal(aceite, RedeLocal.ErroEmparelhamento(IPAddress.Parse(origem), redes, "192.168.50.0/24", porRouter: true) is null);
     }
 
     [Theory]
@@ -230,9 +240,17 @@ public class PostosTests(AplicacaoTeste app)
             var app2 = await admin.Obter<AppVendaServidor>($"{Postos}/app-venda");
             Assert.Equal("10.254.253.0/24", app2.RedeTablets);
             Assert.Empty(app2.Enderecos);
+
+            // A mesma rede atrás de um router: os tablets usam os endereços do servidor na rede dos postos.
+            await admin.Put("/api/configuracoes", new GuardarConfiguracoes(new Dictionary<string, string> { ["tablets.rede-por-router"] = "true" })).Esperar(HttpStatusCode.OK);
+            var router = await admin.Obter<RedeServidor>($"{Postos}/rede");
+            Assert.True(router.PorRouter);
+            Assert.Equal(antes.Enderecos, router.Enderecos);
+            Assert.Equal(antes.Enderecos.Count, (await admin.Obter<AppVendaServidor>($"{Postos}/app-venda")).Enderecos.Count);
         }
         finally
         {
+            await admin.Put("/api/configuracoes", new GuardarConfiguracoes(new Dictionary<string, string> { ["tablets.rede-por-router"] = "false" })).Esperar(HttpStatusCode.OK);
             await Escolher("").Esperar(HttpStatusCode.OK);
         }
         Assert.Equal(antes.Enderecos, (await admin.Obter<RedeServidor>($"{Postos}/rede")).Enderecos);
@@ -259,7 +277,9 @@ public class PostosTests(AplicacaoTeste app)
                 return await scope.ServiceProvider.GetRequiredService<ServicoPostos>()
                     .EmparelharAsync(new Emparelhar(codigo.Codigo, "Tablet Wi-Fi", "Sunmi V2", "1.9"), IPAddress.Parse(ip), redes);
             }
-            await Assert.ThrowsAnyAsync<Exception>(() => EmparelharAsync("192.168.50.31")); // automática: rede do posto
+            // Sem nada escolhido já serve: o servidor está nas duas redes.
+            Assert.Equal(posto, (await EmparelharAsync("192.168.50.31")).TerminalId);
+
             await admin.Put("/api/configuracoes", new GuardarConfiguracoes(new Dictionary<string, string> { ["tablets.rede"] = "192.168.50.0/24" })).Esperar(HttpStatusCode.OK);
             Assert.Equal(posto, (await EmparelharAsync("192.168.50.31")).TerminalId);
             await Assert.ThrowsAnyAsync<Exception>(() => EmparelharAsync("192.168.1.50"));
