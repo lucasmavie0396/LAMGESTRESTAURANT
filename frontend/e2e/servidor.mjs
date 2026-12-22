@@ -25,8 +25,11 @@ function licenca(validaAte, nome = 'Restaurante E2E') {
   return { texto: `LAMGEST1.${dados.toString('base64url')}.${assinatura.toString('base64url')}`, dados: JSON.parse(dados.toString()) }
 }
 
+// Código de instalação só desta execução (o verdadeiro nunca entra nos testes).
+const codigoInstalacao = randomBytes(9).toString('base64url')
+
 // Ambiente próprio: sem user-secrets de desenvolvimento, logo sem hipótese de usar a connection string da base principal.
-const ambiente = { ...process.env, ASPNETCORE_ENVIRONMENT: 'E2E', Seguranca__EntradasPorMinuto: '100000', ConnectionStrings__Default: ligacao, Licenciamento__ChavePublicaTeste: chavePublica }
+const ambiente = { ...process.env, ASPNETCORE_ENVIRONMENT: 'E2E', Seguranca__EntradasPorMinuto: '100000', ConnectionStrings__Default: ligacao, Licenciamento__ChavePublicaTeste: chavePublica, Seguranca__CodigoInstalacaoTeste: codigoInstalacao }
 
 function correr(comando, args, opcoes = {}) {
   const r = spawnSync(comando, args, { stdio: ['pipe', 'inherit', 'inherit'], env: ambiente, ...opcoes })
@@ -59,7 +62,7 @@ sqlE2E(
    ELSE INSERT INTO Configuracoes (Chave, Valor) VALUES ('estabelecimento.nuit', '${NUIT}');`)
 
 mkdirSync(PASTA_CREDENCIAIS, { recursive: true })
-writeFileSync(CREDENCIAIS, JSON.stringify({ utilizador: 'admin.e2e', palavraPasse, licencaRenovada: renovada.texto }))
+writeFileSync(CREDENCIAIS, JSON.stringify({ utilizador: 'admin.e2e', palavraPasse, licencaRenovada: renovada.texto, codigoInstalacao }))
 
 console.log(`[e2e] API em http://localhost:${PORTA_API}`)
 const processo = spawn('dotnet', ['run', '--no-build', '--no-launch-profile'], {

@@ -66,6 +66,10 @@ try
     if ((builder.Environment.IsEnvironment("E2E") || builder.Environment.IsEnvironment("Testing"))
         && builder.Configuration["Licenciamento:ChavePublicaTeste"] is { Length: > 0 } chaveTeste)
         builder.Services.AddSingleton(new ChaveLicencas(LAMGestRestaurant.Licenciamento.ChavesLicenca.Publica(chaveTeste)));
+    // Pela mesma razão, um código de instalação próprio dos testes (o verdadeiro nunca está no repositório).
+    if ((builder.Environment.IsEnvironment("E2E") || builder.Environment.IsEnvironment("Testing"))
+        && builder.Configuration["Seguranca:CodigoInstalacaoTeste"] is { Length: > 0 } codigoTeste)
+        builder.Services.AddSingleton<CodigoInstalacao>(new CodigoInstalacaoTeste(codigoTeste));
     builder.Services.AddLimitesPedidos(builder.Configuration);
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<INotificador, NotificadorSignalR>();

@@ -368,7 +368,7 @@ public class ServicoUtilizadores(
         u.UltimoLoginUtc, perfisUtilizador, u.PinHash is not null, u.EcraTactil, postos,
         remoto?.SoConsulta ?? false, remoto?.SegredoCifrado is not null);
 
-    private static void Verificar(IdentityResult resultado)
+    internal static void Verificar(IdentityResult resultado)
     {
         if (!resultado.Succeeded)
             throw new RegraNegocioException(string.Join(" ", resultado.Errors.Select(e => e.Description)));

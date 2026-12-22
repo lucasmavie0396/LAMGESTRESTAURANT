@@ -131,6 +131,9 @@ export function LayoutPrincipal() {
       window.removeEventListener(EVENTO_APARELHOS_REMOTOS, rever)
     }
   }, [gereSistema, recarregarAparelhos])
+  // Palavra-passe de um administrador recuperada com o código de instalação: os administradores ficam a saber.
+  const gereUtilizadores = !!utilizador && !utilizador.deveAlterarPalavraPasse && tem('utilizadores.gerir')
+  const recuperacoes = useDados(() => (gereUtilizadores ? api.get<{ id: number; utilizador: string; dataUtc: string }[]>('/api/auth/recuperar/recentes') : Promise.resolve(null)), [utilizador?.id, gereUtilizadores])
   const { pathname } = useLocation()
   // A agenda só aparece a quem tem uma zona de salão ou spa (criada em Mesas: por isso volta a ler ao sair de lá).
   const emMesas = pathname.startsWith('/mesas')
@@ -148,6 +151,11 @@ export function LayoutPrincipal() {
   const gereConfiguracoes = tem('configuracoes.gerir')
   const licencaBloqueia = !!licenca && licenca.estado !== 'Valida' && (licenca.bloqueada || licenca.estado === 'Tolerancia')
   const notificacoes: Notificacao[] = [
+    ...(recuperacoes.dados ?? []).map((r): Notificacao => ({
+      chave: `recuperacao:${r.id}`, nivel: 'critico',
+      texto: `A palavra-passe do administrador ${r.utilizador} foi recuperada no servidor, com o código de instalação, em ${formatarDataHora(r.dataUtc)}.`,
+      ligacao: tem('auditoria.ver') ? { para: '/auditoria', rotulo: 'Ver auditoria' } : undefined,
+    })),
     ...(aparelhosNovos.dados ?? []).map((a): Notificacao => ({
       chave: `aparelho:${a.id}`, nivel: 'critico',
       texto: `${a.utilizador} entrou de fora do restaurante num aparelho novo (${a.descricao}) em ${formatarDataHora(a.primeiraEntradaUtc)}.`,

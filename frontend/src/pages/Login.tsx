@@ -13,6 +13,7 @@ import { mensagemErro, useDados } from '../hooks/useDados'
 import type { SessaoUtilizador, UtilizadorTactil } from '../types/api'
 import { guardarLoginTactil, lerLoginTactil, lerTerminalLocal } from '../utils/terminalLocal'
 import { SeletorIdioma } from '../components/SeletorIdioma'
+import { RecuperarAdministrador } from './RecuperarAdministrador'
 
 const esquema = z.object({
   nomeUtilizador: z.string().trim().min(1, 'Indique o nome de utilizador.'),
@@ -72,6 +73,19 @@ function useFundoEntrada() {
   return fundo
 }
 
+/** «Recuperar administrador» só existe no computador do servidor. Uma falha deixa a opção escondida. */
+function usePodeRecuperar() {
+  const [pode, setPode] = useState(false)
+  useEffect(() => {
+    let activo = true
+    api.get<{ disponivel: boolean }>('/api/auth/recuperar')
+      .then((r) => { if (activo) setPode(r.disponivel) })
+      .catch(() => { /* outro posto, link externo ou sem ligação */ })
+    return () => { activo = false }
+  }, [])
+  return pode
+}
+
 function Marca() {
   return (
     <div className="flex items-center gap-3">
@@ -89,7 +103,10 @@ function FormularioPalavraPasse({ aoEntrar, aoUsarTactil }: { aoEntrar: (s: Sess
   const { estado } = useLigacao()
   const podeGravar = estado === 'ligado'
   const [erro, setErro] = useState<string | null>(null)
-  const { register, handleSubmit, formState } = useForm<Dados>({ resolver: zodResolver(esquema) })
+  const { register, handleSubmit, formState, reset, setFocus } = useForm<Dados>({ resolver: zodResolver(esquema) })
+  const podeRecuperar = usePodeRecuperar()
+  const [aRecuperar, setARecuperar] = useState(false)
+  const [recuperado, setRecuperado] = useState(false)
   // De fora do restaurante, com a palavra-passe certa, o servidor pede o código do telemóvel (ou um de reserva).
   const [pedeCodigo, setPedeCodigo] = useState(false)
   const [codigo, setCodigo] = useState('')
@@ -118,6 +135,7 @@ function FormularioPalavraPasse({ aoEntrar, aoUsarTactil }: { aoEntrar: (s: Sess
       <form onSubmit={submeter} noValidate className="space-y-4">
         {!podeGravar && estado !== 'a-verificar' && <Alerta tipo="erro">{DESCRICAO_LIGACAO[estado]}. Não é possível iniciar sessão.</Alerta>}
         {erro && <Alerta tipo="erro">{erro}</Alerta>}
+        {recuperado && !erro && <Alerta tipo="sucesso">Palavra-passe recuperada. Entre com a nova.</Alerta>}
 
         <div>
           <label htmlFor="nomeUtilizador" className="rotulo">Utilizador</label>
@@ -163,6 +181,21 @@ function FormularioPalavraPasse({ aoEntrar, aoUsarTactil }: { aoEntrar: (s: Sess
         <UsersRound className="h-4 w-4" aria-hidden /> Ecrã táctil (entrar com código)
       </button>
       <p className="mt-6 text-center text-xs text-slate-500">Esqueceu a palavra-passe? Peça ao administrador para a repor.</p>
+      {podeRecuperar && (
+        <p className="mt-1 text-center">
+          <button type="button" className="text-xs text-slate-500 underline hover:text-primaria-700" onClick={() => setARecuperar(true)}>Recuperar administrador</button>
+        </p>
+      )}
+      {aRecuperar && (
+        <RecuperarAdministrador aoFechar={() => setARecuperar(false)}
+          aoRecuperar={(nomeUtilizador) => {
+            setARecuperar(false)
+            setErro(null)
+            setRecuperado(true)
+            reset({ nomeUtilizador, palavraPasse: '' })
+            window.setTimeout(() => setFocus('palavraPasse'))
+          }} />
+      )}
     </div>
   )
 }

@@ -11,6 +11,41 @@ test('login recusa credenciais erradas e entra com as correctas', async ({ page 
   await expect(page.getByText('Administrador E2E').first()).toBeVisible()
 })
 
+test('recuperar administrador: no servidor, com o código de instalação, e aviso no sino', async ({ page, browser }) => {
+  await entrar(page)
+  await expect(page.getByText('Ligado ao servidor')).toBeVisible()
+  const nome = `socio.${Date.now()}`
+  await criar(page.request, '/api/utilizadores', { nomeUtilizador: nome, nomeCompleto: `Sócio ${nome}`, palavraPasseTemporaria: 'esquecida1', perfis: ['Administrador'] })
+
+  const p = await (await browser.newContext()).newPage()
+  await p.goto('/login')
+  await p.getByRole('button', { name: 'Recuperar administrador' }).click()
+  const janela = p.getByRole('dialog')
+  await janela.getByLabel('Código de instalação').fill('errado')
+  await janela.getByRole('button', { name: 'Continuar' }).click()
+  await expect(janela.getByText('Código de instalação errado.')).toBeVisible()
+  if (process.env.POS_CAPTURAS) await p.screenshot({ path: `${process.env.POS_CAPTURAS}/rec-1-codigo.png` })
+  await janela.getByLabel('Código de instalação').fill(credenciais().codigoInstalacao)
+  await janela.getByRole('button', { name: 'Continuar' }).click()
+  await janela.getByRole('radio', { name: new RegExp(nome) }).check()
+  await janela.getByLabel('Nova palavra-passe', { exact: true }).fill('recuperada1')
+  await janela.getByLabel('Confirmar a nova palavra-passe').fill('recuperada1')
+  if (process.env.POS_CAPTURAS) await p.screenshot({ path: `${process.env.POS_CAPTURAS}/rec-2-nova.png` })
+  await janela.getByRole('button', { name: 'Guardar palavra-passe' }).click()
+  await expect(p.getByText('Palavra-passe recuperada. Entre com a nova.')).toBeVisible()
+  await expect(p.getByLabel('Utilizador')).toHaveValue(nome)
+  if (process.env.POS_CAPTURAS) await p.screenshot({ path: `${process.env.POS_CAPTURAS}/rec-3-entrada.png` })
+  await p.getByLabel('Palavra-passe').fill('recuperada1')
+  await p.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(p.getByText('Ligado ao servidor')).toBeVisible()
+
+  // O outro administrador fica a saber.
+  await page.reload()
+  await page.getByRole('button', { name: /^Notificações/ }).click()
+  await expect(page.getByText(new RegExp(`Sócio ${nome} foi recuperada no servidor`))).toBeVisible()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/rec-4-aviso.png` })
+})
+
 test('ecrã de entrada táctil: tocar no nome e escrever o código no teclado do ecrã', async ({ page, browser }) => {
   await entrar(page)
   await expect(page.getByText('Ligado ao servidor')).toBeVisible()

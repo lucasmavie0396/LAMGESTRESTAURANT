@@ -520,7 +520,10 @@
   "Só dentro do restaurante se pode retirar o código do telemóvel.": "The phone code can only be removed inside the restaurant.",
   "Comece por ler o QR code com a app do telemóvel.": "Start by scanning the QR code with the phone app.",
   "Código errado. Confirme que a hora do telemóvel e a do servidor estão certas (automáticas) e escreva o código que está agora no ecrã.": "Wrong code. Check that the phone and server clocks are right (automatic) and type the code now on the screen.",
-  "Rede dos tablets inválida: escolha uma das redes do servidor ou indique uma rede local (ex.: 192.168.50.0/24).": "Invalid tablet network: choose one of the server's networks or enter a local network (e.g. 192.168.50.0/24)."
+  "Rede dos tablets inválida: escolha uma das redes do servidor ou indique uma rede local (ex.: 192.168.50.0/24).": "Invalid tablet network: choose one of the server's networks or enter a local network (e.g. 192.168.50.0/24).",
+  "Código de instalação errado.": "Wrong installation code.",
+  "A recuperação do administrador só se faz no computador do servidor.": "Administrator recovery can only be done on the server computer.",
+  "Só se recupera a palavra-passe de um administrador.": "Only an administrator's password can be recovered."
  },
  "modelos": {
   "«{0}»: cada artigo só pode aparecer uma vez. Some as quantidades numa única linha.": "«{0}»: each item can only appear once. Add the quantities into a single line.",
@@ -618,6 +621,7 @@
   "Unidades incompatíveis para {0}: {1} e {2}.": "Incompatible units for {0}: {1} and {2}.",
   "{0}: só se podem anular até {1}.": "{0}: you can void up to {1} only.",
   "Este tablet está noutra rede (IP {0}). Tem de estar ligado à rede dos tablets ({1}), escolhida em Configurações → Postos.": "This tablet is on another network (IP {0}). It must be connected to the tablet network ({1}), chosen in Settings → Stations.",
-  "Este tablet está numa rede que não é a do servidor (IP {0}). Se o Wi-Fi dos tablets for de outro router, indique essa rede em Configurações → Postos → Rede dos tablets.": "This tablet is on a network that is not the server's (IP {0}). If the tablets' Wi-Fi comes from another router, enter that network in Settings → Stations → Tablet network."
+  "Este tablet está numa rede que não é a do servidor (IP {0}). Se o Wi-Fi dos tablets for de outro router, indique essa rede em Configurações → Postos → Rede dos tablets.": "This tablet is on a network that is not the server's (IP {0}). If the tablets' Wi-Fi comes from another router, enter that network in Settings → Stations → Tablet network.",
+  "Demasiados códigos errados. Tente de novo daqui a {0} min.": "Too many wrong codes. Try again in {0} min."
  }
 }

@@ -53,6 +53,8 @@ public static class DependencyInjection
         services.AddScoped<IAuditoria, ServicoAuditoria>();
         services.AddScoped<SemeadorDados>();
         services.AddScoped<ServicoUtilizadores>();
+        services.AddSingleton<CodigoInstalacao>();
+        services.AddScoped<ServicoRecuperacao>();
         services.AddScoped<ServicoPin>();
         services.AddScoped<ServicoEntradaRemota>();
         services.AddScoped<IConsultaUtilizadores, ConsultaUtilizadores>();

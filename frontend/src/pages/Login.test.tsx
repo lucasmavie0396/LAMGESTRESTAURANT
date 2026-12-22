@@ -74,6 +74,47 @@ describe('ecrã de entrada', () => {
     expect(screen.getByTestId('fundo-entrada').style.backgroundImage).toBe('')
   })
 
+  it('no servidor recupera o administrador com o código de instalação e deixa o nome escrito', async () => {
+    const pedidos = desenharLogin({
+      'GET /api/auth/recuperar': { disponivel: true },
+      'POST /api/auth/recuperar/codigo': (p: { corpo: unknown }) => ((p.corpo as { codigo: string }).codigo === 'certo'
+        ? [{ id: 1, nomeUtilizador: 'dono', nomeCompleto: 'O Dono', activo: true }, { id: 7, nomeUtilizador: 'socia', nomeCompleto: 'A Sócia', activo: false }]
+        : new RespostaHttp(403, { title: 'Acesso negado', detail: 'Código de instalação errado.' })),
+      'POST /api/auth/recuperar': new RespostaHttp(204),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Recuperar administrador' }))
+    const continuar = screen.getByRole('button', { name: 'Continuar' })
+    expect(continuar).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Código de instalação'), { target: { value: 'errado' } })
+    fireEvent.click(continuar)
+    expect(await screen.findByText('Código de instalação errado.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Código de instalação')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Código de instalação'), { target: { value: 'certo' } })
+    fireEvent.click(continuar)
+
+    // Com mais de um administrador nenhum vem escolhido.
+    const guardar = await screen.findByRole('button', { name: 'Guardar palavra-passe' })
+    expect(guardar).toBeDisabled()
+    fireEvent.click(screen.getByRole('radio', { name: /A Sócia/ }))
+    fireEvent.change(screen.getByLabelText('Nova palavra-passe'), { target: { value: 'nova12345' } })
+    fireEvent.change(screen.getByLabelText('Confirmar a nova palavra-passe'), { target: { value: 'nova1234' } })
+    fireEvent.click(guardar)
+    expect(await screen.findByText('As palavras-passe não coincidem.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Confirmar a nova palavra-passe'), { target: { value: 'nova12345' } })
+    fireEvent.click(guardar)
+    expect(await screen.findByText('Palavra-passe recuperada. Entre com a nova.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Utilizador')).toHaveValue('socia')
+    expect(pedidos.filter((p) => p.metodo === 'POST' && p.url === '/api/auth/recuperar').map((p) => p.corpo))
+      .toEqual([{ codigo: 'certo', utilizadorId: 7, novaPalavraPasse: 'nova12345' }])
+  })
+
+  it('nos outros computadores não aparece «Recuperar administrador»', async () => {
+    const pedidos = desenharLogin({ 'GET /api/auth/recuperar': { disponivel: false } })
+    await screen.findByLabelText('Utilizador')
+    await waitFor(() => expect(pedidos.some((p) => p.url === '/api/auth/recuperar')).toBe(true))
+    expect(screen.queryByRole('button', { name: 'Recuperar administrador' })).not.toBeInTheDocument()
+  })
+
   it('campos vazios mostram o que falta sem contactar o servidor', async () => {
     const pedidos = desenharLogin({})
     await preencher('', '')

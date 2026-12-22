@@ -43,6 +43,8 @@ export const NOMES_ACCAO: Record<string, string> = {
   'despesa.registar': 'Registou uma despesa', 'despesa.anular': 'Anulou uma despesa',
   'cliente.criar': 'Criou um cliente', 'cliente.editar': 'Editou um cliente', 'cliente.ajustar-pontos': 'Ajustou os pontos',
   'utilizador.criar': 'Criou um utilizador', 'utilizador.postos': 'Mudou os postos de um utilizador', 'utilizador.editar': 'Editou um utilizador', 'utilizador.desactivar': 'Desactivou um utilizador',
+  'administrador.recuperar': 'Recuperou um administrador com o código de instalação', 'administrador.recuperacao-codigo-certo': 'Recuperação de administrador: código certo',
+  'administrador.recuperacao-codigo-errado': 'Recuperação de administrador: código errado',
   'utilizador.repor-palavra-passe': 'Repôs a palavra-passe', 'utilizador.alterar-palavra-passe': 'Alterou a palavra-passe', 'utilizador.desbloquear': 'Desbloqueou um utilizador',
   'perfil.criar': 'Criou um perfil', 'perfil.editar': 'Editou um perfil (permissões)', 'perfil.eliminar': 'Eliminou um perfil',
   'configuracoes.alterar': 'Alterou as configurações', 'impressora.criar': 'Criou uma impressora', 'impressora.editar': 'Editou uma impressora',
@@ -72,7 +74,7 @@ export const ATALHOS: { id: string; titulo: string; accoes: string[] }[] = [
   },
   {
     id: 'seguranca', titulo: 'Segurança',
-    accoes: ['login.falhado', 'login.bloqueado', 'utilizador.repor-palavra-passe', 'utilizador.alterar-palavra-passe', 'utilizador.alterar-pin', 'utilizador.desbloquear',
+    accoes: ['login.falhado', 'login.bloqueado', 'administrador.recuperar', 'administrador.recuperacao-codigo-certo', 'administrador.recuperacao-codigo-errado', 'utilizador.repor-palavra-passe', 'utilizador.alterar-palavra-passe', 'utilizador.alterar-pin', 'utilizador.desbloquear',
       'utilizador.criar', 'utilizador.activar', 'utilizador.desactivar', 'perfil.criar', 'perfil.editar', 'perfil.eliminar'],
   },
   {

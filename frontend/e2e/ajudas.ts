@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { CREDENCIAIS } from './comum.mjs'
 
-export function credenciais(): { utilizador: string; palavraPasse: string; licencaRenovada: string } {
+export function credenciais(): { utilizador: string; palavraPasse: string; licencaRenovada: string; codigoInstalacao: string } {
   return JSON.parse(readFileSync(CREDENCIAIS, 'utf8'))
 }
 

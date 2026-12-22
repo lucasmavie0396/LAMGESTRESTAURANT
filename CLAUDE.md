@@ -32,7 +32,7 @@ Decisões arquitecturais e regras permanentes. Ler antes de qualquer alteração
 9. Permissões: claims `perm` no formato `modulo.operacao` (ex.: `pos.desconto`). Cada endpoint sensível tem `[Authorize(Policy = ...)]`.
 10. Auditoria só por inserção; nenhum endpoint de edição/eliminação.
 11. Sem modo offline: se a API/BD não responder, o frontend bloqueia operações de gravação e mostra o estado.
-12. Primeiro administrador criado por comando de bootstrap (`dotnet run -- bootstrap-admin`), palavra-passe pedida na consola. Nenhuma palavra-passe fixa no código.
+12. Primeiro administrador criado por comando de bootstrap (`dotnet run -- bootstrap-admin`), palavra-passe pedida na consola. Nenhuma palavra-passe fixa no código. Administrador que perdeu a palavra-passe: «Recuperar administrador» no ecrã de entrada (`ServicoRecuperacao`), com o código de instalação (só a derivação PBKDF2 no programa) e **só** a partir do próprio servidor; nunca abrir a outros postos, tablets ou ao link externo.
 13. Dados de demonstração só via script explícito e marcados como "DEMO".
 14. Migrations: nunca aplicar migrations destrutivas a uma base existente sem aprovação do utilizador.
 15. O servidor corre com cultura Portuguesa (vírgula decimal). `[Range(typeof(decimal), ...)]` tem sempre `ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true`; nunca fazer parse de números com a cultura actual. Parse de texto com `ConfiguracoesSistema.EstiloDecimal` (nunca `NumberStyles.Number`, que lê "50,5" como 505).

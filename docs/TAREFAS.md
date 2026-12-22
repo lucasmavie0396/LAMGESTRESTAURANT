@@ -1151,3 +1151,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Com mesas por receber (ou pedidos sem mesa, se a opção os impedir de transitar) nem os caixas nem o dia se fecham nessa janela. Actualiza-se de 15 em 15 segundos e o servidor volta a verificar ao confirmar
 - [x] Mesmas permissões do fecho de caixa: sem elas, a janela diz quem o deve fechar. Sem migração
 - [x] Testes: `DiaOperacaoTests`, `DiaOperacao.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas
+
+## Recuperar o administrador com o código de instalação (22/12/2026)
+- [x] «Recuperar administrador» no ecrã de entrada, só no computador do servidor: código de instalação, escolher o administrador e definir a palavra-passe nova. Desbloqueia e reactiva a conta; as sessões abertas desse utilizador terminam em 1 minuto
+- [x] Recusado nos outros postos, nos tablets, pelo link externo e por qualquer intermediário (proxy), mesmo com o código certo
+- [x] 5 códigos errados bloqueiam a recuperação 15 minutos (contados pela auditoria: reiniciar o serviço não os apaga); tudo fica na auditoria
+- [x] Aviso no sino dos administradores durante 15 dias. Sem migração; o código não está no repositório (só a derivação, igual à do Setup)
+- [x] Testes: `RecuperacaoAdministradorTests`, `Login.test.tsx` e E2E em `01-entrada.spec.ts` (com um código próprio dos testes); traduções inglesas

@@ -11,7 +11,7 @@ namespace LAMGestRestaurant.Api.Seguranca;
 /// <item>HTTPS: a Cloudflare recebe em HTTPS e o túnel entrega nesta máquina; o pedido conta como HTTPS (cookie só cifrado);</item>
 /// <item>o que só serve dentro do restaurante é recusado: agentes de impressão, leitores de ponto, tablets, entrada com código, visor e balança;</item>
 /// <item>uma sessão aberta no restaurante não serve de fora (e vice-versa): só vale a sessão aberta pelo acesso remoto;</item>
-/// <item>o código do telemóvel só se activa e retira dentro do restaurante;</item>
+/// <item>o código do telemóvel só se activa e retira dentro do restaurante, e a recuperação do administrador só no servidor;</item>
 /// <item>quem está em «só consulta» não grava nada de fora, tenha as permissões que tiver.</item>
 /// </list>
 /// </summary>
@@ -20,7 +20,7 @@ public static class AcessoRemotoHttp
     private static readonly PathString[] SoNoRestaurante =
     [
         "/api/agente", "/iclock", "/api/app-venda", "/api/tablets", "/api/auth/login-pin", "/api/postos", "/api/visor", "/api/balanca", "/swagger",
-        "/api/auth/codigo-telemovel",
+        "/api/auth/codigo-telemovel", "/api/auth/recuperar",
     ];
 
     /// <summary>Pedidos que não são GET mas não gravam nada do negócio: continuam possíveis em «só consulta».</summary>

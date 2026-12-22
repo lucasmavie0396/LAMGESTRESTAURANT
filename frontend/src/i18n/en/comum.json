@@ -887,7 +887,19 @@
   "Visor do cliente desligado.": "Customer display disconnected.",
   "Zona": "Area",
   "Zonas": "Areas",
-  "Ainda não há utilizadores com código neste posto. O administrador define o código e os postos em Utilizadores.": "There are no users with a code at this station yet. The administrator sets the code and the stations in Users."
+  "Ainda não há utilizadores com código neste posto. O administrador define o código e os postos em Utilizadores.": "There are no users with a code at this station yet. The administrator sets the code and the stations in Users.",
+  "Recuperar administrador": "Recover administrator",
+  "Palavra-passe recuperada. Entre com a nova.": "Password recovered. Sign in with the new one.",
+  "Para quando o único administrador perdeu a palavra-passe. É preciso o código de instalação do LAMGest: peça-o a quem instalou o sistema.": "For when the only administrator has lost the password. The LAMGest installation code is required: ask whoever installed the system.",
+  "Código de instalação": "Installation code",
+  "Guardar palavra-passe": "Save password",
+  "Não há nenhum utilizador com o perfil Administrador.": "There is no user with the Administrator profile.",
+  "Desactivado: volta a ficar activo.": "Inactive: will be active again.",
+  "Confirmar a nova palavra-passe": "Confirm the new password",
+  "A conta fica desbloqueada e as sessões abertas deste utilizador terminam em 1 minuto. A recuperação fica na auditoria e os administradores são avisados.": "The account is unlocked and this user's open sessions end within 1 minute. The recovery is recorded in the audit log and administrators are notified.",
+  "Não foi possível verificar o código.": "The code could not be checked.",
+  "Não foi possível recuperar o administrador.": "The administrator could not be recovered.",
+  "Ver auditoria": "View audit log"
  },
  "modelos": {
   "— {0}": "— {0}",
@@ -1043,6 +1055,7 @@
   "Venda {0}": "Sale {0}",
   "Venda a dinheiro {0}": "Cash sale {0}",
   "Vendas por posto": "Sales by station",
-  "Vendas por zona": "Sales by area"
+  "Vendas por zona": "Sales by area",
+  "A palavra-passe do administrador {0} foi recuperada no servidor, com o código de instalação, em {1}.": "Administrator {0}'s password was recovered on the server, with the installation code, on {1}."
  }
 }

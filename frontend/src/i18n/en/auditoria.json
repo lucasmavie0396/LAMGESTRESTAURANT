@@ -89,7 +89,10 @@
   "Sem detalhes.": "No details.",
   "Tentativa de entrada falhada": "Failed sign-in attempt",
   "Transferiu de mesa": "Transferred table",
-  "Mudou os postos de um utilizador": "Changed a user's stations"
+  "Mudou os postos de um utilizador": "Changed a user's stations",
+  "Recuperou um administrador com o código de instalação": "Recovered an administrator with the installation code",
+  "Recuperação de administrador: código certo": "Administrator recovery: correct code",
+  "Recuperação de administrador: código errado": "Administrator recovery: wrong code"
  },
  "modelos": {}
 }

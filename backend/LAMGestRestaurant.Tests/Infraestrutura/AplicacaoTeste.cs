@@ -3,6 +3,7 @@ using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Application.Impressao;
 using LAMGestRestaurant.Infrastructure.Dados;
 using LAMGestRestaurant.Infrastructure.Identidade;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -126,6 +127,9 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>DNS simulado (estado do cliente publicado pela LAM Company).</summary>
     public DnsTeste Dns { get; } = new();
 
+    /// <summary>Código de instalação aceite só nos testes.</summary>
+    public static readonly string CodigoInstalacaoTeste = Guid.NewGuid().ToString("N");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -135,8 +139,10 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Impressao:TempoMaximoSegundos", "2"); // a impressora «Pendurada» dá erro depressa
         builder.UseSetting("Assiduidade:LeituraAutomatica", "false"); // os testes lêem os leitores simulados com «Ler agora»
         builder.UseSetting("Licenciamento:ChavePublicaTeste", Licenciamento.ChavesLicenca.ExportarPublica(ChaveLicencasTeste));
+        builder.UseSetting("Seguranca:CodigoInstalacaoTeste", CodigoInstalacaoTeste);
         builder.ConfigureServices(s =>
         {
+            s.AddSingleton<IStartupFilter, EnderecoTeste>();
             s.RemoveAll<IDispositivoImpressao>();
             s.AddSingleton<IDispositivoImpressao>(Impressoras);
             s.RemoveAll<Application.Sistema.IConsultaLojas>();
@@ -236,6 +242,27 @@ public class AplicacaoTeste : WebApplicationFactory<Program>, IAsyncLifetime
         public string? EnderecoIp => null;
         public bool TemPermissao(string permissao) => false;
     }
+}
+
+/// <summary>O servidor de teste não tem ligação de rede: o cabeçalho diz de que endereço «vem» o pedido (sem ele, fica sem endereço).</summary>
+public sealed class EnderecoTeste : IStartupFilter
+{
+    public const string Cabecalho = "X-Teste-Ip";
+    public const string IpServidor = "192.168.1.10";
+
+    public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> seguinte) => app =>
+    {
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Headers.TryGetValue(Cabecalho, out var ip))
+            {
+                ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(ip.ToString());
+                ctx.Connection.LocalIpAddress = System.Net.IPAddress.Parse(IpServidor);
+            }
+            await next(ctx);
+        });
+        seguinte(app);
+    };
 }
 
 [CollectionDefinition(Nome)]
