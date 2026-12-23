@@ -56,9 +56,13 @@ public record RelatorioPontos(DateOnly Desde, DateOnly Ate, int Ganhos, int Usad
 // ---------- Reservas ----------
 // PorDiaSemana: Quantidade = reservas, Valor = pessoas.
 public enum SituacaoReserva { Compareceu, Faltou, Cancelada, PorVir }
-public record LinhaReservaRelatorio(DateTime InicioUtc, string Cliente, string? Telefone, int Pessoas, string? Mesa, SituacaoReserva Situacao, string? Motivo);
+public record LinhaReservaRelatorio(DateTime InicioUtc, string Cliente, string? Telefone, int Pessoas, string? Mesa, SituacaoReserva Situacao, string? Motivo,
+    AmbitoReserva Ambito = AmbitoReserva.Mesa, string? Evento = null, decimal? ValorCombinado = null, decimal Sinal = 0);
+/// <summary>Reservas (sem as canceladas) de mesa, de zona ou de todo o estabelecimento.</summary>
+public record LinhaAmbitoReserva(AmbitoReserva Ambito, int Reservas, int Pessoas, decimal ValorCombinado, decimal Sinal);
 public record RelatorioReservas(DateOnly Desde, DateOnly Ate, int Reservas, int Pessoas, int Compareceram, int Faltaram, int Canceladas, int PorVir,
-    decimal? TaxaComparencia, IReadOnlyList<LinhaValorQuantidade> PorDiaSemana, IReadOnlyList<LinhaReservaRelatorio> Linhas, bool Cortado);
+    decimal? TaxaComparencia, IReadOnlyList<LinhaValorQuantidade> PorDiaSemana, IReadOnlyList<LinhaReservaRelatorio> Linhas, bool Cortado,
+    IReadOnlyList<LinhaAmbitoReserva>? PorAmbito = null);
 
 /// <summary>
 /// Relatórios de operação: contas a pagar aos fornecedores, vendas por hora, cotações, tempos da cozinha, delivery, mesas,
@@ -270,16 +274,19 @@ public class ServicoRelatoriosOperacao(IAppDbContext db, ConfiguracoesSistema co
         var diaComercial = await config.DiaComercialAsync();
         var agora = relogio.GetUtcNow().UtcDateTime;
         var reservas = await db.Reservas.AsNoTracking().Where(r => r.InicioUtc >= inicio && r.InicioUtc < fim).OrderBy(r => r.InicioUtc).Take(MaximoLinhas + 1)
-            .Select(r => new { r.InicioUtc, r.NomeCliente, r.Telefone, r.NumeroPessoas, Mesa = r.Mesa != null ? r.Mesa.Nome : null, r.Estado, r.MotivoCancelamento })
+            .Select(r => new { r.InicioUtc, r.NomeCliente, r.Telefone, r.NumeroPessoas, Mesa = r.Mesa != null ? r.Mesa.Nome : null, r.Estado, r.MotivoCancelamento,
+                r.Ambito, Zona = r.Zona != null ? r.Zona.Nome : null, r.Evento, r.ValorCombinado,
+                Sinal = db.MovimentosSinal.Where(m => m.ReservaId == r.Id && (m.Tipo == TipoMovimentoSinal.Recebido || m.Tipo == TipoMovimentoSinal.Devolvido)).Sum(m => (decimal?)m.Valor) ?? 0m })
             .ToListAsync(ct);
-        var linhas = reservas.Take(MaximoLinhas).Select(r => new LinhaReservaRelatorio(r.InicioUtc, r.NomeCliente, r.Telefone, r.NumeroPessoas, r.Mesa,
+        var linhas = reservas.Take(MaximoLinhas).Select(r => new LinhaReservaRelatorio(r.InicioUtc, r.NomeCliente, r.Telefone, r.NumeroPessoas,
+            r.Ambito == AmbitoReserva.Mesa ? r.Mesa : Reservas.ServicoSinais.Local(r.Ambito, r.Mesa, r.Zona),
             r.Estado switch
             {
                 EstadoReserva.Chegada or EstadoReserva.Concluida => SituacaoReserva.Compareceu,
                 EstadoReserva.Cancelada => SituacaoReserva.Cancelada,
                 // Pendente ou confirmada e a hora já passou (com 1 h de tolerância): o cliente não apareceu.
                 _ => r.InicioUtc.AddHours(1) < agora ? SituacaoReserva.Faltou : SituacaoReserva.PorVir,
-            }, r.MotivoCancelamento)).ToList();
+            }, r.MotivoCancelamento, r.Ambito, r.Evento, r.ValorCombinado, r.Sinal)).ToList();
         int Conta(SituacaoReserva s) => linhas.Count(l => l.Situacao == s);
         var decididas = Conta(SituacaoReserva.Compareceu) + Conta(SituacaoReserva.Faltou);
         var porDia = Enumerable.Range(0, 7).Select(d =>
@@ -289,6 +296,8 @@ public class ServicoRelatoriosOperacao(IAppDbContext db, ConfiguracoesSistema co
         }).ToList();
         return new RelatorioReservas(desde, ate, linhas.Count, linhas.Where(l => l.Situacao != SituacaoReserva.Cancelada).Sum(l => l.Pessoas), Conta(SituacaoReserva.Compareceu),
             Conta(SituacaoReserva.Faltou), Conta(SituacaoReserva.Cancelada), Conta(SituacaoReserva.PorVir),
-            decididas == 0 ? null : Math.Round(100m * Conta(SituacaoReserva.Compareceu) / decididas, 1), porDia, linhas, reservas.Count > MaximoLinhas);
+            decididas == 0 ? null : Math.Round(100m * Conta(SituacaoReserva.Compareceu) / decididas, 1), porDia, linhas, reservas.Count > MaximoLinhas,
+            [.. linhas.Where(l => l.Situacao != SituacaoReserva.Cancelada).GroupBy(l => l.Ambito).OrderBy(g => g.Key)
+                .Select(g => new LinhaAmbitoReserva(g.Key, g.Count(), g.Sum(l => l.Pessoas), g.Sum(l => l.ValorCombinado ?? 0), g.Sum(l => l.Sinal)))]);
     }
 }

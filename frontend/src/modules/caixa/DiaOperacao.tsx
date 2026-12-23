@@ -606,6 +606,17 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
         </div>
       )}
 
+      {r.sinais && (
+        <section>
+          <h3 className="mb-1 font-semibold">Sinais de reservas (não são vendas)</h3>
+          <ul className="divide-y divide-slate-100">
+            <li className="flex justify-between py-1.5"><span>{`Recebidos (${r.sinais.recebidos})`}</span><span className="tabular-nums">{formatarMoeda(r.sinais.valorRecebido)}</span></li>
+            <li className="flex justify-between py-1.5"><span>Devolvidos</span><span className="tabular-nums">{formatarMoeda(r.sinais.valorDevolvido)}</span></li>
+            <li className="flex justify-between py-1.5"><span>Descontados em contas (já recebidos antes)</span><span className="tabular-nums">{formatarMoeda(r.sinais.valorDescontado)}</span></li>
+          </ul>
+        </section>
+      )}
+
       {(!!r.porPosto?.length || !!r.porZona?.length) && (
         <div className="grid gap-5 md:grid-cols-2">
           {!!r.porPosto?.length && <VendasAgrupadas titulo="Vendas por posto" coluna="Posto" linhas={r.porPosto} total={r.vendasLiquidas} />}

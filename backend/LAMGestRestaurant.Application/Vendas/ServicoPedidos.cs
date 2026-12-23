@@ -90,6 +90,10 @@ public partial class ServicoPedidos(
                 break;
             case TipoPedido.Mesa:
                 mesa = await PrepararMesaAsync(dados.MesaId, dados.ConfirmarMesaReservada);
+                // Zona ou casa toda reservada: abrir a mesa a outro cliente é possível, mas só depois de confirmar.
+                if (!dados.ConfirmarMesaReservada && (await Reservas.ServicoReservas.CoberturasAsync(db, Agora))
+                        .FirstOrDefault(c => c.Reserva.Confirmar && (c.ZonaId is null || c.ZonaId == mesa.ZonaId)).Reserva is { } reservada)
+                    throw new RegraNegocioException($"A mesa {mesa.Nome} está incluída na reserva de {reservada.NomeCliente}. Confirme para a ocupar mesmo assim.");
                 if (!await Sala.ServicoSala.ZonaNoPostoAsync(db, mesa.ZonaId, dados.TerminalId ?? aparelhoActual.Aparelho?.TerminalId, aparelhoActual.Aparelho?.Zonas))
                     throw new RegraNegocioException(aparelhoActual.Aparelho is { Zonas.Count: > 0 } ap
                         ? $"A mesa {mesa.Nome} é de uma zona que não está disponível neste aparelho ({ap.Nome})."

@@ -23,6 +23,7 @@ public enum TipoDocumentoRelatorio
     Acompanhamentos, Existencias, Transferencias, Adiantamentos, ExtratoAdiantamentos,
     ContasPagar, VendasPorHora, Cotacoes, Cozinha, Delivery, Mesas, Pontos, Reservas, Gorjetas, ConsumoInterno,
     EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal, Descontos, Marcacoes, Inventario,
+    SinaisReservas, AgendaReservas,
 }
 
 /// <summary>
@@ -46,7 +47,8 @@ public partial class ServicoDocumentosRelatorio(
     ServicoRelatoriosOperacao operacao,
     ServicoRelatoriosConsumo consumo,
     ServicoRelatoriosAnalise analise,
-    ServicoRelatorioMarcacoes marcacoes)
+    ServicoRelatorioMarcacoes marcacoes,
+    ServicoRelatoriosReservas reservas)
 {
     // Dependências em campos: o serviço está dividido em ficheiros parciais (ServicoDocumentosRelatorio.*.cs) por assunto.
     private readonly IAppDbContext db = db;
@@ -65,6 +67,7 @@ public partial class ServicoDocumentosRelatorio(
     private readonly ServicoRelatoriosOperacao operacao = operacao;
     private readonly ServicoRelatoriosAnalise analise = analise;
     private readonly ServicoRelatorioMarcacoes marcacoes = marcacoes;
+    private readonly ServicoRelatoriosReservas reservas = reservas;
 
     private string moeda = "MT";
     private TimeZoneInfo fuso = TimeZoneInfo.Utc;
@@ -84,7 +87,8 @@ public partial class ServicoDocumentosRelatorio(
         TipoDocumentoRelatorio.ContasPagar => Permissoes.RelatoriosFinanceiros,
         TipoDocumentoRelatorio.Cotacoes => Permissoes.FacturacaoVer,
         TipoDocumentoRelatorio.Despesas or TipoDocumentoRelatorio.Financeiro or TipoDocumentoRelatorio.CartoesEvento or TipoDocumentoRelatorio.DescargasCartoes
-            or TipoDocumentoRelatorio.Adiantamentos => Permissoes.RelatoriosFinanceiros,
+            or TipoDocumentoRelatorio.Adiantamentos or TipoDocumentoRelatorio.SinaisReservas => Permissoes.RelatoriosFinanceiros,
+        TipoDocumentoRelatorio.AgendaReservas => Permissoes.ReservasGerir,
         TipoDocumentoRelatorio.ExtratoAdiantamentos => Permissoes.CartoesVer,
         TipoDocumentoRelatorio.Stock or TipoDocumentoRelatorio.Existencias or TipoDocumentoRelatorio.Transferencias
             or TipoDocumentoRelatorio.CustoReal => Permissoes.RelatoriosStock,
@@ -109,6 +113,7 @@ public partial class ServicoDocumentosRelatorio(
             TipoDocumentoRelatorio.ExtratoAdiantamentos => actual.TemPermissao(Permissoes.CartoesVer) || actual.TemPermissao(Permissoes.RelatoriosFinanceiros),
             TipoDocumentoRelatorio.ContasPagar => actual.TemPermissao(Permissoes.RelatoriosFinanceiros) || actual.TemPermissao(Permissoes.ComprasVer),
             TipoDocumentoRelatorio.Cotacoes => PermissoesContas.Any(actual.TemPermissao),
+            TipoDocumentoRelatorio.AgendaReservas => actual.TemPermissao(Permissoes.ReservasGerir) || actual.TemPermissao(Permissoes.RelatoriosVendas),
             _ => actual.TemPermissao(Permissao(tipo)),
         };
         if (!autorizado)
@@ -157,6 +162,8 @@ public partial class ServicoDocumentosRelatorio(
             TipoDocumentoRelatorio.Mesas => await MesasAsync(desde, ate, ct),
             TipoDocumentoRelatorio.Pontos => await PontosAsync(desde, ate, ct),
             TipoDocumentoRelatorio.Reservas => await ReservasAsync(desde, ate, ct),
+            TipoDocumentoRelatorio.SinaisReservas => await SinaisReservasAsync(desde, ate, ct),
+            TipoDocumentoRelatorio.AgendaReservas => await AgendaReservasAsync(desde, ate, ct),
             TipoDocumentoRelatorio.Marcacoes => await MarcacoesAsync(desde, ate, ct),
             TipoDocumentoRelatorio.ExtratoAdiantamentos => await ExtratoAdiantamentosAsync(clienteId!.Value, desde, ate, ct),
             TipoDocumentoRelatorio.FechoDia => await FechoDiaAsync(diaId ?? throw new RegraNegocioException("Indique o dia."), ct),

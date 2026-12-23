@@ -67,8 +67,8 @@ public partial class ServicoPagamentos
             await caixa.GarantirSessaoOperavelAsync(sessao);
             var metodo = await db.MetodosPagamento.FirstOrDefaultAsync(m => m.Id == dados.MetodoPagamentoId && m.Activo)
                          ?? throw new RegraNegocioException("Método de reembolso inexistente ou inactivo.");
-            if (metodo.Codigo == Facturacao.ServicoDocumentos.CodigoFacturaCredito)
-                throw new RegraNegocioException("Não se reembolsa com Fatura a Crédito: escolha outro método.");
+            if (metodo.Codigo is Facturacao.ServicoDocumentos.CodigoFacturaCredito or Reservas.ServicoSinais.CodigoMetodo)
+                throw new RegraNegocioException($"Não se reembolsa com {metodo.Nome}: escolha outro método.");
 
             // Nota de crédito: as linhas da VD seguem os produtos que o pedido tinha quando foi pago, pela ordem de lançamento
             // (os que já foram devolvidos inteiros estão nos pedidos de devolução).

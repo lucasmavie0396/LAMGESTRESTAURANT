@@ -15,7 +15,7 @@ import { RelatorioDescontosVista } from './RelatorioDescontosVista'
 import { RelatorioConsumoInternoVista } from './RelatorioConsumoInternoVista'
 import { RelatorioCartoesVista } from './RelatorioCartoesVista'
 import { ExtratoAdiantamentosVista, RelatorioAdiantamentosVista } from './RelatorioAdiantamentosVista'
-import { ContasPagarVista, CotacoesVista, CozinhaVista, DeliveryVista, HorasVista, MarcacoesVista, MesasVista, PontosVista, ReservasVista } from './RelatoriosOperacaoVista'
+import { ContasPagarVista, CotacoesVista, CozinhaVista, DeliveryVista, HorasVista, MarcacoesVista, MesasVista, PontosVista, ReservasVista, SinaisVista } from './RelatoriosOperacaoVista'
 import { RelatorioClientesVista } from './RelatorioClientesVista'
 import { VISTAS_CONTAS, type VistaContas } from './contas'
 import { ExtratoVista, FacturasCreditoVista, HistoricoClienteVista } from './RelatorioContasVista'
@@ -28,7 +28,7 @@ import { BASES_COMPARACAO } from './analise'
 import { ComparacaoVista, CustoRealVista, EngenhariaMenuVista } from './RelatoriosAnaliseVista'
 import { intervalo, type Periodo } from './formato'
 
-type Tipo = 'vendas' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'descontos' | 'anulacoes' | 'gorjetas' | 'consumo' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
+type Tipo = 'vendas' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'descontos' | 'anulacoes' | 'gorjetas' | 'consumo' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'sinais' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
   | 'engenharia' | 'comparacao' | 'custoReal'
 /** Separadores com o filtro de armazém. */
 const COM_ARMAZEM: Tipo[] = ['stock', 'existencias', 'transferencias', 'custoReal']
@@ -68,6 +68,7 @@ const TIPOS: { tipo: Tipo; titulo: string; permissoes: string[]; nota: string }[
   { tipo: 'consumo', titulo: 'Consumo interno', permissoes: VENDAS, nota: 'Refeições do pessoal, ofertas e gerência pela data do fecho (não são vendas).' },
   { tipo: 'financeiro', titulo: 'Financeiro e caixa', permissoes: FINANCEIROS, nota: 'Despesas pela data da despesa; fechos pela data de fecho.' },
   { tipo: 'cartoes', titulo: 'Cartões Evento', permissoes: FINANCEIROS, nota: 'Movimentos pela data; os saldos são os de hoje.' },
+  { tipo: 'sinais', titulo: 'Sinais de reservas', permissoes: FINANCEIROS, nota: 'Sinais pela data do movimento (não são vendas); por usar são os de hoje.' },
   { tipo: 'contasPagar', titulo: 'Contas a pagar', permissoes: FORNECEDORES, nota: 'Dívida aos fornecedores de hoje; pagamentos pela data.' },
   { tipo: 'cotacoes', titulo: 'Cotações', permissoes: CONTAS, nota: 'Cotações pela data de emissão; situação de hoje.' },
   { tipo: 'operacao', titulo: 'Operação', permissoes: VENDAS, nota: 'Horas de ponta, cozinha, mesas, delivery e reservas.' },
@@ -88,6 +89,7 @@ const DOCUMENTOS: [Tipo, TipoDocumentoRelatorio, string[]][] = [
   ['financeiro', 'Financeiro', FINANCEIROS], ['financeiro', 'Despesas', FINANCEIROS],
   ['cartoes', 'CartoesEvento', FINANCEIROS], ['cartoes', 'DescargasCartoes', FINANCEIROS],
   ['adiantamentos', 'Adiantamentos', FINANCEIROS], ['adiantamentos', 'ExtratoAdiantamentos', FINANCEIROS],
+  ['sinais', 'SinaisReservas', FINANCEIROS], ['operacao', 'AgendaReservas', VENDAS],
   ['contasPagar', 'ContasPagar', FORNECEDORES], ['cotacoes', 'Cotacoes', CONTAS], ['pontos', 'Pontos', VENDAS],
   ...VISTAS_OPERACAO.map((v): [Tipo, TipoDocumentoRelatorio, string[]] => ['operacao', v.documento, VENDAS]),
   ['stock', 'Stock', STOCK], ['existencias', 'Existencias', STOCK], ['transferencias', 'Transferencias', STOCK],
@@ -267,6 +269,7 @@ export function PaginaRelatorios() {
       {actual?.tipo === 'financeiro' && <RelatorioFinanceiroVista desde={desde} ate={ate} />}
       {actual?.tipo === 'cartoes' && <RelatorioCartoesVista desde={desde} ate={ate} sessao={caixaCartoes} aoMudarSessao={(s) => mudarParametros({ caixa: s === null ? null : String(s) })} />}
       {actual?.tipo === 'adiantamentos' && (cliente ? <ExtratoAdiantamentosVista clienteId={cliente.id} desde={desde} ate={ate} /> : <RelatorioAdiantamentosVista desde={desde} ate={ate} />)}
+      {actual?.tipo === 'sinais' && <SinaisVista desde={desde} ate={ate} />}
       {actual?.tipo === 'contasPagar' && <ContasPagarVista desde={desde} ate={ate} />}
       {actual?.tipo === 'cotacoes' && <CotacoesVista desde={desde} ate={ate} />}
       {actual?.tipo === 'pontos' && <PontosVista desde={desde} ate={ate} />}

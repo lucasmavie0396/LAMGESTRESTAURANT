@@ -100,8 +100,9 @@ public static class ChavesConfiguracao
     public const string CopiasNotaCredito = PrefixoCopias + "nota-credito";
     public const string CopiasFecho = PrefixoCopias + "fecho";
     public const string CopiasRelatorios = PrefixoCopias + "relatorios";
+    public const string CopiasReserva = PrefixoCopias + "reserva";
     public static readonly IReadOnlyList<string> Copias =
-        [CopiasTalao, CopiasAnulacao, CopiasConta, CopiasVendaDinheiro, CopiasFactura, CopiasRecibo, CopiasCotacao, CopiasNotaCredito, CopiasFecho, CopiasRelatorios];
+        [CopiasTalao, CopiasAnulacao, CopiasConta, CopiasVendaDinheiro, CopiasFactura, CopiasRecibo, CopiasCotacao, CopiasNotaCredito, CopiasFecho, CopiasRelatorios, CopiasReserva];
 
     /// <summary>
     /// Impressora e papel de cada documento (o resto da chave é o documento, como nas cópias: conta, venda-dinheiro…).
@@ -111,7 +112,10 @@ public static class ChavesConfiguracao
     public const string PrefixoImpressora = "impressao.impressora.";
     public const string PrefixoPapel = "impressao.papel.";
     public static readonly IReadOnlyList<string> DocumentosComDestino =
-        ["conta", "venda-dinheiro", "factura", "recibo", "cotacao", "nota-credito", "fecho", "relatorios"];
+        ["conta", "venda-dinheiro", "factura", "recibo", "cotacao", "nota-credito", "fecho", "relatorios", "reserva"];
+
+    /// <summary>Condições impressas no recibo de reserva (texto do cliente; vazio = não saem).</summary>
+    public const string ReservaCondicoes = "reservas.condicoes";
 
     /// <summary>QR codes de pagamento: o conteúdo lido da foto do QR (vazio = sem QR) e a legenda (número, titular).</summary>
     public const string QrMpesa = "pagamento.qr-mpesa";

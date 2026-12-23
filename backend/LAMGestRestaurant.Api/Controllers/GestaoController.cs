@@ -11,6 +11,7 @@ using LAMGestRestaurant.Application.Seguranca;
 using LAMGestRestaurant.Application.Sistema;
 using LAMGestRestaurant.Domain.Comum;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace LAMGestRestaurant.Api.Controllers;
 
@@ -68,20 +69,86 @@ public class ClientesController(ServicoClientes clientes) : ControllerBase
 [ApiController]
 [Route("api/reservas")]
 [ExigePermissao(Permissoes.ReservasGerir)]
-public class ReservasController(ServicoReservas reservas) : ControllerBase
+public class ReservasController(ServicoReservas reservas, ServicoSinais sinais, IFilaImpressao fila, IAppDbContext db) : ControllerBase
 {
+    private const string CabecalhoIdempotencia = "Idempotency-Key";
+
     [HttpGet]
     public Task<IReadOnlyList<ReservaDto>> Listar(DateOnly desde, DateOnly ate, EstadoReserva? estado, string? pesquisa, CancellationToken ct) =>
         reservas.ListarAsync(desde, ate, estado, pesquisa, ct);
 
+    /// <summary>Regista a reserva; com sinal, recebe-o no caixa aberto do operador na mesma transacção (Idempotency-Key obrigatório).</summary>
     [HttpPost]
-    public Task<ReservaDto> Criar(GuardarReserva dados) => reservas.CriarAsync(dados);
+    public async Task<ReservaDto> Criar(GuardarReserva dados, [FromHeader(Name = CabecalhoIdempotencia)] string? chave)
+    {
+        var (reserva, criada) = await reservas.CriarAsync(dados, chave);
+        if (criada && dados.Sinal is not null) await GavetaAsync(reserva.Id);
+        return reserva;
+    }
 
     [HttpPut("{id:int}")]
     public Task<ReservaDto> Editar(int id, GuardarReserva dados) => reservas.EditarAsync(id, dados);
 
     [HttpPost("{id:int}/estado")]
-    public Task<ReservaDto> Estado(int id, AlterarEstadoReserva dados) => reservas.AlterarEstadoAsync(id, dados);
+    public async Task<ReservaDto> Estado(int id, AlterarEstadoReserva dados)
+    {
+        var reserva = await reservas.AlterarEstadoAsync(id, dados);
+        if (dados.Sinal?.Destino == DestinoSinal.Devolver) await GavetaAsync(id);
+        return reserva;
+    }
+
+    [HttpGet("{id:int}/sinais")]
+    public Task<IReadOnlyList<MovimentoSinalDto>> Sinais(int id, CancellationToken ct) => sinais.MovimentosAsync(id, ct);
+
+    /// <summary>Recebe (mais) um sinal numa reserva já registada. Reenvios com o mesmo Idempotency-Key não duplicam.</summary>
+    [HttpPost("{id:int}/sinais")]
+    public async Task<ReservaDto> Receber(int id, ReceberSinal dados, [FromHeader(Name = CabecalhoIdempotencia)] string? chave)
+    {
+        if (await sinais.ReceberAsync(id, dados, chave)) await GavetaAsync(id);
+        return await reservas.ObterAsync(id);
+    }
+
+    /// <summary>Devolve ou retém o sinal que sobrou, sem mudar o estado da reserva.</summary>
+    [HttpPost("{id:int}/sinais/acerto")]
+    [ExigePermissao(Permissoes.PagamentosAnular)]
+    public async Task<ReservaDto> Acertar(int id, AcertarSinal dados, [FromHeader(Name = CabecalhoIdempotencia)] string? chave)
+    {
+        if (await sinais.AcertarAsync(id, dados, chave) && dados.Destino == DestinoSinal.Devolver) await GavetaAsync(id);
+        return await reservas.ObterAsync(id);
+    }
+
+    /// <summary>
+    /// Recibo (com sinal) ou comprovativo da reserva, na impressora e no papel escolhidos em Configurações → Documentos e POS.
+    /// Sem impressora no servidor, devolve o documento para o posto o imprimir nesse papel.
+    /// </summary>
+    [HttpPost("{id:int}/recibo")]
+    public async Task<IActionResult> Recibo(int id, ImprimirReciboNoTerminal dados, [FromServices] ServicoImpressao impressao, CancellationToken ct)
+    {
+        var (documento, terminal) = await sinais.ReciboAsync(id, ct);
+        var (impressora, papel) = await impressao.DestinoAsync(Domain.Sistema.ChavesConfiguracao.CopiasReserva, dados.TerminalId ?? terminal, ct: ct);
+        if (dados.SemImpressora) impressora = null;
+        if (impressora is not null)
+            fila.Enfileirar(new ImprimirDocumento(impressora.Id, documento, Domain.Sistema.ChavesConfiguracao.CopiasReserva, papel));
+        return Ok(new { impressora = impressora?.Nome, pdf = impressora?.Modo == ModoImpressora.Pdf, larguraPapelMm = papel, documento });
+    }
+
+    /// <summary>Entrou ou saiu dinheiro do sinal: abre a gaveta do caixa onde foi.</summary>
+    private async Task GavetaAsync(int reservaId)
+    {
+        var sessao = await db.MovimentosSinal.AsNoTracking().Where(m => m.ReservaId == reservaId && m.MovimentoCaixaId != null)
+            .OrderByDescending(m => m.Id).Select(m => m.SessaoCaixaId).FirstOrDefaultAsync();
+        if (sessao is int s) fila.Enfileirar(new AbrirGaveta(null, s));
+    }
+}
+
+/// <summary>Reservas com sinal por usar, para descontar na conta (POS). À parte: quem recebe pagamentos pode não gerir reservas.</summary>
+[ApiController]
+[Route("api/sinais-reservas")]
+[ExigeAlgumaPermissao(Permissoes.ReservasGerir, Permissoes.PagamentosRegistar)]
+public class SinaisReservasController(ServicoSinais sinais) : ControllerBase
+{
+    [HttpGet]
+    public Task<IReadOnlyList<ReservaComSinal>> ComSinal(CancellationToken ct) => sinais.ComSinalAsync(ct);
 }
 
 [ApiController]

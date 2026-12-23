@@ -173,13 +173,27 @@ public partial class ServicoDocumentosRelatorio
         l.Add(LinhaImpressao.NovoCartao("Faltaram", Inteiro(r.Faltaram), alerta: r.Faltaram > 0));
         l.Add(LinhaImpressao.NovoCartao("Taxa de comparência", r.TaxaComparencia is decimal t ? Percentagem(t) : "—"));
         Grelha(l, "Por dia da semana", null, ["Dia", "Reservas", "Pessoas"], r.PorDiaSemana.Select(d => Lin(d.Nome, Inteiro(d.Quantidade), Inteiro(d.Valor))));
-        Grelha(l, "Reservas do período", null, ["Data", "Cliente", "Mesa", "Situação", "Pessoas"],
-            r.Linhas.Select(x => Lin(x.Situacao == SituacaoReserva.Faltou, DataHora(x.InicioUtc), x.Cliente, x.Mesa ?? "—", NomeSituacaoReserva(x.Situacao), Inteiro(x.Pessoas))),
+        if (r.PorAmbito is { Count: > 0 } ambitos)
+            Grelha(l, "Por tipo de reserva", "sem as canceladas", ["Reservado", "Reservas", "Pessoas", "Combinado", "Sinal"],
+                ambitos.Select(x => Lin(NomeAmbito(x.Ambito), Inteiro(x.Reservas), Inteiro(x.Pessoas), Valor(x.ValorCombinado), Valor(x.Sinal))),
+                subtotal: ["Total", Inteiro(ambitos.Sum(x => x.Reservas)), Inteiro(ambitos.Sum(x => x.Pessoas)), Valor(ambitos.Sum(x => x.ValorCombinado)), Valor(ambitos.Sum(x => x.Sinal))]);
+        // O valor e o sinal só ocupam colunas quando há alguma reserva com eles (o papel fica igual em quem não os usa).
+        var comValores = r.Linhas.Any(x => x.ValorCombinado is not null || x.Sinal != 0);
+        Grelha(l, "Reservas do período", null, ["Data", "Cliente", "Reservado", "Situação", "Pessoas", .. comValores ? (string[])["Combinado", "Sinal"] : []],
+            r.Linhas.Select(x => Lin(x.Situacao == SituacaoReserva.Faltou, [DataHora(x.InicioUtc), x.Cliente + (x.Evento is null ? "" : $" · {x.Evento}"), x.Mesa ?? "—",
+                NomeSituacaoReserva(x.Situacao), Inteiro(x.Pessoas), .. comValores ? (string[])[x.ValorCombinado is decimal v ? Num(v) : "—", x.Sinal != 0 ? Num(x.Sinal) : "—"] : []])),
             texto: 4, vazio: "Sem reservas no período.");
         if (r.Cortado) l.Add(new($"(Lista limitada às primeiras {ServicoRelatoriosOperacao.MaximoLinhas} reservas.)"));
         Rodape(l);
         return new DocumentoImpressao("Reservas " + Periodo(desde, ate), l, cabecalho);
     }
+
+    private static string NomeAmbito(AmbitoReserva a) => a switch
+    {
+        AmbitoReserva.Zona => "Zonas",
+        AmbitoReserva.Estabelecimento => "Todo o estabelecimento",
+        _ => "Mesas",
+    };
 
     internal static string NomeSituacaoReserva(SituacaoReserva s) => s switch
     {

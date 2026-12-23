@@ -309,7 +309,7 @@ public class ServicoDocumentos(
         {
             var metodo = await db.MetodosPagamento.FirstOrDefaultAsync(m => m.Id == dados.MetodoPagamentoId && m.Activo)
                          ?? throw new RegraNegocioException("Forma de pagamento inexistente ou inactiva.");
-            if (metodo.Codigo is CodigoFacturaCredito or Cartoes.ServicoCartoes.CodigoMetodo)
+            if (metodo.Codigo is CodigoFacturaCredito or Cartoes.ServicoCartoes.CodigoMetodo or Reservas.ServicoSinais.CodigoMetodo)
                 throw new RegraNegocioException($"Uma factura não se paga com {metodo.Nome}.");
             var referencia = Limpar(dados.Referencia);
             if (metodo.ExigeReferencia && referencia is null)

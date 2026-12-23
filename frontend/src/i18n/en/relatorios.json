@@ -304,7 +304,33 @@
   "Vendas sem impostos − custo − despesas": "Sales without taxes − cost − expenses",
   "Vende muito e dá boa margem: manter e destacar.": "Sells well with a good margin: keep and feature it.",
   "Vende muito mas dá pouca margem: rever o preço ou o custo da ficha.": "Sells well but with a low margin: review the price or the recipe cost.",
-  "Vende pouco e dá pouca margem: reformular ou retirar.": "Sells little with a low margin: rework or remove it."
+  "Vende pouco e dá pouca margem: reformular ou retirar.": "Sells little with a low margin: rework or remove it.",
+  "Sinais de reservas": "Reservation deposits",
+  "Agenda de reservas": "Reservations schedule",
+  "Sinais pela data do movimento (não são vendas); por usar são os de hoje.": "Deposits by transaction date (not sales); unused amounts are as of today.",
+  "Mostram-se só os primeiros 5000 movimentos.": "Only the first 5000 transactions are shown.",
+  "O sinal entra no caixa no dia em que é recebido e só passa a venda quando a conta é paga: por isso não soma às vendas.": "The deposit enters the cash register on the day it is received and only becomes a sale when the bill is paid: that is why it is not added to sales.",
+  "entraram no caixa": "entered the cash register",
+  "Descontados em contas": "Applied to bills",
+  "já sem os descontos anulados": "excluding voided deductions",
+  "Devolvidos / retidos": "Refunded / kept",
+  "reservas canceladas ou sinal que sobrou": "cancelled reservations or leftover deposit",
+  "Por usar": "Unused",
+  "hoje, em todas as reservas": "today, across all reservations",
+  "Recebidos por método": "Received by method",
+  "Recebidos por operador": "Received by operator",
+  "Reservas com sinal por usar (hoje)": "Reservations with unused deposit (today)",
+  "Movimentos de sinais": "Deposit transactions",
+  "Sinais": "Deposits",
+  "Reservado": "Reserved",
+  "Para quando": "For when",
+  "Método ou pedido": "Method or order",
+  "Por tipo de reserva": "By reservation type",
+  "Combinado": "Agreed",
+  "Sinal": "Deposit",
+  "Descontado na conta": "Applied to the bill",
+  "Desconto anulado": "Deduction voided",
+  "Retido": "Kept"
  },
  "modelos": {
   "{0} anulações e estornos": "{0} voids and reversals",
@@ -328,6 +354,7 @@
   "Saldo anterior a {0}": "Balance before {0}",
   "Saldo em {0}": "Balance on {0}",
   "Subtotal antes de descontos: {0}": "Subtotal before discounts: {0}",
-  "Taxas de entrega: {0}": "Delivery fees: {0}"
+  "Taxas de entrega: {0}": "Delivery fees: {0}",
+  "n.º {0}": "no. {0}"
  }
 }

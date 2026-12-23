@@ -36,7 +36,7 @@ export function PlantaReservas({ dia, mesas, plantas, reservas, aoReservar }: {
             <PlantaZona mesas={daZona} colunas={daZona[0].zonaColunas ?? COLUNAS_PADRAO} linhas={daZona[0].zonaLinhas ?? LINHAS_PADRAO}
               planta={plantas?.find((p) => p.zonaId === zonaId)} rotulo={`Reservas em ${nome}`}
               mesa={(m, redonda) => {
-                const r = reservaNaHora(reservas, m.id, instante)
+                const r = reservaNaHora(reservas, m.id, instante, m.zonaId)
                 const forma = redonda ? 'rounded-full' : 'rounded-lg'
                 return r ? (
                   <div role="img" aria-label={`Mesa ${m.nome} reservada por ${r.nomeCliente} às ${horaLocal(r.inicioUtc)}`}

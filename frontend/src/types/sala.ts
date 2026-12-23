@@ -54,6 +54,8 @@ export interface Mesa {
   nomeCliente?: string | null
   /** Nome da reserva desta mesa para as próximas/últimas horas (sugerido ao abrir). */
   nomeReserva?: string | null
+  /** Reserva da zona ou de todo o estabelecimento que cobre a mesa agora ou nas próximas 4 h; confirmar: abrir a mesa pede confirmação. */
+  reserva?: { id: number; nomeCliente: string; ambito: 'Mesa' | 'Zona' | 'Estabelecimento'; inicioUtc: string; fimUtc: string; confirmar: boolean } | null
   zonaTipo?: TipoZona
 }
 

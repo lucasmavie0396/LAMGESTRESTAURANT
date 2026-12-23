@@ -77,6 +77,9 @@
   "O prefixo «{0}» já é usado na zona {1}. Use outro para não misturar as zonas.": "The prefix «{0}» is already used in the {1} area. Use another one so the areas don't get mixed.",
   "Postos onde as mesas desta zona aparecem": "Stations where this area's tables appear",
   "Sem prefixo, as mesas ficam só com números e seguem a numeração geral do restaurante (começa no {0}).": "Without a prefix, tables get numbers only and follow the restaurant's general numbering (starts at {0}).",
-  "Todos os postos": "All stations"
+  "Todos os postos": "All stations",
+  "Reserva {0} {1}": "Reservation {0} {1}",
+  "Zona reservada por {0}, das {1} às {2}": "Area reserved by {0}, from {1} to {2}",
+  "Todo o estabelecimento reservado por {0}, das {1} às {2}": "Whole venue reserved by {0}, from {1} to {2}"
  }
 }

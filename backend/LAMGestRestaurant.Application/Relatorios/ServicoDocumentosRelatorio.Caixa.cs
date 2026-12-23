@@ -70,6 +70,8 @@ public partial class ServicoDocumentosRelatorio
             Grelha(l, "Movimentos manuais", null, ["Hora", "Tipo", "Motivo", "Valor"],
                 s.Movimentos.Select(mv => Lin(Hora(mv.DataUtc, false), mv.Tipo.ToString(), mv.Motivo ?? "—", (mv.Tipo == TipoMovimentoCaixa.Entrada ? "" : "-") + Valor(mv.Valor))),
                 texto: 3);
+        if (fechada && !contagemCega)
+            SinaisNoFecho(l, await Reservas.ServicoSinais.ResumoAsync(db, [s.Id], ct));
         if (fechada)
         {
             if (contagemCega)
@@ -194,6 +196,8 @@ public partial class ServicoDocumentosRelatorio
         Grelha(l, "4. Outros movimentos de caixa", null, ["Movimento", "Quantidade", "Valor"],
             r.Movimentos.Select(m => Lin(NomeMovimento(m.Tipo), Inteiro(m.Quantidade), (m.Valor > 0 ? "+" : "") + Valor(m.Valor))),
             subtotal: ["Saldo dos movimentos", "", Valor(r.Movimentos.Sum(m => m.Valor))], vazio: "Sem movimentos.");
+
+        SinaisNoFecho(l, r.Sinais);
 
         var k = r.Controlo;
         Grelha(l, "5. Controlo", null, ["Ocorrência", "Quantidade", "Valor"],

@@ -56,7 +56,7 @@ public class ServicoPagamentosCompras(IAppDbContext db, IUtilizadorActual actual
             throw new RegraNegocioException("Só se pagam compras confirmadas.");
         var metodo = await db.MetodosPagamento.FirstOrDefaultAsync(m => m.Id == dados.MetodoPagamentoId && m.Activo)
                      ?? throw new RegraNegocioException("Método de pagamento inexistente ou inactivo.");
-        if (metodo.Codigo is Facturacao.ServicoDocumentos.CodigoFacturaCredito or Cartoes.ServicoCartoes.CodigoMetodo)
+        if (metodo.Codigo is Facturacao.ServicoDocumentos.CodigoFacturaCredito or Cartoes.ServicoCartoes.CodigoMetodo or Reservas.ServicoSinais.CodigoMetodo)
             throw new RegraNegocioException($"Um fornecedor não se paga com {metodo.Nome}.");
         var referencia = string.IsNullOrWhiteSpace(dados.Referencia) ? null : dados.Referencia.Trim();
         if (metodo.ExigeReferencia && referencia is null)

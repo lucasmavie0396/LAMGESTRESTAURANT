@@ -39,6 +39,8 @@ const LEITOR: Opcao[] = [
   { chave: 'pos.enviar-ao-sair', rotulo: 'Enviar automaticamente ao sair do pedido', ajuda: 'Ao trocar de mesa, mudar de menu ou terminar a sessão, os produtos por enviar seguem para a cozinha/bar. Desligado: o sistema pergunta.' },
 ]
 const SUGESTOES = 'pos.sugestoes-comentario'
+/** Condições impressas no recibo de reserva (vazio = sem condições). */
+const CONDICOES_RESERVA = 'reservas.condicoes'
 /** Nome do cliente ao abrir uma mesa: nao, opcional ou obrigatorio. */
 const NOME_MESA = 'pos.nome-cliente-mesa'
 /** Tabela de preço do botão «Retalho» do balcão (vazio = sem botão). */
@@ -113,6 +115,7 @@ const COPIAS: { chave: string; rotulo: string; documento: string }[] = ([
   { chave: 'recibo', rotulo: 'Recibo' },
   { chave: 'cotacao', rotulo: 'Cotação' },
   { chave: 'nota-credito', rotulo: 'Nota de crédito' },
+  { chave: 'reserva', rotulo: 'Recibo de reserva' },
   { chave: 'fecho', rotulo: 'Fecho de caixa' },
   { chave: 'relatorios', rotulo: 'Relatórios' },
 ] as { chave: string; rotulo: string }[]).map((c) => ({ ...c, documento: c.chave, chave: `impressao.copias.${c.chave}` }))
@@ -141,7 +144,7 @@ export function DocumentosPos() {
 
   const definir = (chave: string, valor: string) => setValores((v) => ({ ...v, [chave]: valor }))
   const comDestino = COPIAS.filter((c) => !SEM_DESTINO.includes(c.documento))
-  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, NOME_MESA, RETALHO, QR_TAMANHO, ...MARGENS_NAVEGADOR.map((m) => m.chave), ...Object.values(BALANCA),
+  const nossas = [...[...FECHO, ...LOGOTIPO, ...CONTA_RECIBO, ...QR_DOCUMENTOS, ...MODOS_POS, ...LEITOR, ...COPIAS].map((o) => o.chave), SUGESTOES, CONDICOES_RESERVA, NOME_MESA, RETALHO, QR_TAMANHO, ...MARGENS_NAVEGADOR.map((m) => m.chave), ...Object.values(BALANCA),
     ...QR.flatMap((q) => [q.conteudo, q.legenda]), ...comDestino.flatMap((c) => [impressoraDe(c.documento), papelDe(c.documento)])]
   const alterados = config.dados.filter((c) => nossas.includes(c.chave) && valores[c.chave] !== undefined && valores[c.chave] !== c.valor)
   const semModos = MODOS_POS.every((m) => valores[m.chave] === 'false')
@@ -291,6 +294,12 @@ export function DocumentosPos() {
               })}
             </tbody>
           </table>
+        </div>
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <label htmlFor="condicoesReserva" className="rotulo">Condições no recibo de reserva</label>
+          <textarea id="condicoesReserva" rows={3} className="campo py-2" maxLength={1000} value={valores[CONDICOES_RESERVA] ?? ''}
+            placeholder={'O sinal não é devolvido em cancelamentos com menos de 48 horas.'} onChange={(e) => definir(CONDICOES_RESERVA, e.target.value)} />
+          <p className="text-xs text-slate-500">Saem no fim do recibo e do comprovativo de reserva; deixe vazio para não imprimir.</p>
         </div>
         {copiasErradas && <p className="mt-2 text-sm text-red-700">O número de cópias é de 1 a 10.</p>}
         {papeisErrados.map((c) => {

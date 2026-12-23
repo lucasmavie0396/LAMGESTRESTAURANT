@@ -41,7 +41,20 @@ export interface Reserva {
   observacoes: string | null
   motivoCancelamento: string | null
   rowVersion: string
+  ambito?: AmbitoReserva
+  zonaId?: number | null
+  zonaNome?: string | null
+  evento?: string | null
+  valorCombinado?: number | null
+  /** Sinal recebido (menos o devolvido) e o que ainda está por usar. */
+  sinalRecebido?: number
+  saldoSinal?: number
+  numeroRecibo?: string | null
 }
+/** O que se reserva: uma mesa, uma zona ou todo o estabelecimento. */
+export type AmbitoReserva = 'Mesa' | 'Zona' | 'Estabelecimento'
+/** Reserva com sinal por usar, para descontar na conta (POS). */
+export interface ReservaComSinal { id: number; nomeCliente: string; evento: string | null; ambito: AmbitoReserva; local: string | null; inicioUtc: string; saldo: number; mesaId: number | null }
 
 export interface CategoriaDespesa { id: number; nome: string; activo: boolean }
 export interface Despesa {
@@ -146,7 +159,7 @@ export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Des
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'
   | 'Acompanhamentos' | 'Existencias' | 'Transferencias' | 'Adiantamentos' | 'ExtratoAdiantamentos'
   | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas' | 'Marcacoes' | 'Gorjetas' | 'ConsumoInterno'
-  | 'EngenhariaMenu' | 'ComparacaoPeriodo' | 'ComparacaoAno' | 'CustoReal' | 'Descontos' | 'Inventario'
+  | 'EngenhariaMenu' | 'ComparacaoPeriodo' | 'ComparacaoAno' | 'CustoReal' | 'Descontos' | 'Inventario' | 'SinaisReservas' | 'AgendaReservas'
 export interface ImpressoraRelatorio { id: number; nome: string; funcao: FuncaoImpressora; larguraPapelMm: number; modo: ModoImpressora }
 
 // ---------- Limpeza de dados técnicos (Configurações → Sistema) ----------

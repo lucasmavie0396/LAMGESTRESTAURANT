@@ -93,10 +93,50 @@ public class Reserva : EntidadeAuditavel, IConcorrente
     public DateTime InicioUtc { get; set; }
     public int DuracaoMinutos { get; set; } = 120;
     public int NumeroPessoas { get; set; }
+    /// <summary>O que é reservado: uma mesa (ou nenhuma, só o registo), uma zona inteira ou todo o estabelecimento.</summary>
+    public AmbitoReserva Ambito { get; set; } = AmbitoReserva.Mesa;
     public int? MesaId { get; set; }
     public Mesa? Mesa { get; set; }
+    /// <summary>Só com <see cref="AmbitoReserva.Zona"/>.</summary>
+    public int? ZonaId { get; set; }
+    public Zona? Zona { get; set; }
+    /// <summary>Ex.: aniversário, casamento, reunião.</summary>
+    public string? Evento { get; set; }
+    /// <summary>Preço combinado com o cliente (informativo: a conta continua a ser o que for consumido).</summary>
+    public decimal? ValorCombinado { get; set; }
+    /// <summary>Sinal ainda por usar. Só muda com um <see cref="MovimentoSinal"/>.</summary>
+    public decimal SaldoSinal { get; set; }
     public EstadoReserva Estado { get; set; } = EstadoReserva.Pendente;
     public string? Observacoes { get; set; }
     public string? MotivoCancelamento { get; set; }
     public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>
+/// Movimento do sinal de uma reserva (só inserção). Valor positivo entra no saldo; negativo sai. O dinheiro só passa pelo caixa
+/// ao receber (entrada) e ao devolver (saída); descontar na conta e reter não mexem no caixa.
+/// </summary>
+public class MovimentoSinal : Entidade
+{
+    public int ReservaId { get; set; }
+    public Reserva? Reserva { get; set; }
+    public TipoMovimentoSinal Tipo { get; set; }
+    public decimal Valor { get; set; }
+    public decimal SaldoApos { get; set; }
+    /// <summary>Número do recibo de reserva (só quando se recebe).</summary>
+    public string? Numero { get; set; }
+    public int? MetodoPagamentoId { get; set; }
+    public Caixa.MetodoPagamento? MetodoPagamento { get; set; }
+    public string? Referencia { get; set; }
+    public int? SessaoCaixaId { get; set; }
+    public int? MovimentoCaixaId { get; set; }
+    public Caixa.MovimentoCaixa? MovimentoCaixa { get; set; }
+    /// <summary>Desconto na conta (e a sua anulação): o pagamento do pedido.</summary>
+    public int? PagamentoId { get; set; }
+    public Caixa.Pagamento? Pagamento { get; set; }
+    public string? Motivo { get; set; }
+    public int UtilizadorId { get; set; }
+    public DateTime DataUtc { get; set; }
+    /// <summary>Reenvios com a mesma chave não duplicam.</summary>
+    public string? IdempotencyKey { get; set; }
 }

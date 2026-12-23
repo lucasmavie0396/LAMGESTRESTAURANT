@@ -190,4 +190,36 @@ describe('pagamento no POS', () => {
     expect(normalizar(screen.getByTestId('valor-parte').textContent)).toBe('666,67 MT')
     sessionStorage.clear()
   })
+
+  it('sinal de reserva: só aparece quando há sinais por usar, limita ao saldo e envia a reserva', async () => {
+    const reserva = { id: 5, nomeCliente: 'Ana', evento: 'Casamento', ambito: 'Zona', local: 'Esplanada', inicioUtc: '2026-12-24T17:00:00Z', saldo: 300, mesaId: null }
+    const comSinal = [...metodos, { id: 9, nome: 'Sinal de reserva', codigo: 'SINAL_RESERVA', activo: true, permiteTroco: false, exigeReferencia: false }]
+    let sinais: unknown[] = []
+    const { pedidos } = servidorFalso({
+      'GET /api/caixa/terminais/3/sessao-aberta': { id: 11, terminal: 'Caixa 1' },
+      'GET /api/caixa/metodos-pagamento': comSinal,
+      'GET /api/sinais-reservas': () => sinais,
+      'POST /api/pedidos/7/pagamentos/multiplos': { ...pedido, totalPago: 300, emDivida: 150.5, estado: 'Aberto' },
+    })
+    desenhar(<ModalPagamento pedido={pedido} aoPagar={() => {}} aoFechar={() => {}} gorjetas />)
+    await screen.findByRole('button', { name: 'M-Pesa' })
+    expect(screen.queryByRole('button', { name: 'Sinal de reserva' })).not.toBeInTheDocument()
+
+    cleanup()
+    sinais = [reserva, { ...reserva, id: 6, nomeCliente: 'Rui', saldo: 50 }]
+    const aoPagar = vi.fn()
+    desenhar(<ModalPagamento pedido={pedido} aoPagar={aoPagar} aoFechar={() => {}} gorjetas />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sinal de reserva' }))
+    expect(screen.getByText('Escolha a reserva do sinal.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Gorjeta (MT, opcional)')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Reserva'), { target: { value: '5' } })
+    expect(screen.getByLabelText('Valor (MT)')).toHaveValue(300) // o que há no sinal
+    fireEvent.change(screen.getByLabelText('Valor (MT)'), { target: { value: '301' } })
+    expect(screen.getByRole('button', { name: /Confirmar/ })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Valor (MT)'), { target: { value: '300' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: /Confirmar/ })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar/ }))
+    await waitFor(() => expect(aoPagar).toHaveBeenCalledOnce())
+    expect((pedidos.find((x) => x.metodo === 'POST')!.corpo as { linhas: unknown[] }).linhas).toEqual([{ metodoPagamentoId: 9, valor: 300, valorRecebido: 300, referencia: '5', gorjeta: 0 }])
+  })
 })

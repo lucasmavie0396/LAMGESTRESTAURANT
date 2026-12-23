@@ -1183,3 +1183,13 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Bloqueio de 15 minutos aos 5 códigos errados, comum com «Recuperar administrador» (`VerificacaoCodigoInstalacao`); auditoria; não desfaz a suspensão
 - [x] Migração `RetirarLicenca` (só acrescenta três colunas)
 - [x] Testes: `LicencaRetiradaTests`, `Licenca.test.tsx` e E2E em `01-entrada.spec.ts`; traduções inglesas
+
+## Reserva de zona ou de todo o estabelecimento, com sinal e recibo (23/12/2026)
+- [x] Reserva de mesa, de zona ou de todo o estabelecimento, com evento, início e fim (até 7 dias) e valor combinado. Conflitos nos dois sentidos, com a lista de quem está reservado; mais pessoas do que lugares pede confirmação. Todo o estabelecimento também fecha a agenda de marcações
+- [x] POS e Mesas: a mesa coberta mostra a reserva (4 h antes); de 1 h antes até ao fim, abri-la pede confirmação. Zona com reservas por cumprir não se apaga, não se desactiva nem passa a zona de serviços
+- [x] Sinal: entra no caixa aberto como entrada (série RR), desconta-se na conta com o método «Sinal de reserva» (`SINAL_RESERVA`, não conta outra vez como dinheiro) e o que sobra devolve-se ou retém-se, com motivo, permissão `pagamentos.anular` e auditoria. Movimentos só por inserção (`MovimentosSinal`)
+- [x] Recibo de reserva (com sinal) ou comprovativo (sem sinal) em 58 mm, 80 mm ou A4, com impressora, papel, cópias e condições em Configurações → Documentos e POS
+- [x] Relatórios «Sinais de reservas» e «Agenda de reservas»; o de reservas ganhou o que se reservou, evento, valor e sinal; secção própria no fecho de caixa e no fecho do dia
+- [x] Migração `ReservasZonaSinal` (só acrescenta cinco colunas e uma tabela); as reservas existentes ficam como de mesa
+- [x] Testes: `ReservasZonaSinalTests`, `FormReserva.test.tsx`, `ModalPagamento.test.tsx` e E2E `08-reservas.spec.ts`; traduções inglesas
+- [ ] Confirmar com o contabilista se o sinal obriga a emitir factura com IVA quando é recebido

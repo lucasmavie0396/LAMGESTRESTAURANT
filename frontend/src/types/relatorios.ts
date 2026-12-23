@@ -1,4 +1,5 @@
 // Relatórios. (reexportados por api.ts)
+import type { AmbitoReserva } from './gestao'
 import type { EstadoSessaoCaixa } from './caixa'
 import type { Pagina } from './comum'
 import type { TipoMovimentoStock } from './stock'
@@ -303,7 +304,17 @@ export type SituacaoReserva = 'Compareceu' | 'Faltou' | 'Cancelada' | 'PorVir'
 export interface RelatorioReservas {
   desde: string; ate: string; reservas: number; pessoas: number; compareceram: number; faltaram: number; canceladas: number; porVir: number
   taxaComparencia: number | null; porDiaSemana: LinhaValorQuantidade[]; cortado: boolean
-  linhas: { inicioUtc: string; cliente: string; telefone: string | null; pessoas: number; mesa: string | null; situacao: SituacaoReserva; motivo: string | null }[]
+  linhas: { inicioUtc: string; cliente: string; telefone: string | null; pessoas: number; mesa: string | null; situacao: SituacaoReserva; motivo: string | null
+    ambito?: AmbitoReserva; evento?: string | null; valorCombinado?: number | null; sinal?: number }[]
+  /** Sem as canceladas. */
+  porAmbito?: { ambito: AmbitoReserva; reservas: number; pessoas: number; valorCombinado: number; sinal: number }[] | null
+}
+export type TipoMovimentoSinal = 'Recebido' | 'Descontado' | 'DescontoAnulado' | 'Devolvido' | 'Retido'
+export interface RelatorioSinais {
+  desde: string; ate: string; recebido: number; descontado: number; devolvido: number; retido: number; porUsar: number; cortado: boolean
+  porMetodo: LinhaValorQuantidade[]; porOperador: LinhaValorQuantidade[]
+  reservasPorUsar: { reservaId: number; cliente: string; local: string; inicioUtc: string; estado: string; saldo: number }[]
+  linhas: { dataUtc: string; tipo: TipoMovimentoSinal; reservaId: number; cliente: string; local: string; numero: string | null; metodo: string | null; pedido: string | null; motivo: string | null; operador: string; valor: number }[]
 }
 
 // ---------- Análise: engenharia do menu, comparação de períodos, custo teórico × real ----------

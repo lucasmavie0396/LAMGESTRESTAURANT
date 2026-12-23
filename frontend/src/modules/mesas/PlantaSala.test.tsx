@@ -181,6 +181,12 @@ describe('planta da sala', () => {
     ] as Reserva[]
     expect(reservaNaHora(reservas, 1, new Date(localParaUtc('2026-12-24', '20:59')).getTime())?.nomeCliente).toBe('Ana')
     expect(reservaNaHora(reservas, 1, new Date(localParaUtc('2026-12-24', '21:00')).getTime())).toBeUndefined()
+    // Uma zona ocupa só as suas mesas; o estabelecimento ocupa todas.
+    const as22 = new Date(localParaUtc('2026-12-24', '22:00')).getTime()
+    const maior = (ambito: 'Zona' | 'Estabelecimento') => [{ ...reservas[0], id: 3, mesaId: null, ambito, zonaId: ambito === 'Zona' ? 1 : null, nomeCliente: 'Festa', inicioUtc: localParaUtc('2026-12-24', '21:30') }] as Reserva[]
+    expect(reservaNaHora(maior('Zona'), 2, as22, 1)?.nomeCliente).toBe('Festa')
+    expect(reservaNaHora(maior('Zona'), 2, as22, 7)).toBeUndefined()
+    expect(reservaNaHora(maior('Estabelecimento'), 2, as22, 7)?.nomeCliente).toBe('Festa')
 
     const aoReservar = vi.fn()
     const mesas = [mesa(1, 'M1', { plantaX: 0, plantaY: 0 }), mesa(2, 'M2', { plantaX: 4, plantaY: 0 })]

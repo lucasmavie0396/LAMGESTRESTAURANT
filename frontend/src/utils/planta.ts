@@ -62,10 +62,11 @@ export const TIPOS_ELEMENTO: Record<TipoElementoPlanta, { nome: string; l: numbe
   Texto: { nome: 'Texto', l: 4, a: 1, rotulo: '', classe: 'font-semibold text-slate-700' },
 }
 
-/** Reservas que ocupam a mesa à hora indicada (as canceladas e concluídas não contam). */
-export function reservaNaHora(reservas: Reserva[], mesaId: number, instanteUtc: number): Reserva | undefined {
+/** Reserva que ocupa a mesa à hora indicada: a dela, a da sua zona ou a de todo o estabelecimento (as canceladas e concluídas não contam). */
+export function reservaNaHora(reservas: Reserva[], mesaId: number, instanteUtc: number, zonaId?: number): Reserva | undefined {
   return reservas.find((r) => {
-    if (r.mesaId !== mesaId || r.estado === 'Cancelada' || r.estado === 'Concluida') return false
+    const cobre = r.ambito === 'Estabelecimento' || (r.ambito === 'Zona' ? r.zonaId === zonaId : r.mesaId === mesaId)
+    if (!cobre || r.estado === 'Cancelada' || r.estado === 'Concluida') return false
     const inicio = new Date(r.inicioUtc).getTime()
     return instanteUtc >= inicio && instanteUtc < inicio + r.duracaoMinutos * 60_000
   })

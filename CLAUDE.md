@@ -39,6 +39,7 @@ Decisões arquitecturais e regras permanentes. Ler antes de qualquer alteração
 16. Serviços de caso de uso em `Application` usam `IAppDbContext`; criações que precisam do Id para a auditoria correm numa transacção explícita.
 17. Edição de entidades `IConcorrente`: o cliente envia a `RowVersion` lida e o serviço chama `db.VerificarVersao(...)` (409 se outra sessão alterou).
 18. Ficheiros com acentos: editar com Edit/Write; nunca com `Get-Content`/`Set-Content` do PowerShell 5.1 (corrompe UTF-8).
+19. Sinal de reserva (`ServicoSinais`): entra no caixa uma só vez, quando é recebido (`MovimentosSinal` + `MovimentoCaixa`); na conta desconta-se com o método `SINAL_RESERVA`, que nunca conta como dinheiro novo. Movimentos só por inserção; o que sobra devolve-se ou retém-se com motivo e auditoria.
 
 ## Comandos
 - Backend: `cd backend && dotnet build && dotnet test`

@@ -3,6 +3,7 @@ import { Alerta } from '../../components/ui'
 import { mensagemErro } from '../../hooks/useDados'
 import type { Mesa, PedidoResumo } from '../../types/api'
 import { formatarMoeda } from '../../utils/formatar'
+import { descreverReserva } from '../../utils/reservaMesa'
 import { ContasDestino, OpcaoDestino } from './ContasDestino'
 import { lerContasMesa, nomeConta, type Destino } from './contasMesa'
 import { GrelhaMesas } from './Dialogos'
@@ -71,7 +72,8 @@ export function EscolhaDestino({ mesaId, mesaNome, contasMesa, mesas, podeOutraM
       {outraMesa && podeOutraMesa && (mesa ? (
         <>
           <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-            <span><strong>{`Mesa ${mesa.nome}`}</strong>{mesa.estado === 'Ocupada' ? ` · com consumo (${formatarMoeda(mesa.totalAberto)})` : ' · livre: conta nova'}</span>
+            <span><strong>{`Mesa ${mesa.nome}`}</strong>{mesa.estado === 'Ocupada' ? ` · com consumo (${formatarMoeda(mesa.totalAberto)})` : ' · livre: conta nova'}
+              {mesa.estado !== 'Ocupada' && mesa.reserva && <span className="block text-amber-800">{descreverReserva(mesa.reserva)}</span>}</span>
             <button type="button" className="btn-secundario min-h-10 px-3" onClick={() => { largarMesa(); aoMudar(null) }}>Mudar</button>
           </div>
           {mesa.estado === 'Ocupada' && contas && (

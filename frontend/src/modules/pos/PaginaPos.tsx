@@ -12,6 +12,7 @@ import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { Categoria, ConfiguracoesPublicas, Mesa, EstadoVendaDia, OpcoesPos, Pagina, Pedido, PedidoResumo, Produto, StockPos, TipoPedido, Zona } from '../../types/api'
 import { precoComPromocao, precoNaTabela, type PromocaoProdutoAgora } from '../../types/catalogo'
 import { documentoVenda, formatarMoeda } from '../../utils/formatar'
+import { descreverReserva } from '../../utils/reservaMesa'
 import { DialogoAcompanhamentos } from './DialogoAcompanhamentos'
 import { DialogoEntrega, DialogoMesa, DialogoNomeCliente, DialogoPreco, DialogoQuantidade } from './Dialogos'
 import { avisoMesaDeOutro, mesaDeOutro, mesasDoPosto } from '../../utils/mesas'
@@ -156,7 +157,7 @@ export function PaginaPos() {
       const contas = await lerContasMesa(mesa.id).catch(() => null)
       if (contas?.[0]) return void abrirPedido(contas[0].id)
     }
-    if (mesa.estado === 'Reservada' && !confirmarReservada) return setDialogo({ tipo: 'reservada', mesa })
+    if ((mesa.estado === 'Reservada' || mesa.reserva?.confirmar) && !confirmarReservada) return setDialogo({ tipo: 'reservada', mesa })
     setPedido(null)
     // Configuração «Nome do cliente ao abrir a mesa»: pede o nome antes do primeiro produto.
     if ((opcoes.nomeClienteMesa ?? 'nao') !== 'nao') return setDialogo({ tipo: 'nome-mesa', mesa, confirmarReservada })
@@ -447,7 +448,12 @@ export function PaginaPos() {
         <Modal titulo={`Mesa ${dialogo.mesa.nome} reservada`} aoFechar={() => setDialogo(null)}
           rodape={<><button type="button" className="btn-secundario" onClick={() => setDialogo(null)}>Cancelar</button>
             <button type="button" className="btn-primario" onClick={() => void escolherMesa(dialogo.mesa, true)}>Ocupar mesmo assim</button></>}>
-          <p className="text-sm">Esta mesa está reservada. Confirme que pretende ocupá-la com um novo pedido.</p>
+          {dialogo.mesa.reserva?.confirmar ? (
+            <>
+              <p className="mb-2 font-semibold">{descreverReserva(dialogo.mesa.reserva)}</p>
+              <p className="text-sm">A mesa está incluída nesta reserva. Se é para o cliente da reserva, continue; para outro cliente, confirme que a pretende ocupar.</p>
+            </>
+          ) : <p className="text-sm">Esta mesa está reservada. Confirme que pretende ocupá-la com um novo pedido.</p>}
         </Modal>
       )}
       {dialogo?.tipo === 'nome-mesa' && (

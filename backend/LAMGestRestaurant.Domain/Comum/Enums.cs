@@ -73,6 +73,11 @@ public enum TipoMovimentoPontos { Acumulacao, Resgate, Ajuste, Estorno }
 
 public enum EstadoReserva { Pendente, Confirmada, Chegada, Concluida, Cancelada }
 
+public enum AmbitoReserva { Mesa, Zona, Estabelecimento }
+
+/// <summary>Sinal de uma reserva: recebido, descontado na conta (ou o desconto anulado), devolvido ao cliente ou retido pela casa.</summary>
+public enum TipoMovimentoSinal { Recebido, Descontado, DescontoAnulado, Devolvido, Retido }
+
 /// <summary>Estado de uma marcação da agenda (salão, spa…). Cancelada e Faltou libertam o horário.</summary>
 public enum EstadoMarcacao { Pendente, Confirmada, Chegada, Concluida, Cancelada, Faltou }
 

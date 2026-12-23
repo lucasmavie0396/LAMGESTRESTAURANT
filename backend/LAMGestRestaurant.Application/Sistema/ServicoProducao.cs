@@ -117,6 +117,8 @@ public class ServicoProducao(IAppDbContext db, IAuditoria auditoria, TimeProvide
         await db.DescargasCartoes.ExecuteDeleteAsync(ct);
         await db.Documentos.ExecuteDeleteAsync(ct);
         await db.CartoesEvento.ExecuteDeleteAsync(ct);
+        // Sinais das reservas (apontam para os pagamentos e o caixa).
+        await db.MovimentosSinal.ExecuteDeleteAsync(ct);
         // Vendas.
         await db.MovimentosPontos.ExecuteDeleteAsync(ct);
         await db.Pagamentos.ExecuteDeleteAsync(ct);

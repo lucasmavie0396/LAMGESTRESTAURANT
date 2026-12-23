@@ -129,7 +129,10 @@
   "Conte e feche cada caixa aqui. Depois pode fechar o dia.": "Count and close each register here. Then you can close the day.",
   "Fechar este caixa": "Close this register",
   "Tem de ser fechado por": "Must be closed by",
-  "ou pelo gerente": "or by the manager"
+  "ou pelo gerente": "or by the manager",
+  "Sinais de reservas (não são vendas)": "Reservation deposits (not sales)",
+  "Devolvidos": "Refunded",
+  "Descontados em contas (já recebidos antes)": "Applied to bills (already received earlier)"
  },
  "modelos": {
   "· Último fecho: {0} ({1})": "· Last closing: {0} ({1})",
@@ -146,6 +149,7 @@
   "Indique o valor contado em: {0}.": "Enter the counted amount in: {0}.",
   "Retirar a chave do agente de impressão do posto {0}? As impressoras ligadas a este posto deixam de imprimir até voltar a instalar o agente.": "Remove the print agent key of station {0}? The printers connected to this station stop printing until the agent is reinstalled.",
   "Valor contado em {0}": "Counted amount in {0}",
-  "Fechar caixa · {0} ({1})": "Close register · {0} ({1})"
+  "Fechar caixa · {0} ({1})": "Close register · {0} ({1})",
+  "Recebidos ({0})": "Received ({0})"
  }
 }

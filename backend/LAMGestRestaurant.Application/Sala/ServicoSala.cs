@@ -55,7 +55,9 @@ public record MesaDto(
     /// <summary>Nome da reserva desta mesa para as próximas/últimas horas (sugerido ao abrir a mesa).</summary>
     string? NomeReserva = null,
     /// <summary>Servicos = lugar da agenda de marcações (não se reserva como mesa).</summary>
-    TipoZona ZonaTipo = TipoZona.Restaurante);
+    TipoZona ZonaTipo = TipoZona.Restaurante,
+    /// <summary>Reserva da zona ou de todo o estabelecimento que cobre a mesa agora ou nas próximas 4 h.</summary>
+    Reservas.ReservaDaMesa? Reserva = null);
 
 /// <summary>Posição de uma mesa na planta (<see cref="X"/> e <see cref="Y"/> null = retirar da planta).</summary>
 public record PosicaoMesa(
@@ -198,6 +200,8 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
             if (tipo == TipoZona.Restaurante && await TemMarcacoesPorCumprir(s => s.Mesa!.ZonaId == id))
                 throw new RegraNegocioException("A zona tem marcações por cumprir. Remarque-as ou cancele-as primeiro.");
             auditoria.Registar("zona.tipo", "Zona", id, new { zona.Nome, De = zona.Tipo.ToString(), Para = tipo.ToString() });
+            if (tipo == TipoZona.Servicos && await ZonaReservadaAsync(id))
+                throw new RegraNegocioException("A zona tem reservas por cumprir. Altere-as ou cancele-as primeiro.");
             zona.Tipo = tipo;
         }
         zona.Nome = nome;
@@ -224,6 +228,8 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         var zona = await db.Zonas.FirstOrDefaultAsync(z => z.Id == id && !z.Retirada) ?? throw new NaoEncontradoException("Zona não encontrada.");
         if (!activa && await db.Mesas.AnyAsync(m => m.ZonaId == id && m.Activo))
             throw new RegraNegocioException("A zona tem mesas activas. Desactive-as ou mude-as de zona primeiro.");
+        if (!activa && await ZonaReservadaAsync(id))
+            throw new RegraNegocioException("A zona tem reservas por cumprir. Altere-as ou cancele-as primeiro.");
         zona.Activo = activa;
         auditoria.Registar(activa ? "zona.activar" : "zona.desactivar", "Zona", id, new { zona.Nome });
         await db.SaveChangesAsync();
@@ -439,8 +445,11 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
                 ? "A zona ainda tem 1 mesa. Apague-a ou mude-a de zona primeiro."
                 : $"A zona ainda tem {mesas} mesas. Apague-as ou mude-as de zona primeiro.");
 
+        if (await ZonaReservadaAsync(id))
+            throw new RegraNegocioException("A zona tem reservas por cumprir. Altere-as ou cancele-as primeiro.");
+
         await using var transacao = await db.Database.BeginTransactionAsync();
-        var usada = await db.Mesas.AnyAsync(m => m.ZonaId == id) || await db.Pedidos.AnyAsync(p => p.ZonaId == id)
+        var usada = await db.Mesas.AnyAsync(m => m.ZonaId == id) || await db.Reservas.AnyAsync(r => r.ZonaId == id) || await db.Pedidos.AnyAsync(p => p.ZonaId == id)
             || await db.Promocoes.AnyAsync(p => p.Zonas.Any(z => z.ZonaId == id));
         var texto = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         foreach (var aparelho in await db.Aparelhos.Where(a => a.Zonas != null && a.Zonas.Contains(texto)).ToListAsync())
@@ -461,6 +470,9 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
         await notificador.MesasAlteradasAsync();
         return !usada;
     }
+
+    private Task<bool> ZonaReservadaAsync(int zonaId) => db.Reservas.AnyAsync(r => r.ZonaId == zonaId
+        && (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada || r.Estado == EstadoReserva.Chegada));
 
     private Task<bool> TemPedidoAberto(int mesaId) =>
         db.Pedidos.AnyAsync(p => p.MesaId == mesaId && p.Estado == EstadoPedido.Aberto);
@@ -604,13 +616,16 @@ public class ServicoSala(IAppDbContext db, IAuditoria auditoria, IUtilizadorActu
                             && (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada || r.Estado == EstadoReserva.Chegada))
                         .OrderBy(r => r.InicioUtc)
                         .Select(r => r.NomeCliente != "" ? r.NomeCliente : (r.Cliente != null ? r.Cliente.Nome : null)).FirstOrDefault(),
-                    m.Zona.Tipo),
+                    m.Zona.Tipo, null),
                 Responsavel = db.Pedidos.Where(p => p.MesaId == m.Id && p.Estado == EstadoPedido.Aberto).OrderBy(p => p.ContaMesa).Select(p => p.UtilizadorResponsavelId).FirstOrDefault(),
             })
             .ToListAsync(ct);
         var nomes = await utilizadores.NomesAsync(mesas.Where(m => m.Responsavel != null).Select(m => m.Responsavel!.Value).Distinct(), ct);
         var veOutros = actual.TemPermissao(Seguranca.Permissoes.PosMesasOutros);
-        return [.. mesas.Select(m => m.Responsavel is int r
+        var coberturas = await Reservas.ServicoReservas.CoberturasAsync(db, agora, ct);
+        MesaDto Coberta(MesaDto m) => coberturas.FirstOrDefault(c => c.ZonaId == null || c.ZonaId == m.ZonaId).Reserva is { } reserva
+            ? m with { Reserva = reserva, NomeReserva = m.NomeReserva ?? reserva.NomeCliente } : m;
+        return [.. mesas.Select(m => new { Dto = Coberta(m.Dto), m.Responsavel }).Select(m => m.Responsavel is int r
             ? m.Dto with
             {
                 ResponsavelId = r, Responsavel = nomes.GetValueOrDefault(r),

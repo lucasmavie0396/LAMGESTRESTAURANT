@@ -10,7 +10,9 @@ import { useEvento } from '../../contexts/TempoRealContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
 import { useNavigate } from 'react-router-dom'
 import type { EstadoMesa, Mesa, TabelaPreco, Terminal, TipoZona, Zona } from '../../types/api'
+import { horaLocal } from '../../utils/datas'
 import { formatarMoeda } from '../../utils/formatar'
+import { descreverReserva } from '../../utils/reservaMesa'
 import { P } from '../../utils/permissoes'
 import { avisoMesaDeOutro, mesaDeOutro } from '../../utils/mesas'
 import { ExportarLista } from '../../components/ExportarLista'
@@ -165,6 +167,7 @@ function MesaNaPlanta({ mesa, redonda }: { mesa: Mesa; redonda: boolean }) {
       className={`flex h-full w-full flex-col items-center justify-center overflow-hidden border-2 px-1 ${ESTILO_ESTADO[mesa.estado].cartao} ${redonda ? 'rounded-full' : 'rounded-lg'} disabled:cursor-not-allowed`}>
       <span className="font-bold leading-tight">{mesa.nome}</span>
       <span className="max-w-full truncate text-xs">{mesa.pedidosAbertos > 0 && !deOutro ? formatarMoeda(mesa.totalAberto) : ESTILO_ESTADO[mesa.estado].rotulo}</span>
+      {mesa.reserva && mesa.estado !== 'Ocupada' && <span className="max-w-full truncate text-[11px] font-semibold text-amber-800" title={descreverReserva(mesa.reserva)}>{`Reserva ${horaLocal(mesa.reserva.inicioUtc)} ${mesa.reserva.nomeCliente}`}</span>}
     </button>
   )
 }
@@ -229,6 +232,7 @@ export function CartaoMesa({ mesa, agora, modoGestao, zonas, aoAlterar }: {
       {mesa.pedidosAbertos > 0 && !deOutro && <span className="text-sm font-semibold tabular-nums">{formatarMoeda(mesa.totalAberto)}</span>}
       {mesa.pedidosAbertos > 1 && <span className="text-sm">{mesa.pedidosAbertos} contas</span>}
       {mesa.nomeCliente && <span className="truncate text-sm font-semibold" data-testid="cliente-mesa" title="Cliente">{mesa.nomeCliente}</span>}
+      {mesa.reserva && mesa.estado !== 'Ocupada' && <span className="text-xs font-semibold text-amber-800" data-testid="reserva-mesa">{descreverReserva(mesa.reserva)}</span>}
       {mesa.responsavel && (
         <span className="flex items-center gap-1 text-xs text-slate-700" data-testid="responsavel-mesa">
           {deOutro ? <Lock className="h-3.5 w-3.5" aria-hidden /> : <UserRound className="h-3.5 w-3.5" aria-hidden />}

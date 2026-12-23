@@ -92,7 +92,9 @@ public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Esta
     /// <summary>Dia criado e fechado depois da data, a partir de um caixa esquecido aberto.</summary>
     bool FechadoEmAtraso = false,
     /// <summary>Fechos anteriores, se o dia foi reaberto (o documento diz que este fecho os substitui).</summary>
-    IReadOnlyList<FechoAnteriorDia>? FechosAnteriores = null);
+    IReadOnlyList<FechoAnteriorDia>? FechosAnteriores = null,
+    /// <summary>Sinais de reservas nos caixas do dia (não são vendas; o dinheiro está nas entradas e saídas do caixa).</summary>
+    Reservas.ResumoSinais? Sinais = null);
 
 /// <summary>Consumo interno de um dia: fora das vendas e do caixa.</summary>
 public record ConsumoInternoDia(int Pedidos, decimal Valor, decimal Custo, IReadOnlyList<Relatorios.LinhaConsumo> PorTipo);
@@ -502,8 +504,9 @@ public class ServicoDia(
 
         var listaAbertos = abertos.Select(p => new PedidoAbertoDoDia(p.Id, p.Numero, Impressao.ComposicaoImpressao.DescreverTipo(p.Tipo, p.Mesa),
             (p.UtilizadorResponsavelId ?? p.CriadoPorId) is int r ? nomes.GetValueOrDefault(r) : null, p.Total, p.TotalPago, impedem.Contains(p.Id))).ToList();
-        var semDinheiro = new[] { Cartoes.ServicoCartoes.CodigoMetodo, Facturacao.ServicoDocumentos.CodigoFacturaCredito };
+        var semDinheiro = new[] { Cartoes.ServicoCartoes.CodigoMetodo, Facturacao.ServicoDocumentos.CodigoFacturaCredito, Reservas.ServicoSinais.CodigoMetodo };
         var recebido = validos.Where(p => !semDinheiro.Contains(p.Codigo)).Sum(p => p.Valor);
+        var sinais = await Reservas.ServicoSinais.ResumoAsync(db, ids, ct);
         // Gorjetas: as dos pedidos estornados foram devolvidas ao cliente (no reembolso) e não contam.
         var comGorjeta = validos.Where(p => p.Gorjeta > 0 && p.PedidoEstado != EstadoPedido.Estornado).ToList();
         var gorjetas = comGorjeta.Sum(p => p.Gorjeta);
@@ -541,7 +544,7 @@ public class ServicoDia(
             Relatorios.ServicoRelatorios.PorGrupo(pagos.Select(p => (p.Zona ?? Relatorios.ServicoRelatorios.SemZona, p.Total))),
             gorjetas,
             Relatorios.ServicoRelatorios.PorGrupo(comGorjeta.Select(p => (p.Empregado ?? nomes.GetValueOrDefault(p.Responsavel, "?"), p.Gorjeta))),
-            consumoInterno) with { FechadoEmAtraso = dia.FechadoEmAtraso, FechosAnteriores = await FechosAnterioresAsync(dia.Id, ct) };
+            consumoInterno) with { FechadoEmAtraso = dia.FechadoEmAtraso, FechosAnteriores = await FechosAnterioresAsync(dia.Id, ct), Sinais = sinais };
     }
 
     /// <summary>Dia comercial em curso (com a hora de fim do dia: às 03:00 com o fim às 06:00 ainda é o dia anterior).</summary>

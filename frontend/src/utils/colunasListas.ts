@@ -107,8 +107,10 @@ export const COLUNAS_FUNCIONARIOS: ColunaExportacao<Funcionario>[] = [
 ]
 
 export const COLUNAS_RESERVAS: ColunaExportacao<Reserva>[] = [
-  c('Início', (x) => dh(x.inicioUtc)), c('Cliente', (x) => x.nomeCliente), c('Telefone', (x) => x.telefone), c('Mesa', (x) => x.mesaNome), c('Estado', (x) => x.estado),
+  c('Início', (x) => dh(x.inicioUtc)), c('Cliente', (x) => x.nomeCliente), c('Telefone', (x) => x.telefone),
+  c('Reservado', (x) => (x.ambito === 'Estabelecimento' ? 'Todo o estabelecimento' : x.ambito === 'Zona' ? `Zona ${x.zonaNome}` : x.mesaNome)), c('Evento', (x) => x.evento), c('Estado', (x) => x.estado),
   c('Observações', (x) => x.observacoes), c('Pessoas', (x) => x.numeroPessoas), c('Duração (min)', (x) => x.duracaoMinutos),
+  c('Combinado (MT)', (x) => x.valorCombinado), c('Sinal (MT)', (x) => x.sinalRecebido),
 ]
 
 export const COLUNAS_MARCACOES: ColunaExportacao<MarcacaoAgenda>[] = [

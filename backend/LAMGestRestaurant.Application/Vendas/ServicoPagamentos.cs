@@ -34,6 +34,7 @@ public partial class ServicoPagamentos(
     Facturacao.ServicoDocumentos documentos,
     TimeProvider relogio,
     Cartoes.ServicoCartoes cartoes,
+    Reservas.ServicoSinais sinais,
     ServicoNumeracao numeracao)
 {
     public const int MaximoLinhas = 10;
@@ -124,7 +125,7 @@ public partial class ServicoPagamentos(
                     throw new RegraNegocioException($"O valor recebido é inferior ao valor a pagar{onde}. Para pagar só uma parte, reduza o valor a pagar.");
                 if (l.Gorjeta < 0)
                     throw new RegraNegocioException($"A gorjeta não pode ser negativa{onde}.");
-                if (l.Gorjeta > 0 && (l.Metodo.Codigo == Facturacao.ServicoDocumentos.CodigoFacturaCredito || l.Metodo.Codigo == Cartoes.ServicoCartoes.CodigoMetodo))
+                if (l.Gorjeta > 0 && (l.Metodo.Codigo == Facturacao.ServicoDocumentos.CodigoFacturaCredito || l.Metodo.Codigo == Cartoes.ServicoCartoes.CodigoMetodo || l.Metodo.Codigo == Reservas.ServicoSinais.CodigoMetodo))
                     throw new RegraNegocioException($"{l.Metodo.Nome} não aceita gorjeta.");
                 if (l.Recebido < l.Valor + l.Gorjeta)
                     throw new RegraNegocioException($"O valor recebido não cobre a conta e a gorjeta{onde}: a gorjeta só pode ser até {l.Recebido - l.Valor:N2}.");
@@ -158,6 +159,14 @@ public partial class ServicoPagamentos(
                     pagamento.Referencia = numeroCartao;
                     if (pedido.ClienteId is null && clienteDoCartao is int clienteCartao && await db.Clientes.AnyAsync(c => c.Id == clienteCartao && c.Activo))
                         pedido.ClienteId = clienteCartao;
+                }
+                // Sinal de reserva: abate no sinal que o cliente deixou (já entrou no caixa quando foi recebido).
+                if (l.Metodo.Codigo == Reservas.ServicoSinais.CodigoMetodo)
+                {
+                    var (referencia, clienteDaReserva) = await sinais.DebitarAsync(l.Referencia, l.Valor, pagamento, pedido.Numero);
+                    pagamento.Referencia = referencia;
+                    if (pedido.ClienteId is null && clienteDaReserva is int clienteReserva && await db.Clientes.AnyAsync(c => c.Id == clienteReserva && c.Activo))
+                        pedido.ClienteId = clienteReserva;
                 }
                 pagamentosNovos.Add((pagamento, l.Metodo));
                 pedido.TotalPago += l.Valor;
@@ -259,6 +268,8 @@ public partial class ServicoPagamentos(
             pagamento.Pedido.AlteradoEmUtc = agora;
             if (pagamento.MetodoPagamento.Codigo == Cartoes.ServicoCartoes.CodigoMetodo)
                 await cartoes.CreditarAsync(pagamento, Domain.Cartoes.TipoMovimentoCartao.AnulacaoPagamento, $"Pagamento anulado: {pagamento.MotivoAnulacao}");
+            if (pagamento.MetodoPagamento.Codigo == Reservas.ServicoSinais.CodigoMetodo)
+                await sinais.CreditarAsync(pagamento, $"Pagamento anulado: {pagamento.MotivoAnulacao}");
             pedidos.Historico(pagamento.Pedido, "pagamento.anular", null, null,
                 $"{pagamento.Valor:N2}" + (pagamento.Gorjeta > 0 ? $" (e a gorjeta {pagamento.Gorjeta:N2})" : "") + $": {pagamento.MotivoAnulacao}");
             auditoria.Registar("pagamento.anular", "Pagamento", pagamento.Id, new { Pedido = pagamento.Pedido.Numero, pagamento.Valor, pagamento.Gorjeta, Motivo = pagamento.MotivoAnulacao });
@@ -300,8 +311,8 @@ public partial class ServicoPagamentos(
             await caixa.GarantirSessaoOperavelAsync(sessao);
             var metodo = await db.MetodosPagamento.FirstOrDefaultAsync(m => m.Id == dados.MetodoPagamentoId && m.Activo)
                          ?? throw new RegraNegocioException("Método de reembolso inexistente ou inactivo.");
-            if (metodo.Codigo == Facturacao.ServicoDocumentos.CodigoFacturaCredito)
-                throw new RegraNegocioException("Não se reembolsa com Fatura a Crédito: escolha outro método.");
+            if (metodo.Codigo is Facturacao.ServicoDocumentos.CodigoFacturaCredito or Reservas.ServicoSinais.CodigoMetodo)
+                throw new RegraNegocioException($"Não se reembolsa com {metodo.Nome}: escolha outro método.");
             // Devolve-se tudo o que o cliente pagou: a conta e as gorjetas (que deixam de contar).
             var gorjetas = await db.Pagamentos.Where(p => p.PedidoId == pedidoId && p.Estado == EstadoPagamento.Valido).SumAsync(p => p.Gorjeta);
             var valor = pedido.TotalPago + gorjetas;

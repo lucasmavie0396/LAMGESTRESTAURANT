@@ -4,8 +4,8 @@ import { api, query } from '../../api/cliente'
 import { Alerta, Carregando } from '../../components/ui'
 import { useDados } from '../../hooks/useDados'
 import type {
-  RelatorioContasPagar, RelatorioCotacoes, RelatorioCozinha, RelatorioDelivery, RelatorioHoras, RelatorioMarcacoes, RelatorioMesas, RelatorioPontos, RelatorioReservas,
-  SituacaoCotacao, SituacaoReserva,
+  RelatorioContasPagar, RelatorioCotacoes, RelatorioCozinha, RelatorioDelivery, RelatorioHoras, RelatorioMarcacoes, RelatorioMesas, RelatorioPontos, RelatorioReservas, RelatorioSinais,
+  AmbitoReserva, SituacaoCotacao, SituacaoReserva, TipoMovimentoSinal,
 } from '../../types/api'
 import { dataCurta } from '../../utils/datas'
 import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
@@ -308,6 +308,7 @@ export function PontosVista({ desde, ate }: { desde: string; ate: string }) {
 // ---------------- Reservas ----------------
 
 const NOME_RESERVA: Record<SituacaoReserva, string> = { Compareceu: 'Compareceu', Faltou: 'Faltou', Cancelada: 'Cancelada', PorVir: 'Por vir' }
+const NOME_AMBITO: Record<AmbitoReserva, string> = { Mesa: 'Mesas', Zona: 'Zonas', Estabelecimento: 'Todo o estabelecimento' }
 
 export function ReservasVista({ desde, ate }: { desde: string; ate: string }) {
   const rel = useRelatorio<RelatorioReservas>('reservas', { desde, ate }, [desde, ate])
@@ -324,13 +325,62 @@ export function ReservasVista({ desde, ate }: { desde: string; ate: string }) {
       <Seccao titulo="Por dia da semana" exportar={() => tabela(`reservas-dia-semana_${desde}_${ate}`, ['Dia', 'Reservas', 'Pessoas'], r.porDiaSemana.map((d) => [d.nome, d.quantidade, d.valor]))}>
         <Tabela colunas={['Dia', 'Reservas', 'Pessoas']} direita={[1, 2]} linhas={r.porDiaSemana.map((d) => [d.nome, d.quantidade, d.valor])} />
       </Seccao>
-      <Seccao titulo="Reservas do período" exportar={() => tabela(`reservas_${desde}_${ate}`, ['Data/hora', 'Cliente', 'Telefone', 'Pessoas', 'Mesa', 'Situação', 'Motivo do cancelamento'],
-        r.linhas.map((x) => [formatarDataHora(x.inicioUtc), x.cliente, x.telefone, x.pessoas, x.mesa, NOME_RESERVA[x.situacao], x.motivo]))}>
+      {!!r.porAmbito?.length && (
+        <Seccao titulo="Por tipo de reserva" exportar={() => tabela(`reservas-tipo_${desde}_${ate}`, ['Reservado', 'Reservas', 'Pessoas', 'Combinado', 'Sinal'],
+          r.porAmbito!.map((x) => [NOME_AMBITO[x.ambito], x.reservas, x.pessoas, x.valorCombinado, x.sinal]))}>
+          <Tabela colunas={['Reservado', 'Reservas', 'Pessoas', 'Combinado', 'Sinal']} direita={[1, 2, 3, 4]}
+            linhas={r.porAmbito.map((x) => [NOME_AMBITO[x.ambito], x.reservas, x.pessoas, formatarMoeda(x.valorCombinado), formatarMoeda(x.sinal)])} />
+        </Seccao>
+      )}
+      <Seccao titulo="Reservas do período" exportar={() => tabela(`reservas_${desde}_${ate}`, ['Data/hora', 'Cliente', 'Telefone', 'Evento', 'Pessoas', 'Reservado', 'Situação', 'Motivo do cancelamento', 'Combinado', 'Sinal'],
+        r.linhas.map((x) => [formatarDataHora(x.inicioUtc), x.cliente, x.telefone, x.evento, x.pessoas, x.mesa, NOME_RESERVA[x.situacao], x.motivo, x.valorCombinado, x.sinal]))}>
         {r.cortado && <Alerta tipo="aviso">Mostram-se só as primeiras 5000 reservas.</Alerta>}
-        <Tabela colunas={['Data/hora', 'Cliente', 'Mesa', 'Situação', 'Pessoas']} direita={[4]} alerta={(i) => r.linhas[i].situacao === 'Faltou'}
-          linhas={r.linhas.map((x) => [formatarDataHora(x.inicioUtc), x.cliente, x.mesa ?? '—', NOME_RESERVA[x.situacao], x.pessoas])} />
+        <Tabela colunas={['Data/hora', 'Cliente', 'Reservado', 'Situação', 'Pessoas', 'Combinado', 'Sinal']} direita={[4, 5, 6]} alerta={(i) => r.linhas[i].situacao === 'Faltou'}
+          linhas={r.linhas.map((x) => [formatarDataHora(x.inicioUtc), x.evento ? `${x.cliente} · ${x.evento}` : x.cliente, x.mesa ?? '—', NOME_RESERVA[x.situacao], x.pessoas,
+            x.valorCombinado ? formatarMoeda(x.valorCombinado) : '—', x.sinal ? formatarMoeda(x.sinal) : '—'])} />
       </Seccao>
       <Metodologia>Reservas pela data marcada. Faltou: pendente ou confirmada e já passou mais de 1 hora da hora marcada sem o cliente chegar.</Metodologia>
+    </div>
+  )
+}
+
+// ---------------- Sinais de reservas ----------------
+
+const NOME_SINAL: Record<TipoMovimentoSinal, string> = { Recebido: 'Recebido', Descontado: 'Descontado na conta', DescontoAnulado: 'Desconto anulado', Devolvido: 'Devolvido', Retido: 'Retido' }
+
+export function SinaisVista({ desde, ate }: { desde: string; ate: string }) {
+  const rel = useRelatorio<RelatorioSinais>('sinais-reservas', { desde, ate }, [desde, ate])
+  const r = rel.dados
+  if (!r) return <Estado erro={rel.erro} />
+  const periodo = `${desde}_${ate}`
+  return (
+    <div className={`space-y-4 ${rel.aCarregar ? 'opacity-60' : ''}`}>
+      <Indicadores itens={[
+        ['Recebidos', formatarMoeda(r.recebido), 'entraram no caixa'],
+        ['Descontados em contas', formatarMoeda(r.descontado), 'já sem os descontos anulados'],
+        ['Devolvidos / retidos', `${formatarMoeda(r.devolvido)} / ${formatarMoeda(r.retido)}`, 'reservas canceladas ou sinal que sobrou'],
+        ['Por usar', formatarMoeda(r.porUsar), 'hoje, em todas as reservas'],
+      ]} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Seccao titulo="Recebidos por método" exportar={() => tabela(`sinais-metodo_${periodo}`, ['Método', 'Sinais', 'Valor'], r.porMetodo.map((x) => [x.nome, x.quantidade, x.valor]))}>
+          <Tabela colunas={['Método', 'Sinais', 'Valor']} direita={[1, 2]} linhas={r.porMetodo.map((x) => [x.nome, x.quantidade, formatarMoeda(x.valor)])} />
+        </Seccao>
+        <Seccao titulo="Recebidos por operador" exportar={() => tabela(`sinais-operador_${periodo}`, ['Operador', 'Sinais', 'Valor'], r.porOperador.map((x) => [x.nome, x.quantidade, x.valor]))}>
+          <Tabela colunas={['Operador', 'Sinais', 'Valor']} direita={[1, 2]} linhas={r.porOperador.map((x) => [x.nome, x.quantidade, formatarMoeda(x.valor)])} />
+        </Seccao>
+      </div>
+      <Seccao titulo="Reservas com sinal por usar (hoje)" exportar={() => tabela('sinais-por-usar', ['Reserva', 'Cliente', 'Reservado', 'Para quando', 'Por usar'],
+        r.reservasPorUsar.map((x) => [x.reservaId, x.cliente, x.local, formatarDataHora(x.inicioUtc), x.saldo]))}>
+        <Tabela colunas={['Reserva', 'Cliente', 'Reservado', 'Para quando', 'Por usar']} direita={[4]}
+          linhas={r.reservasPorUsar.map((x) => [`n.º ${x.reservaId}`, x.cliente, x.local, formatarDataHora(x.inicioUtc), formatarMoeda(x.saldo)])} />
+      </Seccao>
+      <Seccao titulo="Movimentos de sinais" exportar={() => tabela(`sinais_${periodo}`, ['Data/hora', 'Movimento', 'Reserva', 'Cliente', 'Recibo', 'Método', 'Pedido', 'Motivo', 'Operador', 'Valor'],
+        r.linhas.map((x) => [formatarDataHora(x.dataUtc), NOME_SINAL[x.tipo], x.reservaId, x.cliente, x.numero, x.metodo, x.pedido, x.motivo, x.operador, x.valor]))}>
+        {r.cortado && <Alerta tipo="aviso">Mostram-se só os primeiros 5000 movimentos.</Alerta>}
+        <Tabela colunas={['Data/hora', 'Movimento', 'Cliente', 'Recibo', 'Método ou pedido', 'Operador', 'Valor']} direita={[6]}
+          linhas={r.linhas.map((x) => [formatarDataHora(x.dataUtc), NOME_SINAL[x.tipo], x.cliente, x.numero ?? '—', x.metodo ?? x.pedido ?? x.motivo ?? '—', x.operador, formatarMoeda(x.valor)])} />
+      </Seccao>
+      <Metodologia>O sinal entra no caixa no dia em que é recebido e só passa a venda quando a conta é paga: por isso não soma às vendas.</Metodologia>
     </div>
   )
 }

@@ -97,7 +97,10 @@
   "Retirou a licença": "Removed the licence",
   "Trocou a licença": "Replaced the licence",
   "Licença: código de instalação certo": "Licence: correct installation code",
-  "Licença: código de instalação errado": "Licence: wrong installation code"
+  "Licença: código de instalação errado": "Licence: wrong installation code",
+  "Recebeu o sinal de uma reserva": "Received a reservation deposit",
+  "Devolveu o sinal de uma reserva": "Refunded a reservation deposit",
+  "Reteve o sinal de uma reserva": "Kept a reservation deposit"
  },
  "modelos": {}
 }

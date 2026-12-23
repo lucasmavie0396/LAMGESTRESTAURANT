@@ -6,11 +6,11 @@ import { api, ErroApi, novaChaveIdempotencia } from '../../api/cliente'
 import { Alerta, Carregando, Modal } from '../../components/ui'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { CartaoEvento, Cliente, MetodoPagamento, Pedido, SessaoCaixa } from '../../types/api'
-import { FATURA_A_CREDITO } from '../../utils/metodos'
+import type { CartaoEvento, Cliente, MetodoPagamento, Pedido, ReservaComSinal, SessaoCaixa } from '../../types/api'
+import { FATURA_A_CREDITO, SINAL_RESERVA } from '../../utils/metodos'
 import { SeletorCliente } from '../facturacao/FormDocumento'
 import { imprimeNoPda, lerComCamara, temCamara } from '../../utils/pda'
-import { formatarMoeda } from '../../utils/formatar'
+import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { guardarPartes, partesGuardadas, valorParte, valorUltimaParte } from './divisao'
 
@@ -22,6 +22,8 @@ interface Linha {
   referencia: string
   /** Cartão Evento lido (saldo no momento da leitura). */
   cartao?: CartaoEvento | null
+  /** Sinal de reserva: a reserva onde se desconta. */
+  reserva?: ReservaComSinal | null
   /** Gorjeta escrita (MT): a parte do troco («Só uma parte») ou o valor a mais nos métodos sem troco. */
   gorjeta: string
   /** Resposta a «O troco é gorjeta?» (numerário com troco e gorjetas ligadas); null = ainda sem resposta. */
@@ -29,7 +31,7 @@ interface Linha {
 }
 
 /** Métodos que não aceitam gorjeta (o servidor recusa). */
-const SEM_GORJETA = ['CARTAO_EVENTO', FATURA_A_CREDITO]
+const SEM_GORJETA = ['CARTAO_EVENTO', FATURA_A_CREDITO, SINAL_RESERVA]
 
 const MAXIMO_LINHAS = 10
 const centavos = (v: number) => Math.round(v * 100) / 100
@@ -60,7 +62,10 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
   const [clienteCredito, setClienteCredito] = useState<Pick<Cliente, 'id' | 'nome' | 'nuit'> | null>(
     pedido.clienteId ? { id: pedido.clienteId, nome: pedido.clienteNome ?? '', nuit: null } : null)
 
-  const activos = useMemo(() => metodos?.filter((m) => m.activo) ?? [], [metodos])
+  // O «Sinal de reserva» só aparece quando há alguma reserva com sinal por usar.
+  const { dados: sinais } = useDados(() => api.get<ReservaComSinal[]>('/api/sinais-reservas'), [])
+  const comSinais = !!sinais?.length
+  const activos = useMemo(() => metodos?.filter((m) => m.activo && (m.codigo !== SINAL_RESERVA || comSinais)) ?? [], [metodos, comSinais])
   useEffect(() => {
     // Só muda as linhas sem método (se nada mudar, mantém-nas: a chave do pagamento não deve mudar por recarregar os métodos).
     if (activos.length > 0) setLinhas((ls) => (ls.some((l) => l.metodoId === null) ? ls.map((l) => (l.metodoId === null ? { ...l, metodoId: activos[0].id } : l)) : ls))
@@ -81,6 +86,13 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
     setLinhas((ls) => [{ ...ls[0], valor: parte.toFixed(2), recebido: '', gorjeta: '', respostaGorjeta: null }])
   }
 
+  /** Ao tocar em «Sinal de reserva»: a reserva desta mesa ou a única que houver fica logo escolhida. */
+  const escolhaReserva = (m: MetodoPagamento, valor: string): Partial<Linha> => {
+    if (m.codigo !== SINAL_RESERVA || !sinais) return { reserva: null }
+    const reserva = sinais.find((x) => x.mesaId !== null && x.mesaId === pedido.mesaId) ?? (sinais.length === 1 ? sinais[0] : null)
+    return { reserva, ...(reserva ? { valor: Math.min(Number(valor) || 0, reserva.saldo).toFixed(2) } : {}) }
+  }
+
   const alterar = (chaveLinha: number, dados: Partial<Linha>) => setLinhas((ls) => ls.map((l) => (l.chave === chaveLinha ? { ...l, ...dados } : l)))
 
   const calculadas = linhas.map((l) => {
@@ -99,11 +111,14 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
     const r = metodo?.permiteTroco ? rTroco : centavos(v + (Number.isFinite(g) ? g : 0))
     const troco = Number.isFinite(r) && Number.isFinite(v) ? centavos(r - v - (Number.isFinite(g) ? g : 0)) : 0
     const cartaoEvento = metodo?.codigo === 'CARTAO_EVENTO'
+    const deReserva = metodo?.codigo === SINAL_RESERVA
     const erroLinha =
       !metodo ? 'Escolha o método.'
+        : deReserva && !l.reserva ? 'Escolha a reserva do sinal.'
         : cartaoEvento && !l.cartao ? 'Passe o Cartão Evento (ou escreva o número).'
         : cartaoEvento && !l.cartao!.activo ? `O cartão ${l.cartao!.numero} está bloqueado.`
         : !Number.isFinite(v) || v <= 0 ? 'Indique o valor.'
+        : deReserva && v > l.reserva!.saldo ? `O sinal desta reserva só tem ${formatarMoeda(l.reserva!.saldo)}.`
         : cartaoEvento && v > l.cartao!.saldo ? `Saldo insuficiente no cartão: ${formatarMoeda(l.cartao!.saldo)}.`
           : !Number.isFinite(r) || r < v ? 'O valor recebido é inferior ao valor a pagar.'
             : metodo.exigeReferencia && !l.referencia.trim() ? `Indique a referência ${metodo.nome}.`
@@ -111,7 +126,7 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
                 : !Number.isFinite(g) || g < 0 ? 'A gorjeta não pode ser negativa.'
                   : pergunta && l.respostaGorjeta === 'parte' && (g <= 0 || g > sobra) ? `Escreva a gorjeta: mais de 0 e até ${formatarMoeda(sobra)}.`
                     : null
-    return { ...l, metodo, v, r, g: Number.isFinite(g) ? g : 0, troco, sobra, pergunta, aceitaGorjeta, erroLinha, cartaoEvento }
+    return { ...l, metodo, v, r, g: Number.isFinite(g) ? g : 0, troco, sobra, pergunta, aceitaGorjeta, erroLinha, cartaoEvento, deReserva }
   })
   // Fatura a Crédito: cobre o pedido todo, sozinha, e precisa do cliente (da lista ou criado aqui).
   const aCredito = calculadas.some((l) => l.metodo?.codigo === FATURA_A_CREDITO)
@@ -145,7 +160,7 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
         `/api/pedidos/${pedido.id}/pagamentos/multiplos`,
         {
           sessaoCaixaId: sessao.dados.id,
-          linhas: calculadas.map((l) => ({ metodoPagamentoId: l.metodo!.id, valor: l.v, valorRecebido: l.r, referencia: (l.cartaoEvento ? l.cartao?.numero : l.referencia.trim()) || null, gorjeta: l.g })),
+          linhas: calculadas.map((l) => ({ metodoPagamentoId: l.metodo!.id, valor: l.v, valorRecebido: l.r, referencia: (l.cartaoEvento ? l.cartao?.numero : l.deReserva ? String(l.reserva?.id) : l.referencia.trim()) || null, gorjeta: l.g })),
           reciboNoDispositivo: imprimeNoPda(),
           clienteId: aCredito ? clienteCredito?.id ?? null : null,
         },
@@ -222,7 +237,7 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {activos.map((m) => (
                     <button key={m.id} type="button"
-                      onClick={() => alterar(l.chave, { metodoId: m.id, recebido: '', referencia: '', cartao: null, gorjeta: '', respostaGorjeta: null, ...(m.codigo === FATURA_A_CREDITO ? { valor: pedido.emDivida.toFixed(2) } : {}) })}
+                      onClick={() => alterar(l.chave, { metodoId: m.id, recebido: '', referencia: '', cartao: null, gorjeta: '', respostaGorjeta: null, ...escolhaReserva(m, l.valor), ...(m.codigo === FATURA_A_CREDITO ? { valor: pedido.emDivida.toFixed(2) } : {}) })}
                       className={`${l.metodoId === m.id ? 'btn-primario' : 'btn-secundario'} min-h-12`} aria-pressed={l.metodoId === m.id}>
                       {m.nome}
                     </button>
@@ -249,7 +264,22 @@ export function ModalPagamento({ pedido, aoPagar, aoFechar, aoMudarRecebido, gor
                   {l.cartaoEvento && (
                     <LerCartao cartao={l.cartao ?? null} aoLer={(c) => alterar(l.chave, { cartao: c, valor: c ? Math.min(Number(l.valor) || 0, c.saldo).toFixed(2) : l.valor })} />
                   )}
-                  {l.metodo?.exigeReferencia && !l.cartaoEvento && (
+                  {l.deReserva && (
+                    <div>
+                      <label htmlFor={`reserva${l.chave}`} className="rotulo">Reserva</label>
+                      <select id={`reserva${l.chave}`} className="campo" value={l.reserva?.id ?? ''} onChange={(e) => {
+                        const r = sinais?.find((x) => x.id === Number(e.target.value)) ?? null
+                        alterar(l.chave, { reserva: r, valor: r ? Math.min(pedido.emDivida, r.saldo).toFixed(2) : l.valor })
+                      }}>
+                        <option value="">Escolha a reserva</option>
+                        {sinais?.map((x) => (
+                          <option key={x.id} value={x.id}>{`${x.nomeCliente}${x.evento ? ` (${x.evento})` : ''} · ${formatarDataHora(x.inicioUtc)} · ${formatarMoeda(x.saldo)}`}</option>
+                        ))}
+                      </select>
+                      <p className="mt-1 text-xs text-slate-500">O sinal já entrou no caixa quando foi recebido: aqui só se desconta na conta.</p>
+                    </div>
+                  )}
+                  {l.metodo?.exigeReferencia && !l.cartaoEvento && !l.deReserva && (
                     <div>
                       <label htmlFor={`referencia${l.chave}`} className="rotulo">Referência da transacção</label>
                       <input id={`referencia${l.chave}`} className="campo" maxLength={100} value={l.referencia} onChange={(e) => alterar(l.chave, { referencia: e.target.value })} />

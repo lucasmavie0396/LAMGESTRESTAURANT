@@ -4,7 +4,9 @@ import { mensagemErro } from '../../hooks/useDados'
 import { Loader2, Lock } from 'lucide-react'
 import { Alerta, Modal } from '../../components/ui'
 import type { Mesa, Pedido } from '../../types/api'
+import { horaLocal } from '../../utils/datas'
 import { formatarMoeda } from '../../utils/formatar'
+import { descreverReserva } from '../../utils/reservaMesa'
 import { useSessao } from '../../contexts/SessaoContext'
 import { mesaDeOutro } from '../../utils/mesas'
 import { pesoNaUnidade, useBalanca } from '../../hooks/useBalanca'
@@ -345,11 +347,12 @@ export function GrelhaMesas({ mesas, aoEscolher, desactivado, arrastarContas, zo
     const deOutro = mesaDeOutro(m, utilizador?.id, tem(P.posMesasOutros))
     return (
       <button key={m.id} type="button" disabled={desactivada} onClick={() => aoEscolher(m)} aria-label={naPlanta ? `Mesa ${m.nome}` : undefined}
-        className={`flex flex-col items-center justify-center overflow-hidden border-2 px-1 ${cores[m.estado]} disabled:cursor-not-allowed ${naPlanta ? `h-full w-full ${redonda ? 'rounded-full' : 'rounded-lg'}` : 'min-h-20 rounded-xl'}`}>
+        className={`flex flex-col items-center justify-center overflow-hidden border-2 px-1 ${cores[m.estado === 'Livre' && m.reserva?.confirmar ? 'Reservada' : m.estado]} disabled:cursor-not-allowed ${naPlanta ? `h-full w-full ${redonda ? 'rounded-full' : 'rounded-lg'}` : 'min-h-20 rounded-xl'}`}>
         <span className={`${naPlanta ? 'text-base' : 'text-lg'} font-bold leading-tight`}>{m.nome}</span>
         <span className="max-w-full truncate text-xs">{m.estado === 'Ocupada' ? (deOutro ? 'Ocupada' : formatarMoeda(m.totalAberto)) : m.estado === 'Indisponivel' ? 'Indisponível' : m.estado}</span>
         {m.pedidosAbertos > 1 && <span className="text-[11px] font-semibold">{m.pedidosAbertos} contas</span>}
         {m.nomeCliente && <span className="max-w-full truncate text-[11px] font-semibold">{m.nomeCliente}</span>}
+        {m.reserva && m.estado !== 'Ocupada' && <span className="max-w-full truncate text-[11px] font-semibold text-amber-800" title={descreverReserva(m.reserva)}>{`Reserva ${horaLocal(m.reserva.inicioUtc)} ${m.reserva.nomeCliente}`}</span>}
         {m.responsavel && (
           <span className="flex max-w-full items-center gap-1 truncate text-[11px] text-slate-600">
             {deOutro && <Lock className="h-3 w-3 shrink-0" aria-hidden />}{m.responsavel}

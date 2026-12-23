@@ -575,7 +575,11 @@
   "Não foi possível ler a licença.": "The licence could not be read.",
   "Não foi possível retirar a licença.": "The licence could not be removed.",
   "Licença trocada. Os dados do estabelecimento não foram alterados.": "Licence replaced. The establishment's data was not changed.",
-  "Licença retirada. Active outra para voltar a vender.": "Licence removed. Activate another one to sell again."
+  "Licença retirada. Active outra para voltar a vender.": "Licence removed. Activate another one to sell again.",
+  "Condições no recibo de reserva": "Terms on the reservation receipt",
+  "Saem no fim do recibo e do comprovativo de reserva; deixe vazio para não imprimir.": "Printed at the end of the reservation receipt and confirmation; leave empty not to print.",
+  "O sinal não é devolvido em cancelamentos com menos de 48 horas.": "The deposit is not refunded for cancellations with less than 48 hours' notice.",
+  "Recibo de reserva": "Reservation receipt"
  },
  "modelos": {
   " Caracteres por linha: 32 = 48 mm impressos, 42 = 63 mm, 48 = 72 mm; se o fim das linhas sair cortado, diminua.": " Characters per line: 32 = 48 mm printed, 42 = 63 mm, 48 = 72 mm; if the end of the lines is cut off, lower it.",

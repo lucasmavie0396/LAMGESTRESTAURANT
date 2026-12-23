@@ -90,7 +90,7 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
 
     /// <summary>Impressoras activas para imprimir relatórios e documentos (qualquer função).</summary>
     [HttpGet("relatorios/impressoras")]
-    [ExigeAlgumaPermissao(Permissoes.RelatoriosVendas, Permissoes.RelatoriosFinanceiros, Permissoes.RelatoriosStock, Permissoes.CaixaOperar, Permissoes.CaixaVerTodas, Permissoes.CaixaDia, Permissoes.FacturacaoVer, Permissoes.StockVer)]
+    [ExigeAlgumaPermissao(Permissoes.RelatoriosVendas, Permissoes.RelatoriosFinanceiros, Permissoes.RelatoriosStock, Permissoes.CaixaOperar, Permissoes.CaixaVerTodas, Permissoes.CaixaDia, Permissoes.FacturacaoVer, Permissoes.StockVer, Permissoes.ReservasGerir)]
     public async Task<IReadOnlyList<ImpressoraRelatorio>> Impressoras([FromServices] IAppDbContext db, CancellationToken ct) =>
         await db.Impressoras.AsNoTracking().Where(i => i.Activo && i.Funcao != FuncaoImpressora.Etiquetas).OrderBy(i => i.Nome)
             .Select(i => new ImpressoraRelatorio(i.Id, i.Nome, i.Funcao, i.LarguraPapelMm, i.Modo)).ToListAsync(ct);
@@ -210,6 +210,12 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     [ExigePermissao(Permissoes.RelatoriosVendas)]
     public Task<Application.Relatorios.RelatorioPontos> Pontos(DateOnly? desde, DateOnly? ate, [FromServices] Application.Relatorios.ServicoRelatoriosOperacao servico, CancellationToken ct) =>
         servico.PontosAsync(desde ?? Hoje(), ate ?? desde ?? Hoje(), ct);
+
+    /// <summary>Sinais das reservas: recebidos, descontados, devolvidos, retidos e por usar.</summary>
+    [HttpGet("relatorios/sinais-reservas")]
+    [ExigePermissao(Permissoes.RelatoriosFinanceiros)]
+    public Task<Application.Relatorios.RelatorioSinais> SinaisReservas(DateOnly? desde, DateOnly? ate, [FromServices] Application.Relatorios.ServicoRelatoriosReservas servico, CancellationToken ct) =>
+        servico.SinaisAsync(desde ?? Hoje(), ate ?? desde ?? Hoje(), ct);
 
     [HttpGet("relatorios/reservas")]
     [ExigePermissao(Permissoes.RelatoriosVendas)]

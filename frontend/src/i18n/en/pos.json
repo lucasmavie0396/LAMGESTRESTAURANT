@@ -216,7 +216,13 @@
   "Enviado": "Sent",
   "Já foi enviado: precisa da permissão «Cancelar itens já enviados»": "Already sent: needs the «Cancel items already sent» permission",
   "Já foi enviado: pede o motivo e avisa a cozinha/bar": "Already sent: asks for the reason and tells the kitchen/bar",
-  "Mais uma unidade: fica por enviar, e a cozinha/bar recebe só a diferença": "One more unit: it stays to be sent, and the kitchen/bar only gets the difference"
+  "Mais uma unidade: fica por enviar, e a cozinha/bar recebe só a diferença": "One more unit: it stays to be sent, and the kitchen/bar only gets the difference",
+  "Reserva": "Reservation",
+  "Escolha a reserva": "Choose the reservation",
+  "Sinal de reserva": "Reservation deposit",
+  "Escolha a reserva do sinal.": "Choose the reservation the deposit belongs to.",
+  "O sinal já entrou no caixa quando foi recebido: aqui só se desconta na conta.": "The deposit already entered the cash register when it was received: here it is only applied to the bill.",
+  "A mesa está incluída nesta reserva. Se é para o cliente da reserva, continue; para outro cliente, confirme que a pretende ocupar.": "The table is included in this reservation. If it is for the reservation's customer, continue; for another customer, confirm you want to occupy it."
  },
  "modelos": {
   "· com consumo ({0})": "· with orders ({0})",
@@ -266,6 +272,7 @@
   "{0} · Em preparação": "{0} · Preparing",
   "{0} · Pronto": "{0} · Ready",
   "{0} · Entregue": "{0} · Delivered",
-  "{0} · Enviado": "{0} · Sent"
+  "{0} · Enviado": "{0} · Sent",
+  "O sinal desta reserva só tem {0}.": "This reservation only has a deposit of {0}."
  }
 }

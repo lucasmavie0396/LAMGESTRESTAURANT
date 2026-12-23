@@ -104,6 +104,8 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             new() { Codigo = Application.Cartoes.ServicoCartoes.CodigoMetodo, Nome = "Cartão Evento", Ordem = 8 },
             // A crédito: não entra dinheiro; o pedido fecha com uma factura em dívida na conta corrente do cliente.
             new() { Codigo = Application.Facturacao.ServicoDocumentos.CodigoFacturaCredito, Nome = "Fatura a Crédito", Ordem = 9 },
+            // Sinal que o cliente deixou ao reservar: já entrou no caixa; aqui só se desconta na conta.
+            new() { Codigo = Application.Reservas.ServicoSinais.CodigoMetodo, Nome = "Sinal de reserva", Ordem = 10 },
         ];
         foreach (var m in metodos)
             await SemearSeNaoExiste(db.MetodosPagamento, m, x => x.Codigo == m.Codigo, ct);
@@ -190,6 +192,8 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.CopiasNotaCredito, "1", "Cópias da nota de crédito"),
             (ChavesConfiguracao.CopiasFecho, "1", "Cópias do fecho de caixa"),
             (ChavesConfiguracao.CopiasRelatorios, "1", "Cópias dos relatórios"),
+            (ChavesConfiguracao.CopiasReserva, "1", "Cópias do recibo de reserva"),
+            (ChavesConfiguracao.ReservaCondicoes, "", "Condições impressas no recibo de reserva (ex.: o sinal não é devolvido em caso de falta)"),
             .. ChavesConfiguracao.DocumentosComDestino.SelectMany(d => new[]
             {
                 (ChavesConfiguracao.PrefixoImpressora + d, "", $"Impressora do documento «{d}» (vazio = automática: a de caixa do terminal)"),

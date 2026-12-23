@@ -535,7 +535,21 @@
   "Licença não encontrada no histórico.": "Licence not found in the history.",
   "Esta já é a licença em uso.": "This is already the licence in use.",
   "Este sistema não tem licença em uso.": "This system has no licence in use.",
-  "Retirar ou trocar a licença só se faz no computador do servidor.": "Removing or replacing the licence is only possible on the server computer."
+  "Retirar ou trocar a licença só se faz no computador do servidor.": "Removing or replacing the licence is only possible on the server computer.",
+  "Esta reserva não tem sinal por usar.": "This reservation has no unused deposit.",
+  "Não se recebe sinal numa reserva concluída ou cancelada.": "A deposit cannot be received on a completed or cancelled reservation.",
+  "Escolha como foi pago o sinal (dinheiro, M-Pesa…).": "Choose how the deposit was paid (cash, M-Pesa…).",
+  "Abra o seu caixa para receber o sinal da reserva.": "Open your cash register to receive the reservation deposit.",
+  "Não tem permissão para devolver ou reter o sinal de uma reserva.": "You do not have permission to refund or keep a reservation deposit.",
+  "Escolha como o sinal é devolvido (dinheiro, M-Pesa…).": "Choose how the deposit is refunded (cash, M-Pesa…).",
+  "Abra o seu caixa para devolver o sinal da reserva.": "Open your cash register to refund the reservation deposit.",
+  "Este pagamento não tem uma reserva associada.": "This payment has no associated reservation.",
+  "Esta chave já foi usada noutra reserva.": "This key was already used on another reservation.",
+  "A zona tem reservas por cumprir. Altere-as ou cancele-as primeiro.": "The area has upcoming reservations. Change or cancel them first.",
+  "A reserva deve durar entre 15 minutos e 7 dias.": "The reservation must last between 15 minutes and 7 days.",
+  "O evento tem no máximo 200 caracteres.": "The event has at most 200 characters.",
+  "Valor combinado inválido.": "Invalid agreed amount.",
+  "Indique o motivo (3 a 200 caracteres).": "Enter the reason (3 to 200 characters)."
  },
  "modelos": {
   "«{0}»: cada artigo só pode aparecer uma vez. Some as quantidades numa única linha.": "«{0}»: each item can only appear once. Add the quantities into a single line.",
@@ -635,6 +649,20 @@
   "Este tablet está noutra rede (IP {0}). Tem de estar ligado à rede dos tablets ({1}), escolhida em Configurações → Postos.": "This tablet is on another network (IP {0}). It must be connected to the tablet network ({1}), chosen in Settings → Stations.",
   "Este tablet está numa rede que não é a do servidor (IP {0}). Se o Wi-Fi dos tablets for de outro router, indique essa rede em Configurações → Postos → Rede dos tablets.": "This tablet is on a network that is not the server's (IP {0}). If the tablets' Wi-Fi comes from another router, enter that network in Settings → Stations → Tablet network.",
   "Demasiados códigos errados. Tente de novo daqui a {0} min.": "Too many wrong codes. Try again in {0} min.",
-  "A licença foi retirada em {0}. As vendas e gravações estão bloqueadas até activar outra em Configurações → Licença.": "The licence was removed on {0}. Sales and saving are blocked until another one is activated in Settings → Licence."
+  "A licença foi retirada em {0}. As vendas e gravações estão bloqueadas até activar outra em Configurações → Licença.": "The licence was removed on {0}. Sales and saving are blocked until another one is activated in Settings → Licence.",
+  "O sinal passa o valor combinado ({0}).": "The deposit exceeds the agreed amount ({0}).",
+  "Não há {0} suficiente na gaveta para devolver {1}.": "There is not enough {0} in the drawer to refund {1}.",
+  "O sinal da reserva de {0} não chega: tem {1}.": "The deposit of the reservation of {0} is not enough: it has {1}.",
+  "O sinal da reserva n.º {0} já está a ser registado ({1}). Actualize o ecrã.": "The deposit for reservation no. {0} is already being recorded ({1}). Refresh the screen.",
+  "{0} já tem reservas nesse horário: {1}": "{0} already has reservations at that time: {1}",
+  "{0} só tem {1} lugares sentados para {2} pessoas. Confirme para reservar mesmo assim.": "{0} only has {1} seats for {2} people. Confirm to reserve anyway.",
+  "{0} é uma zona de serviços. Use as Marcações.": "{0} is a services area. Use Appointments.",
+  "O valor combinado não pode ser menor do que o sinal já recebido ({0}).": "The agreed amount cannot be lower than the deposit already received ({0}).",
+  "A reserva tem {0} de sinal por usar: escolha devolver ou reter.": "The reservation has an unused deposit of {0}: choose to refund or keep it.",
+  "A mesa {0} está incluída na reserva de {1}. Confirme para a ocupar mesmo assim.": "Table {0} is included in the reservation of {1}. Confirm to occupy it anyway.",
+  "Todo o estabelecimento está reservado nesse horário ({0}).": "The whole venue is reserved at that time ({0}).",
+  "{0} não movimenta o caixa.": "{0} does not move the cash register.",
+  "Uma despesa não se paga com {0}.": "An expense cannot be paid with {0}.",
+  "Não se reembolsa com {0}: escolha outro método.": "Refunds cannot be made with {0}: choose another method."
  }
 }

@@ -22,6 +22,7 @@ export const NOMES_ACCAO: Record<string, string> = {
   'cartao.registar': 'Registou um Cartão Evento', 'cartao.recarregar': 'Recarregou um cartão', 'cartao.bloquear': 'Bloqueou um cartão', 'cartao.desbloquear': 'Desbloqueou um cartão',
   'cartao.descarregar': 'Descarregou saldo de cartões', 'cartao.associar-cliente': 'Associou um cartão a um cliente',
   'cartao.desassociar-cliente': 'Retirou um cartão do cliente', 'cartao.transferir': 'Transferiu saldo entre cartões',
+  'reserva.sinal-receber': 'Recebeu o sinal de uma reserva', 'reserva.sinal-devolver': 'Devolveu o sinal de uma reserva', 'reserva.sinal-reter': 'Reteve o sinal de uma reserva',
   'lista.exportar': 'Exportou uma lista (Excel, CSV ou PDF)', 'sistema.limpeza': 'Limpou dados técnicos (Configurações → Sistema)',
   'produto.criar': 'Criou um produto', 'produto.editar': 'Editou um produto', 'produto.alterar-preco': 'Alterou o preço', 'produto.importar': 'Importou produtos do Excel',
   'produto.alterar-preco-tabela': 'Alterou o preço numa tabela de preço', 'tabela-precos.criar': 'Criou uma tabela de preço',

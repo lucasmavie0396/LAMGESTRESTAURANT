@@ -220,4 +220,6 @@ export interface ResumoDia {
   fechadoEmAtraso?: boolean
   /** Fechos anteriores (o dia foi reaberto): este fecho substitui-os. */
   fechosAnteriores?: FechoAnteriorDia[] | null
+  /** Sinais de reservas nos caixas do dia (não são vendas). */
+  sinais?: { recebidos: number; valorRecebido: number; valorDevolvido: number; valorDescontado: number } | null
 }

@@ -305,7 +305,7 @@ public sealed partial class ServicoCartoes(IAppDbContext db, IUtilizadorActual a
     {
         valor = decimal.Round(valor, 2, MidpointRounding.AwayFromZero);
         var metodo = metodoId is int id ? await db.MetodosPagamento.FirstOrDefaultAsync(m => m.Id == id && m.Activo) : null;
-        if (metodo is null || metodo.Codigo is CodigoMetodo or Facturacao.ServicoDocumentos.CodigoFacturaCredito)
+        if (metodo is null || metodo.Codigo is CodigoMetodo or Facturacao.ServicoDocumentos.CodigoFacturaCredito or Reservas.ServicoSinais.CodigoMetodo)
             throw new RegraNegocioException("Escolha como foi pago o carregamento (dinheiro, M-Pesa…).");
         var utilizador = actual.Id ?? throw new RegraNegocioException("Sessão de utilizador inválida.");
         var sessao = await Caixa.ServicoCaixa.SessaoParaReceberAsync(db, config, utilizador, terminalId)

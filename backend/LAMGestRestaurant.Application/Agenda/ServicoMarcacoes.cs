@@ -206,6 +206,8 @@ public class ServicoMarcacoes(IAppDbContext db, IAuditoria auditoria, IUtilizado
         var dia = TimeZoneInfo.ConvertTimeFromUtc(inicio, fuso).Date;
         DateTime Utc(DateTime local) => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), fuso);
         var fimDia = Utc(dia.AddDays(1));
+        if (await Reservas.ServicoReservas.Sobrepostas(db, inicio, fim).Where(r => r.Ambito == AmbitoReserva.Estabelecimento).Select(r => r.NomeCliente).FirstOrDefaultAsync() is { } reservante)
+            throw new ConflitoException($"Todo o estabelecimento está reservado nesse horário ({reservante}).");
         var (motor, _) = await MotorAsync(Utc(dia), fim > fimDia ? fim : fimDia, marcacao.Id, fuso);
         var atribuidos = motor.Atribuir(servicos, inicio, dados.ForaHorario);
 
@@ -248,6 +250,10 @@ public class ServicoMarcacoes(IAppDbContext db, IAuditoria auditoria, IUtilizado
             .Where(r => r.MesaId != null && r.Mesa!.Zona.Tipo == TipoZona.Servicos && r.InicioUtc >= limite && r.InicioUtc < ate
                 && (r.Estado == EstadoReserva.Pendente || r.Estado == EstadoReserva.Confirmada || r.Estado == EstadoReserva.Chegada))
             .Select(r => new Ocupacao(null, r.MesaId, r.InicioUtc, r.InicioUtc.AddMinutes(r.DuracaoMinutos), r.NomeCliente, false)).ToListAsync());
+        // Todo o estabelecimento reservado: ninguém atende marcações nesse período.
+        foreach (var r in await Reservas.ServicoReservas.Sobrepostas(db, desde, ate).Where(r => r.Ambito == AmbitoReserva.Estabelecimento)
+                     .Select(r => new { r.NomeCliente, r.InicioUtc, r.DuracaoMinutos }).ToListAsync())
+            ocupacoes.AddRange(profissionais.Select(p => new Ocupacao(p.Id, null, r.InicioUtc, r.InicioUtc.AddMinutes(r.DuracaoMinutos), $"estabelecimento reservado por {r.NomeCliente}", true)));
         return (new MotorAgenda(profissionais, lugares, ocupacoes, fuso), profissionais);
     }
 

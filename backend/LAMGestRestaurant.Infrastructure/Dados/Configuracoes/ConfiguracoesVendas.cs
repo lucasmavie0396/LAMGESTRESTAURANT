@@ -203,11 +203,39 @@ public class ReservaConfig : IEntityTypeConfiguration<Reserva>
         e.HasIndex(x => new { x.MesaId, x.InicioUtc });
         e.HasIndex(x => x.Estado);
         e.HasIndex(x => x.Telefone);
+        e.Property(x => x.Ambito).HasDefaultValue(Domain.Comum.AmbitoReserva.Mesa);
+        e.Property(x => x.Evento).HasMaxLength(200);
+        e.HasOne(x => x.Zona).WithMany().HasForeignKey(x => x.ZonaId).OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.ZonaId, x.InicioUtc });
         e.ToTable(t =>
         {
             t.HasCheckConstraint("CK_Reservas_Pessoas", "[NumeroPessoas] > 0");
             t.HasCheckConstraint("CK_Reservas_Duracao", "[DuracaoMinutos] > 0");
+            t.HasCheckConstraint("CK_Reservas_SaldoSinal", "[SaldoSinal] >= 0");
         });
+    }
+}
+
+public class MovimentoSinalConfig : IEntityTypeConfiguration<MovimentoSinal>
+{
+    public void Configure(EntityTypeBuilder<MovimentoSinal> e)
+    {
+        e.ToTable("MovimentosSinal");
+        e.HasOne(x => x.Reserva).WithMany().HasForeignKey(x => x.ReservaId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(x => x.MetodoPagamento).WithMany().HasForeignKey(x => x.MetodoPagamentoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(x => x.MovimentoCaixa).WithMany().HasForeignKey(x => x.MovimentoCaixaId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(x => x.Pagamento).WithMany().HasForeignKey(x => x.PagamentoId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<SessaoCaixa>().WithMany().HasForeignKey(x => x.SessaoCaixaId).OnDelete(DeleteBehavior.Restrict);
+        e.Property(x => x.Numero).HasMaxLength(30);
+        e.Property(x => x.Referencia).HasMaxLength(100);
+        e.Property(x => x.Motivo).HasMaxLength(300);
+        e.Property(x => x.IdempotencyKey).HasMaxLength(64);
+        e.HasIndex(x => x.Numero).IsUnique().HasFilter("[Numero] IS NOT NULL");
+        e.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
+        e.HasIndex(x => new { x.ReservaId, x.Id });
+        e.HasIndex(x => x.DataUtc);
+        e.HasIndex(x => x.PagamentoId);
+        e.HasIndex(x => x.SessaoCaixaId);
     }
 }
 
