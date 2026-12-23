@@ -27,6 +27,32 @@ public class RegrasCobrancaTests
         Assert.Throws<ArgumentException>(() => RegrasCobranca.NovaValidade(null, Hoje, 0));
     }
 
+    [Fact]
+    public void Quinzenal_conta_15_dias_metade_do_mes_e_so_3_dias_de_tolerancia()
+    {
+        Assert.Equal(Hoje.AddDays(15), RegrasCobranca.NovaValidade(null, Hoje, 0, 1));
+        Assert.Equal(Hoje.AddDays(-3 + 30), RegrasCobranca.NovaValidade(Hoje.AddDays(-3), Hoje, 0, 2, 3)); // ainda na tolerância
+        Assert.Equal(Hoje.AddDays(15), RegrasCobranca.NovaValidade(Hoje.AddDays(-4), Hoje, 0, 1, 3));      // já bloqueado
+        Assert.Throws<ArgumentException>(() => RegrasCobranca.NovaValidade(null, Hoje, 1, 1));
+        Assert.Equal((1250m, 3750m), (RegrasCobranca.ValorSugerido(2500m, 0, 1), RegrasCobranca.ValorSugerido(2500m, 0, 3)));
+        Assert.Equal((3, (int?)null), (RegrasCobranca.ToleranciaDe(Plano.Quinzenal), RegrasCobranca.ToleranciaDe(Plano.Mensal)));
+        Assert.Equal("Em atraso há 4 dias (sistema bloqueado)", RegrasCobranca.Descrever(Situacao.EmAtraso, Hoje.AddDays(-4), Hoje, 3));
+        Assert.Equal(("1 quinzena", "2 quinzenas", "1 mês"), (RegrasCobranca.DescreverPeriodo(0, 1), RegrasCobranca.DescreverPeriodo(0, 2), RegrasCobranca.DescreverPeriodo(1, 0)));
+    }
+
+    [Fact]
+    public void Mudar_ja_de_plano_recua_periodos_inteiros_a_partir_do_fim_pago()
+    {
+        var hoje = new DateOnly(2026, 12, 23);
+        var fim = new DateOnly(2027, 4, 1);
+        Assert.Equal((new DateOnly(2027, 1, 1), 3, 0), RegrasCobranca.FimEncurtado(fim, Plano.Mensal, hoje));
+        Assert.Equal((new DateOnly(2027, 1, 1), 3, 0), RegrasCobranca.FimEncurtado(fim, Plano.Trimestral, hoje));
+        Assert.Equal((fim.AddDays(-90), 0, 6), RegrasCobranca.FimEncurtado(fim, Plano.Quinzenal, hoje));
+        Assert.Null(RegrasCobranca.FimEncurtado(fim, Plano.Anual, hoje)); // plano mais longo: só no fim do pago
+        Assert.Null(RegrasCobranca.FimEncurtado(hoje, Plano.Quinzenal, hoje));
+        Assert.Null(RegrasCobranca.FimEncurtado(null, Plano.Mensal, hoje));
+    }
+
     [Theory]
     [InlineData(EstadoCliente.Activo, null, Situacao.SemLicenca)]
     [InlineData(EstadoCliente.Activo, "2027-01-10", Situacao.EmDia)]
@@ -146,6 +172,132 @@ public sealed class BaseLicencasTests : IDisposable
         Assert.NotNull(db.RegistarPagamento(armazem, id, Hoje, 2000m, 1, null, Hoje).Licenca);
         Assert.Equal(["cliente.criar", "cliente.suspender", "cliente.reactivar", "pagamento.registar", "licenca.emitir"],
             db.Historico(id).Select(h => h.Accao).Reverse());
+    }
+
+    private DadosLicenca Dados(LicencaEmitida l)
+    {
+        using var chave = ChavesLicenca.Publica(publica);
+        return FormatoLicenca.Ler(l.Texto, chave, out _)!;
+    }
+
+    [Fact]
+    public void Mudar_de_plano_no_fim_do_pago_nao_toca_na_licenca_e_o_quinzenal_passa_a_15_dias()
+    {
+        var id = db.CriarCliente("Sol", "400123456", null, Plano.Semestral, 2500m, null);
+        db.RegistarPagamento(armazem, id, Hoje, 15000m, 6, null, Hoje);
+        Assert.Null(db.MudarPlano(armazem, id, Plano.Quinzenal, 2600m, ja: false, Hoje));
+        var c = db.Cliente(id);
+        Assert.Equal((Plano.Quinzenal, 2600m, Hoje.AddMonths(6), 7, (DateOnly?)null), (c.Plano, c.ValorMensal, c.ValidaAte, c.Tolerancia, c.Limite));
+        Assert.Throws<InvalidOperationException>(() => db.MudarPlano(armazem, id, Plano.Quinzenal, 2600m, false, Hoje));
+
+        var (p, l) = db.RegistarPagamento(armazem, id, Hoje, 1300m, 0, null, Hoje, quinzenas: 1);
+        Assert.Equal((Hoje.AddMonths(6).AddDays(15), 0, 1), (p.PeriodoAte, p.Meses, p.Quinzenas));
+        Assert.Equal((3, (bool?)null), (Dados(l!).Tolerancia, Dados(l!).Substitui));
+        Assert.Equal(3, db.Cliente(id).Tolerancia);
+        Assert.Equal(1, db.Pagamentos(id)[0].Quinzenas);
+    }
+
+    [Fact]
+    public void Mudar_de_plano_ja_emite_a_licenca_curta_que_substitui_e_o_pagamento_seguinte_continua_dela()
+    {
+        var id = db.CriarCliente("Sol", "400123456", null, Plano.Semestral, 2500m, null);
+        var (_, longa) = db.RegistarPagamento(armazem, id, Hoje, 15000m, 6, null, Hoje);
+        var fim = RegrasCobranca.FimEncurtado(Hoje.AddMonths(6), Plano.Mensal, Hoje)!.Value.Fim;
+        var curta = Dados(db.MudarPlano(armazem, id, Plano.Mensal, 2500m, ja: true, Hoje)!);
+        Assert.Equal((fim, true), (curta.ValidaAte, curta.Substitui));
+        Assert.True(curta.Ordem > Dados(longa!).Ordem);
+
+        var c = db.Cliente(id);
+        Assert.Equal((fim, fim, curta.Ordem), (c.ValidaAte, c.Limite, c.LimiteOrdem));
+        Assert.True(Assert.Single(db.Pagamentos(id)).Substituido);
+        Assert.Equal([false, true], db.Licencas(id).Select(l => l.Substituida));
+        Assert.Contains(db.Historico(id), h => h.Accao == "cliente.mudar-plano" && h.Detalhe.Contains("não usado"));
+
+        // O estado publicado corta a licença longa e não a curta nem as seguintes.
+        var (_, seguinte) = db.RegistarPagamento(armazem, id, Hoje, 2500m, 1, null, Hoje);
+        Assert.Equal(fim.AddMonths(1), seguinte!.Dados.ValidaAte);
+        using var chave = ChavesLicenca.Publica(publica);
+        var texto = armazem.EstadoCliente(c.Nuit, true, c.Limite, c.LimiteOrdem);
+        Assert.True(texto.Length < 255);
+        var publicado = FormatoLicenca.LerEstado(texto, chave, out _)!;
+        Assert.Equal((fim, fim, fim.AddMonths(1)), (publicado.FimDe(Dados(longa!)), publicado.FimDe(curta), publicado.FimDe(Dados(seguinte))));
+    }
+
+    [Fact]
+    public void Contrato_cancelado_reactiva_se_e_pode_ter_ficado_bloqueado()
+    {
+        var id = db.CriarCliente("Sol", "400123456", null, Plano.Mensal, 2500m, null);
+        db.RegistarPagamento(armazem, id, Hoje, 2500m, 1, null, Hoje);
+        db.MudarEstado(id, EstadoCliente.Cancelado, "Fechou");
+        Assert.False(db.Cliente(id).DeveBloquear); // trabalha até ao fim do pago
+        Assert.Throws<InvalidOperationException>(() => db.MudarPlano(armazem, id, Plano.Anual, 2500m, false, Hoje));
+        db.MudarEstado(id, EstadoCliente.Activo, "Voltou");
+        db.MudarEstado(id, EstadoCliente.Cancelado, "Fechou outra vez", bloquear: true);
+        Assert.True(db.Cliente(id).DeveBloquear);
+        db.MudarEstado(id, EstadoCliente.Activo, "Voltou de vez");
+        var c = db.Cliente(id);
+        Assert.Equal((false, Hoje.AddMonths(1)), (c.DeveBloquear, c.ValidaAte)); // os dias que faltavam mantêm-se
+        Assert.Equal(Hoje.AddMonths(1).AddMonths(1), db.RegistarPagamento(armazem, id, Hoje, 2500m, 1, null, Hoje).Licenca!.Dados.ValidaAte);
+    }
+
+    [Fact]
+    public void Apagar_so_tira_da_lista_e_o_cliente_repoe_se_com_tudo()
+    {
+        var id = db.CriarCliente("Sol", "400123456", null, Plano.Mensal, 2500m, null);
+        db.RegistarPagamento(armazem, id, Hoje, 2500m, 1, null, Hoje);
+        Assert.Contains("Cancele o contrato", Assert.Throws<InvalidOperationException>(() => db.ApagarCliente(id, "teste")).Message);
+        db.MudarEstado(id, EstadoCliente.Cancelado, "Fechou");
+        db.RegistarAcessoRemoto(id, new TunelRestaurante("t", "sol.lamgest.test", "-"));
+        Assert.Contains("acesso remoto", Assert.Throws<InvalidOperationException>(() => db.ApagarCliente(id, "teste")).Message);
+        db.ApagarAcessoRemoto(id, "Fechou");
+        Assert.Throws<ArgumentException>(() => db.ApagarCliente(id, " "));
+        db.ApagarCliente(id, "Restaurante fechou");
+
+        Assert.Empty(db.Clientes());
+        Assert.True(Assert.Single(db.Clientes(incluirApagados: true)).Apagado);
+        Assert.Equal(id, db.ClienteApagado("400123456")!.Id);
+        Assert.Contains("Apagados", Assert.Throws<InvalidOperationException>(() => db.CriarCliente("Novo", "400123456", null, Plano.Mensal, 0, null)).Message);
+        Assert.Throws<InvalidOperationException>(() => db.MudarEstado(id, EstadoCliente.Activo, "Voltou"));
+
+        db.ReporCliente(id);
+        Assert.Throws<InvalidOperationException>(() => db.ReporCliente(id));
+        Assert.Equal(EstadoCliente.Cancelado, Assert.Single(db.Clientes()).Estado);
+        Assert.Single(db.Pagamentos(id));
+        Assert.Single(db.Licencas(id));
+
+        // Quem nunca teve licença nem pagamento sai sem cancelar.
+        var engano = db.CriarCliente("Engano", "400999999", null, Plano.Mensal, 0, null);
+        db.ApagarCliente(engano, "Criado por engano");
+        Assert.Single(db.Clientes());
+    }
+
+    /// <summary>Uma base da versão anterior (sem as colunas novas) actualiza-se ao abrir, sem perder nada.</summary>
+    [Fact]
+    public void Base_da_versao_anterior_actualiza_se_sem_perder_dados()
+    {
+        var id = db.CriarCliente("Sol", "400123456", null, Plano.Trimestral, 2500m, null);
+        db.RegistarPagamento(armazem, id, Hoje, 7500m, 3, null, Hoje);
+        using (var c = new SqlConnection(new SqlConnectionStringBuilder
+        {
+            DataSource = Environment.GetEnvironmentVariable("LAMGEST_TESTES_SQL") ?? @".\SYSON", InitialCatalog = db.NomeBase, IntegratedSecurity = true, TrustServerCertificate = true,
+        }.ConnectionString))
+        {
+            c.Open();
+            new SqlCommand("""
+                ALTER TABLE dbo.Clientes DROP CONSTRAINT DF_Clientes_CanceladoBloqueado;
+                ALTER TABLE dbo.Clientes DROP COLUMN ApagadoEmUtc, CanceladoBloqueado, LimiteValidade, LimiteOrdem;
+                ALTER TABLE dbo.Pagamentos DROP CONSTRAINT DF_Pagamentos_Quinzenas, DF_Pagamentos_Substituido;
+                ALTER TABLE dbo.Pagamentos DROP COLUMN Quinzenas, Substituido;
+                ALTER TABLE dbo.Licencas DROP CONSTRAINT DF_Licencas_Substituida;
+                ALTER TABLE dbo.Licencas DROP COLUMN Substituida, Tolerancia;
+                DELETE dbo.Esquema; INSERT dbo.Esquema (Versao) VALUES (1);
+                """, c).ExecuteNonQuery();
+        }
+        db.Preparar();
+        db.Preparar();
+        var cliente = Assert.Single(db.Clientes());
+        Assert.Equal((Plano.Trimestral, Hoje.AddMonths(3), 7), (cliente.Plano, cliente.ValidaAte, cliente.Tolerancia));
+        Assert.Equal((3, 0, false), (db.Pagamentos(id)[0].Meses, db.Pagamentos(id)[0].Quinzenas, db.Pagamentos(id)[0].Substituido));
     }
 
     [Fact]

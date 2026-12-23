@@ -7,6 +7,7 @@ using LAMGestRestaurant.Infrastructure.Licencas;
 using LAMGestRestaurant.Licenciamento;
 using LAMGestRestaurant.Tests.Infraestrutura;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static LAMGestRestaurant.Tests.Infraestrutura.ExtensoesHttp;
 
 namespace LAMGestRestaurant.Tests;
@@ -23,6 +24,9 @@ public class FormatoEstadoClienteTests
         var texto = FormatoLicenca.CodificarEstado(dados, chave);
         Assert.StartsWith("LAMGESTS1.", texto);
         Assert.True(texto.Length < 255, "Cabe numa só parte de um registo TXT.");
+        var comLimite = dados with { Limite = new DateOnly(2027, 1, 1), LimiteOrdem = 1765432100000 };
+        Assert.Equal(comLimite, FormatoLicenca.LerEstado(FormatoLicenca.CodificarEstado(comLimite, chave), chave, out _));
+        Assert.True(FormatoLicenca.CodificarEstado(comLimite, chave).Length < 255, "Também com o limite.");
         Assert.Equal(dados, FormatoLicenca.LerEstado(texto, chave, out _));
         Assert.Null(FormatoLicenca.LerEstado(texto, outra, out var erro));
         Assert.Contains("assinado", erro);
@@ -42,6 +46,8 @@ public class FormatoEstadoClienteTests
         using var chave = ChavesLicenca.Nova();
         var sem = new DadosLicenca(Guid.NewGuid(), "Sol", "400123456", new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1));
         Assert.DoesNotContain("verificacao", Json(FormatoLicenca.Codificar(sem, chave)));
+        Assert.DoesNotContain("tolerancia", Json(FormatoLicenca.Codificar(sem, chave)));
+        Assert.DoesNotContain("substitui", Json(FormatoLicenca.Codificar(sem, chave)));
         var com = sem with { Verificacao = "lamgest.co.mz" };
         Assert.Equal(com, FormatoLicenca.Ler(FormatoLicenca.Codificar(com, chave), chave, out _));
     }
@@ -74,6 +80,81 @@ public class LicencaSuspensaoTests(AplicacaoTeste app)
 
     private void Publicar(bool suspenso, long sequencia, System.Security.Cryptography.ECDsa? chave = null, string nuit = AplicacaoTeste.NuitTeste) =>
         app.Dns.Registos[Registo] = [FormatoLicenca.CodificarEstado(new DadosEstadoCliente(nuit, suspenso, sequencia, DateTime.UtcNow), chave ?? AplicacaoTeste.ChaveLicencasTeste)];
+
+    private static string Licenca(DateOnly validaAte, long? ordem, bool? substitui = null, int? tolerancia = null) =>
+        FormatoLicenca.Codificar(new DadosLicenca(Guid.NewGuid(), "Restaurante de Teste", AplicacaoTeste.NuitTeste, Hoje.AddDays(-40), validaAte,
+            Verificacao: Dominio, Tolerancia: tolerancia, Ordem: ordem, Substitui: substitui), AplicacaoTeste.ChaveLicencasTeste);
+
+    [Fact]
+    public async Task Mudanca_de_plano_encurta_a_licenca_pela_internet_ou_com_a_licenca_substituta_e_a_antiga_deixa_de_servir()
+    {
+        var (admin, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
+        Task<HttpResponseMessage> Activar(string texto) => admin.Post("/api/licenca/activar", new ActivarLicenca(texto));
+        async Task<EstadoLicencaDto> Verificar() => (await (await admin.Post("/api/licenca/verificar", new { }).Esperar(HttpStatusCode.OK)).Ler<VerificacaoRemotaDto>()).Estado;
+        int ultimaAntes;
+        await using (var db = app.CriarContexto())
+            ultimaAntes = await db.Licencas.MaxAsync(l => l.Id);
+        try
+        {
+            await app.InstalarLicencaAsync(Hoje.AddDays(100), verificacao: Dominio);
+            var porActivar = Licenca(Hoje.AddDays(130), 500);
+
+            // Pela internet: a licença longa (emitida antes) passa a terminar mais cedo, sem colar nada.
+            app.Dns.Registos[Registo] = [FormatoLicenca.CodificarEstado(new DadosEstadoCliente(AplicacaoTeste.NuitTeste, false, 1000, DateTime.UtcNow,
+                Limite: Hoje.AddDays(30), LimiteOrdem: 900), AplicacaoTeste.ChaveLicencasTeste)];
+            var curta = await Verificar();
+            Assert.Equal((EstadoLicenca.Valida, (DateOnly?)Hoje.AddDays(30), (int?)30), (curta.Estado, curta.ValidaAte, curta.DiasRestantes));
+
+            // Uma licença normal mais curta continua recusada; a substituta é aceite e a antiga que faltava activar já não serve.
+            await Activar(Licenca(Hoje.AddDays(20), 950)).Esperar(HttpStatusCode.UnprocessableEntity);
+            await Activar(Licenca(Hoje.AddDays(25), 960, substitui: true)).Esperar(HttpStatusCode.OK);
+            Assert.Contains("substituída", await (await Activar(porActivar).Esperar(HttpStatusCode.Conflict)).Content.ReadAsStringAsync());
+
+            // O pagamento seguinte (emitido depois) vale por inteiro: o limite não é para ele.
+            await Activar(Licenca(Hoje.AddDays(60), 1200)).Esperar(HttpStatusCode.OK);
+            Assert.Equal(Hoje.AddDays(60), (await Verificar()).ValidaAte);
+
+            await using var bd = app.CriarContexto();
+            Assert.True(await bd.RegistosAuditoria.AnyAsync(a => a.Accao == "licenca.alterar-fim"));
+        }
+        finally
+        {
+            app.Dns.Registos.Clear();
+            await using (var db = app.CriarContexto())
+            {
+                await db.Licencas.Where(l => l.Id > ultimaAntes).ExecuteDeleteAsync();
+                await db.Configuracoes.Where(x => x.Chave == ChavesConfiguracao.LicencaEstadoRemoto || x.Chave == ChavesConfiguracao.LicencaVerificadaEm).ExecuteDeleteAsync();
+            }
+            await app.InstalarLicencaAsync(Hoje.AddYears(1));
+        }
+    }
+
+    [Theory]
+    [InlineData(-3, EstadoLicenca.Tolerancia)]
+    [InlineData(-4, EstadoLicenca.Expirada)]
+    public async Task Licenca_quinzenal_so_tem_3_dias_de_tolerancia(int dias, EstadoLicenca esperado)
+    {
+        try
+        {
+            await using (var db = app.CriarContexto())
+            {
+                var texto = Licenca(Hoje.AddDays(dias), 1, tolerancia: 3);
+                var d = FormatoLicenca.Ler(texto, AplicacaoTeste.ChaveLicencasTeste, out _)!;
+                db.Licencas.Add(new LicencaSistema { LicencaId = d.Id, NomeComercial = d.Nome, Nuit = d.Nuit, EmitidaEm = d.EmitidaEm, ValidaAte = d.ValidaAte,
+                    Texto = texto, ActivadaEmUtc = DateTime.UtcNow, UltimaVerificacaoUtc = DateTime.UtcNow });
+                await db.SaveChangesAsync();
+            }
+            app.Services.GetRequiredService<CacheEstadoLicenca>().Invalidar();
+            var estado = await app.CreateClient().Obter<EstadoLicencaDto>("/api/licenca/estado");
+            Assert.Equal(esperado, estado.Estado);
+            if (esperado == EstadoLicenca.Tolerancia)
+                Assert.Contains("bloqueia dentro de 1 dias", estado.Mensagem);
+        }
+        finally
+        {
+            await app.InstalarLicencaAsync(Hoje.AddYears(1));
+        }
+    }
 
     [Fact]
     public async Task Suspensa_bloqueia_as_gravacoes_ate_a_reactivacao_e_nao_se_desfaz_sem_internet_nem_com_respostas_antigas()

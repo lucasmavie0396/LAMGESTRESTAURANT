@@ -79,6 +79,10 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
     public static int DiasDeAviso(DateOnly emitidaEm, DateOnly validaAte) =>
         validaAte.DayNumber - emitidaEm.DayNumber <= DuracaoCurta ? DiasAvisoCurta : DiasAviso;
     public const int DiasTolerancia = 7;
+
+    /// <summary>Tolerância desta licença (as quinzenais trazem a sua, mais curta).</summary>
+    private static int ToleranciaDe(DadosLicenca dados) => Math.Clamp(dados.Tolerancia ?? DiasTolerancia, 0, DiasTolerancia);
+
     /// <summary>Folga para acertos de relógio (fusos, sincronização) antes de considerar o relógio atrasado.</summary>
     private static readonly TimeSpan FolgaRelogio = TimeSpan.FromHours(36);
 
@@ -127,27 +131,31 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         var verificadaEm = DateTime.TryParse(await config.TextoAsync(ChavesConfiguracao.LicencaVerificadaEm), System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var v) ? v : (DateTime?)null;
         var remota = !string.IsNullOrWhiteSpace(dados.Verificacao);
-        if (await EstadoRemotoAsync(dados.Nuit) is { Suspenso: true } suspensao)
+        var estadoRemoto = await EstadoRemotoAsync(dados.Nuit);
+        // Mudança de plano a meio do período: a LAM Company pode ter publicado um fim mais cedo para esta licença.
+        var validaAte = estadoRemoto?.FimDe(dados) ?? dados.ValidaAte;
+        if (estadoRemoto is { Suspenso: true } suspensao)
         {
             var desde = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(suspensao.PublicadoEmUtc, await config.FusoAsync()));
             return new(EstadoLicenca.Suspensa, true,
                 $"Licença suspensa pela LAM Company desde {desde:dd/MM/yyyy}. As vendas e gravações estão bloqueadas (a consulta e os relatórios continuam). " +
                 $"Contacte a LAM Company: {Comum.Provedor.Contactos}. Depois de regularizada, carregue em «Verificar agora» em Configurações → Licença.",
-                dados.Nome, dados.Nuit, dados.ValidaAte, null, null, remota, verificadaEm, dados.ModulosExcluidos);
+                dados.Nome, dados.Nuit, validaAte, null, null, remota, verificadaEm, dados.ModulosExcluidos);
         }
 
         var hoje = await config.HojeAsync(relogio);
-        var dias = dados.ValidaAte.DayNumber - hoje.DayNumber;
-        var aviso = DiasDeAviso(dados.EmitidaEm, dados.ValidaAte);
+        var dias = validaAte.DayNumber - hoje.DayNumber;
+        var aviso = DiasDeAviso(dados.EmitidaEm, validaAte);
+        var tolerancia = ToleranciaDe(dados);
         var (estado, mensagem) = dias switch
         {
-            >= 0 when dias <= aviso =>(EstadoLicenca.AExpirar, dias == 0 ? $"A licença expira hoje. Renove-a com a LAM Company: {Comum.Provedor.Contactos}." : $"A licença expira dentro de {dias} dias ({dados.ValidaAte:dd/MM/yyyy}). Renove-a com a LAM Company: {Comum.Provedor.Contactos}."),
-            >= 0 => (EstadoLicenca.Valida,$"Licença válida até {dados.ValidaAte:dd/MM/yyyy}."),
-            >= -DiasTolerancia => (EstadoLicenca.Tolerancia,
-                $"A licença expirou em {dados.ValidaAte:dd/MM/yyyy}. O sistema bloqueia dentro de {DiasTolerancia + dias + 1} dias: renove-a com a LAM Company ({Comum.Provedor.Contactos})."),
-            _ => (EstadoLicenca.Expirada, $"A licença expirou em {dados.ValidaAte:dd/MM/yyyy}. As vendas e gravações estão bloqueadas até activar uma licença renovada. LAM Company: {Comum.Provedor.Contactos}."),
+            >= 0 when dias <= aviso =>(EstadoLicenca.AExpirar, dias == 0 ? $"A licença expira hoje. Renove-a com a LAM Company: {Comum.Provedor.Contactos}." : $"A licença expira dentro de {dias} dias ({validaAte:dd/MM/yyyy}). Renove-a com a LAM Company: {Comum.Provedor.Contactos}."),
+            >= 0 => (EstadoLicenca.Valida,$"Licença válida até {validaAte:dd/MM/yyyy}."),
+            _ when dias >= -tolerancia => (EstadoLicenca.Tolerancia,
+                $"A licença expirou em {validaAte:dd/MM/yyyy}. O sistema bloqueia dentro de {tolerancia + dias + 1} dias: renove-a com a LAM Company ({Comum.Provedor.Contactos})."),
+            _ => (EstadoLicenca.Expirada, $"A licença expirou em {validaAte:dd/MM/yyyy}. As vendas e gravações estão bloqueadas até activar uma licença renovada. LAM Company: {Comum.Provedor.Contactos}."),
         };
-        return new(estado, estado == EstadoLicenca.Expirada, mensagem, dados.Nome, dados.Nuit, dados.ValidaAte, dias, null, remota, verificadaEm, dados.ModulosExcluidos);
+        return new(estado, estado == EstadoLicenca.Expirada, mensagem, dados.Nome, dados.Nuit, validaAte, dias, null, remota, verificadaEm, dados.ModulosExcluidos);
     }
 
     /// <summary>Estado do cliente guardado (assinatura verificada de novo), só se for deste NUIT.</summary>
@@ -192,6 +200,10 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
                     if (novo.Suspenso != (anterior?.Suspenso ?? false))
                         auditoria.Registar(novo.Suspenso ? "licenca.suspensa" : "licenca.reactivada", "Licenca", licenca!.Id,
                             new { dados.Nuit, novo.Sequencia, Publicado = novo.PublicadoEmUtc.ToString("O") });
+                    var (fimAntes, fimDepois) = (anterior?.FimDe(dados) ?? dados.ValidaAte, novo.FimDe(dados));
+                    if (fimAntes != fimDepois)
+                        auditoria.Registar("licenca.alterar-fim", "Licenca", licenca!.Id,
+                            new { dados.Nuit, Antes = fimAntes.ToString("yyyy-MM-dd"), Depois = fimDepois.ToString("yyyy-MM-dd") });
                 }
                 mensagem = novo.Suspenso ? "A LAM Company suspendeu esta licença." : "Licença activa.";
             }
@@ -208,14 +220,17 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
 
     /// <summary>
     /// Activa uma licença (nova ou renovação). O nome comercial e o NUIT do estabelecimento passam a ser os da licença.
-    /// Recusa licenças já expiradas, já activadas, ou que encurtariam a validade da licença actual do mesmo estabelecimento.
+    /// Recusa licenças já expiradas, já activadas, ou que encurtariam a validade da licença actual do mesmo estabelecimento, a não ser
+    /// que a licença diga que substitui as anteriores (mudança de plano). As emitidas antes de uma substituta deixam de servir.
     /// </summary>
     public async Task<EstadoLicencaDto> ActivarAsync(string texto)
     {
         var dados = FormatoLicenca.Ler(texto, chave.Chave, out var erro) ?? throw new RegraNegocioException(erro!);
         var hoje = await config.HojeAsync(relogio);
-        if (dados.ValidaAte < hoje)
-            throw new RegraNegocioException($"Esta licença já expirou em {dados.ValidaAte:dd/MM/yyyy}.");
+        var estadoRemoto = await EstadoRemotoAsync(dados.Nuit);
+        var validaAte = estadoRemoto?.FimDe(dados) ?? dados.ValidaAte;
+        if (validaAte < hoje)
+            throw new RegraNegocioException($"Esta licença já expirou em {validaAte:dd/MM/yyyy}.");
         var actualLicenca = await db.Licencas.OrderByDescending(l => l.ActivadaEmUtc).ThenByDescending(l => l.Id).FirstOrDefaultAsync();
         var agora = relogio.GetUtcNow().UtcDateTime;
         if (actualLicenca?.LicencaId == dados.Id)
@@ -230,8 +245,17 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         }
         if (await db.Licencas.AnyAsync(l => l.LicencaId == dados.Id))
             throw new ConflitoException("Esta licença já foi activada antes e foi substituída por outra.");
-        if (actualLicenca is not null && actualLicenca.Nuit == dados.Nuit && actualLicenca.ValidaAte > dados.ValidaAte)
-            throw new RegraNegocioException($"A licença actual é válida até {actualLicenca.ValidaAte:dd/MM/yyyy}; esta terminaria antes ({dados.ValidaAte:dd/MM/yyyy}).");
+        var doMesmoNuit = await db.Licencas.Where(l => l.Nuit == dados.Nuit).Select(l => l.Texto).ToListAsync();
+        var ultimaSubstituta = doMesmoNuit.Select(t => FormatoLicenca.Ler(t, chave.Chave, out _)).Where(d => d?.Substitui == true).Max(d => d!.Ordem) ?? 0;
+        if ((dados.Ordem ?? 0) < ultimaSubstituta)
+            throw new ConflitoException("Esta licença foi substituída por outra mais recente da LAM Company.");
+        if (actualLicenca is not null && actualLicenca.Nuit == dados.Nuit && dados.Substitui != true)
+        {
+            var emVigor = FormatoLicenca.Ler(actualLicenca.Texto, chave.Chave, out _);
+            var fimActual = emVigor is not null && estadoRemoto is not null ? estadoRemoto.FimDe(emVigor) : actualLicenca.ValidaAte;
+            if (fimActual > validaAte)
+                throw new RegraNegocioException($"A licença actual é válida até {fimActual:dd/MM/yyyy}; esta terminaria antes ({validaAte:dd/MM/yyyy}).");
+        }
 
         await using var transacao = await db.Database.BeginTransactionAsync();
         var licenca = db.Licencas.Add(new LicencaSistema

@@ -65,10 +65,23 @@ internal static class Program
                         var lua = teste.CriarCliente("Pizzaria Lua", "400111222", null, Plano.Mensal, 2000m, null);
                         teste.EmitirSemPagamento(armazem, lua, hoje.AddDays(5), "Período de teste", hoje);
                         teste.MudarEstado(lua, EstadoCliente.Suspenso, "Falta de pagamento");
+                        var praia = teste.CriarCliente("Zona Praia", "400333444", null, Plano.Semestral, 2500m, null);
+                        teste.RegistarPagamento(armazem, praia, hoje, 15000m, 6, "Transferência", hoje);
+                        teste.MudarPlano(armazem, praia, Plano.Quinzenal, 2600m, ja: true, hoje);
+                        teste.MudarEstado(praia, EstadoCliente.Cancelado, "Restaurante fechou", bloquear: true);
                         using var janela = new JanelaPrincipal(armazem, teste) { StartPosition = FormStartPosition.Manual, Location = new Point(-3000, -3000), ShowInTaskbar = false };
                         janela.Show();
                         janela.SeleccionarPrimeiro();
                         foreach (var (separador, sufixo) in new[] { (0, ""), (1, "-pagamentos"), (2, "-licencas"), (3, "-acesso-remoto") })
+                        {
+                            janela.MostrarSeparador(separador);
+                            Application.DoEvents();
+                            using var bmp = new Bitmap(janela.Width, janela.Height);
+                            janela.DrawToBitmap(bmp, new Rectangle(Point.Empty, janela.Size));
+                            bmp.Save(Path.ChangeExtension(imagem, null) + sufixo + ".png", System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                        janela.SeleccionarCliente(praia);
+                        foreach (var (separador, sufixo) in new[] { (0, "-cancelado"), (1, "-cancelado-pagamentos"), (2, "-cancelado-licencas"), (4, "-cancelado-historico") })
                         {
                             janela.MostrarSeparador(separador);
                             Application.DoEvents();
@@ -115,6 +128,13 @@ internal static class Program
                     Fotografar("-ligacao", () => Dialogos.Ligacao(null, null));
                     var exemplo = new ClienteResumo(1, "Restaurante Sol Nascente", "400123456", null, Plano.Trimestral, 2500m, EstadoCliente.Activo, null, hoje.AddDays(5), hoje);
                     Fotografar("-pagamento", () => Dialogos.Pagamento(null!, exemplo));
+                    Fotografar("-pagamento-quinzenal", () => Dialogos.Pagamento(null!, exemplo with { Plano = Plano.Quinzenal }));
+                    var semestral = exemplo with { Plano = Plano.Semestral, ValidaAte = hoje.AddDays(99) };
+                    Fotografar("-mudar-plano", () => Dialogos.MudarPlano(null!, semestral, hoje, p => p.ToString()));
+                    Fotografar("-mudar-plano-ja", () => Dialogos.MudarPlano(null!, semestral, hoje, p => p.ToString(), ja: true));
+                    Fotografar("-reactivar", () => Dialogos.MotivoComOpcoes(null!, "Reactivar o contrato de «Restaurante Sol Nascente»",
+                        "Plano mensal, última licença até 01/12/2026. O cliente volta a poder receber licenças; o histórico mantém-se.",
+                        ["Reactivar e registar já o pagamento", "Só reactivar"]));
                     Fotografar("-motivo", () => Dialogos.Texto(null!, "Suspender «Restaurante Sol Nascente»", "Motivo (ex.: falta de pagamento de Novembro). O gerador deixa de emitir licenças para este cliente."));
                     Fotografar("-sem-pagamento", () => Dialogos.SemPagamento(null!, exemplo));
                     Fotografar("-conta-cloudflare", () => Dialogos.ContaCloudflare(null!, ContaCloudflare.Ler(pasta), _ => null));

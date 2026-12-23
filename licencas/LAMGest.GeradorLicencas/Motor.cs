@@ -153,9 +153,11 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
 
     /// <summary>
     /// Emite uma licença nova (também para renovar: o mesmo NUIT com outra validade). Um NUIT é um estabelecimento:
-    /// o nome comercial pode mudar, fica o da última emissão.
+    /// o nome comercial pode mudar, fica o da última emissão. <paramref name="substitui"/>: licença que termina antes da actual e fica no
+    /// lugar dela (mudança de plano); <paramref name="tolerancia"/>: dias de tolerância, se não forem os do sistema.
     /// </summary>
-    public LicencaEmitida Emitir(string nome, string nuit, DateOnly validaAte, DateOnly hoje, string? observacoes = null, IReadOnlyList<string>? modulosExcluidos = null)
+    public LicencaEmitida Emitir(string nome, string nuit, DateOnly validaAte, DateOnly hoje, string? observacoes = null, IReadOnlyList<string>? modulosExcluidos = null,
+        int? tolerancia = null, bool substitui = false)
     {
         nome = nome.Trim();
         nuit = nuit.Trim();
@@ -169,7 +171,8 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
         // Com a conta Cloudflare configurada, a licença leva o domínio onde se publica a suspensão (o sistema do cliente consulta-o).
         // Módulos opcionais que o cliente não tem (escolhidos na ficha do cliente); sem nenhum, a licença inclui todos.
         var dados = new DadosLicenca(Guid.NewGuid(), nome, nuit, hoje, validaAte, Verificacao: ContaCloudflare.Ler(Pasta)?.Dominio,
-            ModulosExcluidos: modulosExcluidos is { Count: > 0 } ? modulosExcluidos : null);
+            ModulosExcluidos: modulosExcluidos is { Count: > 0 } ? modulosExcluidos : null,
+            Tolerancia: tolerancia, Ordem: ProximaSequencia(DateTime.UtcNow), Substitui: substitui ? true : null);
         var licenca = new LicencaEmitida(dados, FormatoLicenca.Codificar(dados, chave), DateTime.UtcNow, string.IsNullOrWhiteSpace(observacoes) ? null : observacoes.Trim());
         if (!AceiteNoSistema(licenca))
             throw new InvalidOperationException("A chave deste computador não é a embutida no sistema LAMGest: o sistema recusaria esta licença. " +
@@ -233,27 +236,35 @@ public sealed class ArmazemLicencas(string pasta, string? publicaDoSistema = nul
     /// <summary>
     /// Estado do cliente assinado (suspenso ou activo), para publicar no DNS. A sequência cresce sempre (milissegundos UTC, ou a última + 1
     /// se o relógio deste computador recuar): o sistema do cliente recusa publicações mais antigas do que a última que recebeu.
+    /// Com <paramref name="limite"/>, as licenças emitidas antes de <paramref name="limiteOrdem"/> terminam nessa data (mudança de plano).
     /// </summary>
-    public string EstadoCliente(string nuit, bool suspenso)
+    public string EstadoCliente(string nuit, bool suspenso, DateOnly? limite = null, long? limiteOrdem = null)
     {
         nuit = nuit.Trim();
         if (!FormatoLicenca.NuitValido(nuit))
             throw new ArgumentException("O NUIT tem 9 algarismos.");
         var agora = DateTime.UtcNow;
-        var anterior = File.Exists(FicheiroSequencia) && long.TryParse(File.ReadAllText(FicheiroSequencia).Trim(), out var a) ? a : 0;
-        var sequencia = Math.Max(new DateTimeOffset(agora).ToUnixTimeMilliseconds(), anterior + 1);
+        var sequencia = ProximaSequencia(agora);
         using var chave = CarregarChave();
         var texto = FormatoLicenca.CodificarEstado(new DadosEstadoCliente(nuit, suspenso, sequencia,
-            new DateTime(agora.Ticks - agora.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc)), chave);
+            new DateTime(agora.Ticks - agora.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc), Limite: limite, LimiteOrdem: limiteOrdem), chave);
         if (publicaDoSistema is not null)
         {
             using var sistema = ChavesLicenca.Publica(publicaDoSistema);
             if (FormatoLicenca.LerEstado(texto, sistema, out _) is null)
                 throw new InvalidOperationException("A chave deste computador não é a embutida no sistema LAMGest: o sistema recusaria este estado.");
         }
+        return texto;
+    }
+
+    /// <summary>Número que só sobe (publicações do estado e ordem das licenças), guardado na pasta de dados.</summary>
+    private long ProximaSequencia(DateTime agoraUtc)
+    {
+        var anterior = File.Exists(FicheiroSequencia) && long.TryParse(File.ReadAllText(FicheiroSequencia).Trim(), out var a) ? a : 0;
+        var sequencia = Math.Max(new DateTimeOffset(agoraUtc).ToUnixTimeMilliseconds(), anterior + 1);
         Directory.CreateDirectory(Pasta);
         File.WriteAllText(FicheiroSequencia, sequencia.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return texto;
+        return sequencia;
     }
 
     /// <summary>Um estabelecimento por NUIT, com a última licença emitida.</summary>

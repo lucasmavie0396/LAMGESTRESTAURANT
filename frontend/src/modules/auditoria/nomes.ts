@@ -48,7 +48,7 @@ export const NOMES_ACCAO: Record<string, string> = {
   'utilizador.repor-palavra-passe': 'Repôs a palavra-passe', 'utilizador.alterar-palavra-passe': 'Alterou a palavra-passe', 'utilizador.desbloquear': 'Desbloqueou um utilizador',
   'perfil.criar': 'Criou um perfil', 'perfil.editar': 'Editou um perfil (permissões)', 'perfil.eliminar': 'Eliminou um perfil',
   'configuracoes.alterar': 'Alterou as configurações', 'impressora.criar': 'Criou uma impressora', 'impressora.editar': 'Editou uma impressora',
-  'licenca.activar': 'Activou a licença', 'sistema.iniciar-producao': 'Iniciou a produção',
+  'licenca.activar': 'Activou a licença', 'licenca.alterar-fim': 'Fim da licença alterado pela LAM Company', 'sistema.iniciar-producao': 'Iniciou a produção',
   'marcacao.criar': 'Registou uma marcação', 'marcacao.remarcar': 'Remarcou um cliente', 'marcacao.editar': 'Alterou uma marcação', 'marcacao.estado': 'Mudou o estado de uma marcação', 'marcacao.conta': 'Abriu a conta de uma marcação',
   'agenda.profissional-criar': 'Criou um profissional da agenda', 'agenda.profissional-editar': 'Editou um profissional da agenda',
   'agenda.profissional-activar': 'Activou um profissional da agenda', 'agenda.profissional-desactivar': 'Desactivou um profissional da agenda',
@@ -80,7 +80,7 @@ export const ATALHOS: { id: string; titulo: string; accoes: string[] }[] = [
   {
     id: 'configuracoes', titulo: 'Configurações',
     accoes: ['configuracoes.alterar', 'impressora.criar', 'impressora.editar', 'impressora.activar', 'impressora.desactivar', 'taxa.criar', 'taxa.editar',
-      'taxa.activar', 'taxa.desactivar', 'licenca.activar', 'licenca.reaplicar', 'sistema.iniciar-producao', 'posto.tablets-escolher', 'posto.tablets-retirar',
+      'taxa.activar', 'taxa.desactivar', 'licenca.activar', 'licenca.reaplicar', 'licenca.alterar-fim', 'sistema.iniciar-producao', 'posto.tablets-escolher', 'posto.tablets-retirar',
       'posto.tablets-codigo', 'posto.agente.registar', 'posto.agente.revogar'],
   },
 ]

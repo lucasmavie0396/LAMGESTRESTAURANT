@@ -9,7 +9,7 @@ Só para o fabricante. O `LAMGest-Licencas.exe` não vai no Setup dos clientes.
 - **Pagamento → licença.** Ao registar um pagamento, o gerador emite logo a licença até ao fim do período pago e copia a
   mensagem pronta para WhatsApp ou e-mail.
 - **Sem pagamento, não há renovação.** A licença expira na data; o sistema do cliente avisa nos últimos 5 dias (15 nas licenças
-  de mais de 45 dias), dá 7 dias de tolerância e depois **bloqueia as vendas e gravações**. A consulta e os relatórios
+  de mais de 45 dias), dá 7 dias de tolerância (3 no plano quinzenal) e depois **bloqueia as vendas e gravações**. A consulta e os relatórios
   continuam (os dados são do cliente).
 - **Suspender** um cliente impede o gerador de lhe emitir licenças e, com a conta Cloudflare configurada, **suspende já o sistema
   dele pela internet** (ver «Suspensão pela internet»). Sem internet no cliente, a licença já emitida vale até à data dela: por isso
@@ -47,14 +47,28 @@ Nada disto vai para o repositório. Nunca use a base de um sistema de cliente ne
 ## No dia-a-dia
 
 - **Novo cliente:** «Novo cliente» → nome, NUIT, contacto, plano, valor por mês → «Guardar cliente».
-- **Pagamento:** seleccione o cliente → Pagamentos → «Registar pagamento…» (data, meses, valor, referência M-Pesa/banco).
+- **Pagamento:** seleccione o cliente → Pagamentos → «Registar pagamento…» (data, meses ou quinzenas, valor, referência M-Pesa/banco).
   A janela mostra até quando fica a licença. Ao confirmar, a licença é emitida e a **mensagem fica copiada**: cole-a no
   WhatsApp ou no e-mail do cliente. O cliente activa-a em Configurações → Licença.
-  - Pago antes do fim, ou até 7 dias depois (tolerância), o período continua do fim do anterior.
+  - Pago antes do fim, ou dentro da tolerância (7 dias; 3 no plano quinzenal), o período continua do fim do anterior.
   - Pago depois de o sistema bloquear, conta a partir da data do pagamento.
   - Um pagamento antigo cujo período já terminou fica só registado (sem licença).
 - **Falta de pagamento:** a lista mostra a vermelho os clientes em atraso e a laranja os que vencem em 7 dias (filtros no
   topo). «Suspender» (com o motivo) impede novas licenças; «Reactivar» quando regularizar.
+- **Plano quinzenal:** cada quinzena são 15 dias e metade do valor do mês (o valor pode mudar-se no pagamento). A tolerância de 3 dias
+  vai na licença; um sistema por actualizar continua a dar os 7.
+- **Mudar de plano:** Cliente → «Mudar plano…» (plano novo e valor por mês).
+  - **No fim do período pago:** a licença actual fica como está; o pagamento seguinte já é do plano novo.
+  - **Já:** emite uma licença mais curta que substitui a actual, até ao fim do período do plano novo em curso, e mostra o que ficou por
+    usar (só informação: a devolução ou o crédito combina-se com o cliente). Com a conta Cloudflare, o fim novo é também publicado e o
+    sistema do cliente encurta-se sozinho; sem ela, só quando ele colar a licença. **O sistema do cliente tem de estar actualizado**: uma
+    versão anterior a 23/12/2026 recusa licenças mais curtas.
+- **Cancelar contrato:** escolha entre deixar o sistema trabalhar até ao fim do período pago ou bloqueá-lo já (pela internet).
+- **Reactivar contrato:** num cliente cancelado, «Reactivar contrato…», com o motivo e, se quiser, logo o pagamento. Os dias que
+  faltavam mantêm-se; se o sistema já tinha bloqueado por ter expirado, o período conta a partir do pagamento.
+- **Apagar da lista:** só clientes com o contrato cancelado, ou que nunca tiveram licença nem pagamento, e sem link de acesso remoto. Saem
+  da lista e dos totais, mas os pagamentos, licenças e histórico ficam na base. Filtro «Apagados» → «Repor na lista». Criar um cliente com
+  o mesmo NUIT propõe repor o antigo.
 - **Pagamento errado:** «Anular pagamento…» (com o motivo). Fica marcado como anulado; nada se apaga. A licença já emitida com
   ele continua a valer no cliente até à data dela.
 - **Teste, oferta ou contrato pago por fora:** Licenças → «Emitir sem pagamento…» (com o motivo).
@@ -108,6 +122,11 @@ O código vale só para esse pedido (uma vez) e durante 3 dias, e fica no histó
 
 Separador **Acesso remoto** de cada cliente: cria o link `https://<subdomínio>.<domínio>` na Cloudflare e copia a mensagem com o
 código para o cliente. Configuração e passos em [ACESSO_EXTERNO.md](ACESSO_EXTERNO.md).
+
+## Actualizar o gerador
+
+Ao abrir, a versão nova acrescenta à base o que lhe falta, sem apagar nada. A partir daí um gerador mais antigo recusa essa base: se o usa
+em mais de um computador, actualize-os todos.
 
 ## Mudar de computador
 

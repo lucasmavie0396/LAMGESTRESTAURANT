@@ -1166,3 +1166,12 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Documento «Inventário valorizado» (`TipoDocumentoRelatorio.Inventario`), por categoria, com assinaturas; provisório enquanto está aberto. A folha de contagem continua sem valores
 - [x] Migração `InventarioTituloValorizacao` (só acrescenta duas colunas). Os inventários já confirmados ficam sem valorização, porque o custo dessa data não foi guardado
 - [x] Testes: `StockComprasTests`, `Inventarios.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas
+
+## Licenças: mudar de plano, quinzenal, reactivar e apagar da lista (23/12/2026)
+- [x] Gerador: «Mudar plano…» no fim do período pago ou já (licença mais curta que substitui a actual, com o valor por usar). A licença leva `Ordem` e `Substitui`; o estado publicado leva o fim novo, só para as licenças emitidas antes
+- [x] Plano quinzenal: 15 dias por quinzena, metade do mês, 3 dias de tolerância (na licença)
+- [x] Contrato cancelado reactiva-se; ao cancelar escolhe-se entre trabalhar até ao fim do pago ou bloquear já
+- [x] «Apagar da lista» só esconde (cancelados ou sem licença); filtro «Apagados» e «Repor na lista». Base do gerador na versão 2 (só colunas novas)
+- [x] Sistema: aceita a licença substituta mais curta, recusa as emitidas antes dela, aplica o fim publicado e a tolerância da licença. Sem migração
+- [x] Testes: `CobrancaTests` (gerador) e `LicencaSuspensaoTests`; `docs/LICENCAS.md`
+- [ ] Experimentar com a conta Cloudflare e um servidor de cliente reais

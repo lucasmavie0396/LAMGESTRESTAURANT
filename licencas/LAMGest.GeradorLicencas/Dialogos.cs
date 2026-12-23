@@ -41,6 +41,74 @@ internal static class Dialogos
         return null;
     }
 
+    /// <summary>Motivo e uma escolha entre duas ou mais opções (cancelar, reactivar). Null = desistiu.</summary>
+    public static (string Motivo, int Opcao)? MotivoComOpcoes(IWin32Window dono, string titulo, string mensagem, string[] opcoes, int marcada = 0)
+    {
+        using var f = Janela(titulo, 560, 176 + opcoes.Length * 30);
+        var m = new Label { Text = mensagem, Location = new Point(12, 12), Size = new Size(536, 64) };
+        f.Controls.Add(m);
+        var botoes = opcoes.Select((o, i) => new RadioButton { Text = o, Location = new Point(16, 80 + i * 30), Size = new Size(532, 26), Checked = i == marcada }).ToArray();
+        f.Controls.AddRange(botoes);
+        var y = 86 + opcoes.Length * 30;
+        var t = new TextBox { Location = new Point(80, y), Width = 468, MaxLength = 500 };
+        f.Controls.AddRange([Rotulo("Motivo", 12, y, 64), t]);
+        Botoes(f, y + 46);
+        f.Shown += (_, _) => t.Focus();
+        while (f.ShowDialog(dono) == DialogResult.OK)
+        {
+            if (t.Text.Trim().Length >= 3)
+                return (t.Text.Trim(), Math.Max(0, Array.FindIndex(botoes, b => b.Checked)));
+            MessageBox.Show(f, "Indique o motivo (pelo menos 3 caracteres).", titulo, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        return null;
+    }
+
+    /// <summary>Mudança de plano: plano novo, valor por mês e quando começa (no fim do período pago, ou já com uma licença mais curta).</summary>
+    public static (Plano Plano, decimal ValorMensal, bool Ja)? MudarPlano(IWin32Window dono, ClienteResumo cliente, DateOnly hoje, Func<Plano, string> nomePlano, bool ja = false)
+    {
+        using var f = Janela($"Mudar plano de «{cliente.Nome}»", 600, 400);
+        static string Dia(DateOnly d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        var planos = Enum.GetValues<Plano>().Where(p => p != cliente.Plano).ToArray();
+        var pago = cliente.ValidaAte is { } v && v > hoje;
+        var actual = new Label { Location = new Point(200, 16), Size = new Size(388, 22), Font = new Font("Segoe UI", 9.75f, FontStyle.Bold),
+            Text = nomePlano(cliente.Plano) + (cliente.ValidaAte is { } a ? $", licença até {Dia(a)}" : ", sem licença") };
+        var plano = new ComboBox { Location = new Point(200, 48), Width = 160, DropDownStyle = ComboBoxStyle.DropDownList };
+        plano.Items.AddRange([.. planos.Select(nomePlano)]);
+        var valor = new TextBox { Location = new Point(200, 84), Width = 160, Text = cliente.ValorMensal.ToString("0.00", CultureInfo.GetCultureInfo("pt-PT")) };
+        var fim = new RadioButton { Location = new Point(16, 126), Size = new Size(572, 26), Checked = true,
+            Text = pago ? "No fim do período pago (a licença actual fica como está)" : "A partir do próximo pagamento" };
+        var jaAgora = new RadioButton { Location = new Point(16, 156), Size = new Size(572, 26), Text = "Já, com uma licença nova mais curta que substitui a actual" };
+        var resultado = new Label { Location = new Point(16, 194), Size = new Size(572, 146), ForeColor = Color.FromArgb(30, 64, 175) };
+        f.Controls.AddRange([Rotulo("Plano actual", 12, 12), actual, Rotulo("Plano novo", 12, 48), plano, Rotulo("Valor por mês (MT)", 12, 84), valor, fim, jaAgora, resultado]);
+        Botoes(f, 354);
+        void Actualizar()
+        {
+            var novo = planos[plano.SelectedIndex];
+            var corte = cliente.Estado == EstadoCliente.Activo ? RegrasCobranca.FimEncurtado(cliente.ValidaAte, novo, hoje) : null;
+            jaAgora.Enabled = corte is not null;
+            if (corte is null)
+                fim.Checked = true;
+            var depois = $"Cada pagamento passa a ser de {RegrasCobranca.DescreverPeriodo(RegrasCobranca.PeriodoDe(novo).Meses, RegrasCobranca.PeriodoDe(novo).Quinzenas)}.";
+            resultado.Text = jaAgora.Checked && corte is { } k
+                ? $"A licença passa a terminar em {Dia(k.Fim)}. {depois}\nPor usar: {RegrasCobranca.DescreverPeriodo(k.Meses, k.Quinzenas)}, " +
+                  $"{RegrasCobranca.Valor(RegrasCobranca.ValorSugerido(cliente.ValorMensal, k.Meses, k.Quinzenas))} ao valor actual por mês (só informação: a devolução ou o " +
+                  "crédito combina-se com o cliente).\nO sistema do cliente tem de estar actualizado: uma versão antiga recusa a licença mais curta."
+                : (pago ? $"A licença vale até {Dia(cliente.ValidaAte!.Value)}. " : "") + depois +
+                  (corte is null && pago && cliente.Estado == EstadoCliente.Activo ? "\nNão dá para mudar já: até ao fim do pago não sobra nenhum período inteiro do plano novo." : "");
+        }
+        plano.SelectedIndexChanged += (_, _) => Actualizar();
+        jaAgora.CheckedChanged += (_, _) => Actualizar();
+        plano.SelectedIndex = Math.Max(0, Array.IndexOf(planos, Plano.Mensal));
+        jaAgora.Checked = ja && jaAgora.Enabled;
+        while (f.ShowDialog(dono) == DialogResult.OK)
+        {
+            if (RegrasCobranca.LerValor(valor.Text, out var mensal))
+                return (planos[plano.SelectedIndex], mensal, jaAgora.Checked);
+            MessageBox.Show(f, "Indique o valor por mês (ex.: 2500 ou 2500,50).", f.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        return null;
+    }
+
     /// <summary>
     /// Conta Cloudflare dos links dos restaurantes: domínio, ID da conta, token da API (vazio = manter o guardado) e porta do LAMGest.
     /// Devolve a conta já verificada na Cloudflare (null = cancelado).
@@ -86,39 +154,46 @@ internal static class Dialogos
         return null;
     }
 
-    /// <summary>Pagamento: data, meses, valor (sugerido pelo valor por mês) e referência; mostra até quando fica a licença.</summary>
-    public static (DateOnly Data, decimal Valor, int Meses, string? Referencia)? Pagamento(IWin32Window dono, ClienteResumo cliente)
+    /// <summary>Pagamento: data, meses ou quinzenas, valor (sugerido pelo valor por mês) e referência; mostra até quando fica a licença.</summary>
+    public static (DateOnly Data, decimal Valor, int Meses, int Quinzenas, string? Referencia)? Pagamento(IWin32Window dono, ClienteResumo cliente)
     {
         using var f = Janela($"Pagamento de «{cliente.Nome}»", 520, 290);
         var data = new DateTimePicker { Location = new Point(190, 12), Width = 150, Format = DateTimePickerFormat.Short, MaxDate = DateTime.Today, Value = DateTime.Today };
-        var meses = new NumericUpDown { Location = new Point(190, 48), Width = 80, Minimum = 1, Maximum = 36, Value = (int)cliente.Plano };
+        var meses = new NumericUpDown { Location = new Point(190, 48), Width = 80, Minimum = 1, Maximum = 36,
+            Value = Math.Max(1, (int)cliente.Plano) };
+        var unidade = new ComboBox { Location = new Point(278, 48), Width = 160, DropDownStyle = ComboBoxStyle.DropDownList };
+        unidade.Items.AddRange(["meses", $"quinzenas ({RegrasCobranca.DiasQuinzena} dias)"]);
+        unidade.SelectedIndex = cliente.Plano == Plano.Quinzenal ? 1 : 0;
+        int Meses() => unidade.SelectedIndex == 0 ? (int)meses.Value : 0;
+        int Quinzenas() => unidade.SelectedIndex == 1 ? (int)meses.Value : 0;
         var valor = new TextBox { Location = new Point(190, 84), Width = 150 };
         var referencia = new TextBox { Location = new Point(190, 120), Width = 310, MaxLength = 100, PlaceholderText = "M-Pesa, transferência, recibo…" };
         var previsao = new Label { Location = new Point(12, 162), Size = new Size(496, 60), Font = new Font("Segoe UI", 9.75f, FontStyle.Bold) };
-        f.Controls.AddRange([Rotulo("Data do pagamento", 12, 12), data, Rotulo("Meses pagos", 12, 48), meses, Rotulo("Valor recebido (MT)", 12, 84), valor,
+        f.Controls.AddRange([Rotulo("Data do pagamento", 12, 12), data, Rotulo("Período pago", 12, 48), meses, unidade, Rotulo("Valor recebido (MT)", 12, 84), valor,
             Rotulo("Referência", 12, 120), referencia, previsao]);
         Botoes(f, 240);
 
         var valorEditado = false;
-        string Sugerido() => RegrasCobranca.ValorSugerido(cliente.ValorMensal, (int)meses.Value).ToString("0.00", CultureInfo.GetCultureInfo("pt-PT"));
+        string Sugerido() => RegrasCobranca.ValorSugerido(cliente.ValorMensal, Meses(), Quinzenas()).ToString("0.00", CultureInfo.GetCultureInfo("pt-PT"));
         valor.Text = Sugerido();
         valor.TextChanged += (_, _) => valorEditado = valor.Focused;
         void Actualizar()
         {
             if (!valorEditado)
                 valor.Text = Sugerido();
-            var ate = RegrasCobranca.NovaValidade(cliente.ValidaAte, DateOnly.FromDateTime(data.Value), (int)meses.Value);
+            var ate = RegrasCobranca.NovaValidade(cliente.ValidaAte, DateOnly.FromDateTime(data.Value), Meses(), Quinzenas(), cliente.Tolerancia);
             previsao.Text = $"A licença fica válida até {ate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}" +
                             (cliente.ValidaAte is { } v ? $" (a actual vale até {v.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)})." : ".");
         }
         meses.ValueChanged += (_, _) => Actualizar();
+        unidade.SelectedIndexChanged += (_, _) => Actualizar();
         data.ValueChanged += (_, _) => Actualizar();
         Actualizar();
 
         while (f.ShowDialog(dono) == DialogResult.OK)
         {
             if (RegrasCobranca.LerValor(valor.Text, out var v) && v > 0)
-                return (DateOnly.FromDateTime(data.Value), v, (int)meses.Value, string.IsNullOrWhiteSpace(referencia.Text) ? null : referencia.Text.Trim());
+                return (DateOnly.FromDateTime(data.Value), v, Meses(), Quinzenas(), string.IsNullOrWhiteSpace(referencia.Text) ? null : referencia.Text.Trim());
             MessageBox.Show(f, "Indique o valor recebido (ex.: 2500 ou 2500,50).", f.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         return null;

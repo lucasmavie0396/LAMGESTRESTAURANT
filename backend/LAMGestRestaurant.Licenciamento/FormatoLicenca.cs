@@ -13,10 +13,16 @@ namespace LAMGestRestaurant.Licenciamento;
 /// as licenças sem domínio têm exactamente os mesmos bytes que antes.
 /// <see cref="ModulosExcluidos"/>: módulos opcionais que o cliente não tem (códigos de <see cref="ModulosLicenca"/>). Null ou vazio = todos;
 /// também não é escrito quando é null. Os módulos criados depois ficam incluídos nas licenças já emitidas.
+/// <see cref="Tolerancia"/>: dias de trabalho depois de expirar (null = os do sistema; as licenças quinzenais levam menos).
+/// <see cref="Ordem"/>: sequência de emissão, sempre a subir (null nas licenças antigas). <see cref="Substitui"/>: substitui as emitidas
+/// antes dela, mesmo que termine mais cedo (mudança de plano a meio do período pago).
 /// </remarks>
 public sealed record DadosLicenca(Guid Id, string Nome, string Nuit, DateOnly EmitidaEm, DateOnly ValidaAte, int Versao = 1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Verificacao = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ModulosExcluidos = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ModulosExcluidos = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Tolerancia = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Ordem = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Substitui = null);
 
 /// <summary>Módulo opcional do sistema que a licença pode excluir (os essenciais — POS, mesas, caixa, produtos, facturação… — vêm sempre).</summary>
 public sealed record ModuloLicenca(string Codigo, string Nome);
@@ -48,13 +54,22 @@ public static class ModulosLicenca
 /// Estado de um cliente publicado pela LAM Company (registo TXT no DNS do domínio da licença): <see cref="Suspenso"/> bloqueia as vendas e
 /// gravações no sistema do cliente até uma publicação mais recente com <c>false</c>. <see cref="Sequencia"/> cresce a cada publicação
 /// (milissegundos UTC): o sistema nunca aceita uma publicação mais antiga do que a última que recebeu.
+/// <see cref="Limite"/>: as licenças emitidas antes de <see cref="LimiteOrdem"/> terminam nesta data, mesmo que digam mais tarde (mudança de
+/// plano a meio do período pago). Só vai escrito quando existe.
 /// </summary>
 public sealed record DadosEstadoCliente(
     [property: JsonPropertyName("n")] string Nuit,
     [property: JsonPropertyName("s")] bool Suspenso,
     [property: JsonPropertyName("q")] long Sequencia,
     [property: JsonPropertyName("t")] DateTime PublicadoEmUtc,
-    [property: JsonPropertyName("v")] int Versao = 1);
+    [property: JsonPropertyName("v")] int Versao = 1,
+    [property: JsonPropertyName("l"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? Limite = null,
+    [property: JsonPropertyName("o"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? LimiteOrdem = null)
+{
+    /// <summary>Fim da licença já com o limite publicado (o da licença, se o limite não for para ela).</summary>
+    public DateOnly FimDe(DadosLicenca licenca) =>
+        Limite is { } fim && LimiteOrdem is { } ordem && (licenca.Ordem ?? 0) < ordem && fim < licenca.ValidaAte ? fim : licenca.ValidaAte;
+}
 
 /// <summary>
 /// Código de desbloqueio do relógio, emitido pela LAM Company para um <see cref="Pedido"/> (o que o sistema bloqueado mostra):

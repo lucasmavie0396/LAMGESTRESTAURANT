@@ -31,9 +31,11 @@ public sealed class JanelaPrincipal : Form
     private readonly Button novoCliente = Botao("Novo cliente");
     private readonly Button suspender = Botao("Suspender", activo: false);
     private readonly Button cancelar = Botao("Cancelar contrato", activo: false);
+    private readonly Button mudarPlano = Botao("Mudar plano…", activo: false);
+    private readonly Button apagar = Botao("Apagar da lista…", activo: false);
 
     // Separador «Pagamentos»
-    private readonly ListView pagamentos = Lista(("Data", 90), ("Valor", 110), ("Meses", 55), ("Pago até", 90), ("Referência", 140), ("Estado", 160));
+    private readonly ListView pagamentos = Lista(("Data", 90), ("Valor", 110), ("Período", 90), ("Pago até", 90), ("Referência", 140), ("Estado", 160));
     private readonly Button registarPagamento = Botao("Registar pagamento…", activo: false);
     private readonly Button anularPagamento = Botao("Anular pagamento…", activo: false);
 
@@ -93,13 +95,13 @@ public sealed class JanelaPrincipal : Form
         cloudflare.DropDownItems.Add("Publicar de novo o estado do cliente (suspenso/activo)", null, async (_, _) =>
         {
             if (actual is not null)
-                await PublicarEstadoAsync(actual, actual.Estado == EstadoCliente.Suspenso);
+                await PublicarEstadoAsync(actual, actual.DeveBloquear);
         });
         menu.Items.AddRange([menuBase, chave, cloudflare, new ToolStripMenuItem("Abrir pasta de dados", null, (_, _) => System.Diagnostics.Process.Start("explorer.exe", armazem.Pasta))]);
         MainMenuStrip = menu;
 
         // Esquerda: clientes
-        filtro.Items.AddRange(["Todos os clientes", "Em atraso", "A vencer (7 dias)", "Suspensos", "Sem licença", "Cancelados"]);
+        filtro.Items.AddRange(["Todos os clientes", "Em atraso", "A vencer (7 dias)", "Suspensos", "Sem licença", "Cancelados", "Apagados"]);
         filtro.SelectedIndex = 0;
         var esquerda = new Panel { Dock = DockStyle.Left, Width = 770, Padding = new Padding(12) };
         clientes.Dock = DockStyle.Fill;
@@ -158,14 +160,16 @@ public sealed class JanelaPrincipal : Form
 
     private static string NomePlano(Plano p) => p switch
     {
-        Plano.Mensal => "Mensal", Plano.Trimestral => "Trimestral", Plano.Semestral => "Semestral", _ => "Anual",
+        Plano.Quinzenal => "Quinzenal", Plano.Mensal => "Mensal", Plano.Trimestral => "Trimestral", Plano.Semestral => "Semestral", _ => "Anual",
     };
+
+    private static int IndiceMensal => Array.IndexOf(Enum.GetValues<Plano>(), Plano.Mensal);
 
     private TabPage PaginaCliente()
     {
         foreach (var p in Enum.GetValues<Plano>())
             plano.Items.Add(NomePlano(p));
-        plano.SelectedIndex = 0;
+        plano.SelectedIndex = IndiceMensal;
         nuit.KeyPress += (_, e) => e.Handled = !char.IsControl(e.KeyChar) && !char.IsAsciiDigit(e.KeyChar);
 
         var pagina = new TabPage("Cliente") { Padding = new Padding(12) };
@@ -186,6 +190,7 @@ public sealed class JanelaPrincipal : Form
         foreach (var m in ModulosLicenca.Todos)
             modulos.Items.Add(m.Nome, true);
         Campo("Módulos incluídos", modulos);
+        plano.Margin = new Padding(3, 5, 3, 3);
         campos.Controls.Add(new Label());
         campos.Controls.Add(new Label
         {
@@ -194,9 +199,10 @@ public sealed class JanelaPrincipal : Form
                    "Os módulos desmarcados ficam fora dos menus do cliente. Vale para as licenças emitidas depois de guardar o cliente.",
         });
         tabela.Controls.Add(campos);
-        var botoes = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 12, 0, 0) };
-        botoes.Controls.AddRange([guardarCliente, novoCliente, suspender, cancelar]);
-        tabela.Controls.Add(botoes);
+        // Em baixo e sempre à vista (a ficha é mais alta do que a janela).
+        var botoes = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
+        botoes.Controls.AddRange([guardarCliente, novoCliente, mudarPlano, suspender, cancelar, apagar]);
+        botoes.SetFlowBreak(mudarPlano, true);
         tabela.Controls.Add(new Label
         {
             AutoSize = true, MaximumSize = new Size(580, 0), ForeColor = Color.FromArgb(71, 85, 105), Margin = new Padding(0, 14, 0, 0),
@@ -206,12 +212,14 @@ public sealed class JanelaPrincipal : Form
                    "mesma forma. Sem internet no cliente, ou com uma licença emitida antes desta versão, a licença vale até à data dela " +
                    $"(mais {RegrasCobranca.DiasToleranciaSistema} dias de tolerância).",
         });
-        pagina.Controls.Add(tabela);
+        pagina.Controls.AddRange([tabela, botoes]);
 
         guardarCliente.Click += (_, _) => GuardarCliente();
         novoCliente.Click += (_, _) => Limpar();
         suspender.Click += async (_, _) => await SuspenderAsync();
-        cancelar.Click += (_, _) => Cancelar();
+        cancelar.Click += async (_, _) => await CancelarOuReactivarAsync();
+        mudarPlano.Click += async (_, _) => await MudarPlanoAsync();
+        apagar.Click += (_, _) => ApagarOuRepor();
         return pagina;
     }
 
@@ -299,7 +307,7 @@ public sealed class JanelaPrincipal : Form
             : "Sem acesso remoto.";
         subdominio.Text = remotoActual is { } a ? a.Endereco.Split('.')[0] : c is null ? "" : ContaCloudflare.Sugerir(c.Nome);
         subdominio.ReadOnly = remotoActual is not null;
-        criarRemoto.Enabled = c is { Estado: EstadoCliente.Activo } && conta is not null && remotoActual is null;
+        criarRemoto.Enabled = c is { Estado: EstadoCliente.Activo, Apagado: false } && conta is not null && remotoActual is null;
         codigoRemoto.Enabled = abrirRemoto.Enabled = apagarRemoto.Enabled = remotoActual is not null && conta is not null;
     }
 
@@ -445,13 +453,15 @@ public sealed class JanelaPrincipal : Form
         return false;
     }
 
+    private const int FiltroCancelados = 5, FiltroApagados = 6;
+
     private static bool Passa(int indice, ClienteResumo c) => indice switch
     {
         1 => RegrasCobranca.SituacaoDe(c.Estado, c.ValidaAte, Hoje) == Situacao.EmAtraso,
         2 => RegrasCobranca.SituacaoDe(c.Estado, c.ValidaAte, Hoje) == Situacao.AVencer,
         3 => c.Estado == EstadoCliente.Suspenso,
         4 => RegrasCobranca.SituacaoDe(c.Estado, c.ValidaAte, Hoje) == Situacao.SemLicenca,
-        5 => c.Estado == EstadoCliente.Cancelado,
+        FiltroCancelados => c.Estado == EstadoCliente.Cancelado,
         _ => true,
     };
 
@@ -463,19 +473,26 @@ public sealed class JanelaPrincipal : Form
         _ => SystemColors.WindowText,
     };
 
+    private static string Descrever(ClienteResumo c, Situacao s) =>
+        (c.Apagado ? "Apagado da lista · " : "") + RegrasCobranca.Descrever(s, c.ValidaAte, Hoje, c.Tolerancia) + (c is { Estado: EstadoCliente.Cancelado, Bloqueado: true } ? " (bloqueado)" : "");
+
     private void CarregarLista()
     {
-        IReadOnlyList<ClienteResumo> todos = [];
-        if (!Tentar(() => todos = base_.Clientes()))
+        IReadOnlyList<ClienteResumo> todos = [], mostrar = [];
+        if (!Tentar(() =>
+            {
+                todos = base_.Clientes();
+                mostrar = filtro.SelectedIndex == FiltroApagados ? [.. base_.Clientes(incluirApagados: true).Where(c => c.Apagado)] : todos;
+            }))
             return;
         var texto = pesquisa.Text.Trim();
         clientes.BeginUpdate();
         clientes.Items.Clear();
-        foreach (var c in todos.Where(c => Passa(filtro.SelectedIndex, c) && (texto.Length == 0
+        foreach (var c in mostrar.Where(c => Passa(filtro.SelectedIndex, c) && (texto.Length == 0
                      || c.Nome.Contains(texto, StringComparison.CurrentCultureIgnoreCase) || c.Nuit.Contains(texto, StringComparison.Ordinal))))
         {
             var s = RegrasCobranca.SituacaoDe(c.Estado, c.ValidaAte, Hoje);
-            var item = new ListViewItem([c.Nome, c.Nuit, NomePlano(c.Plano), Data(c.ValidaAte), RegrasCobranca.Descrever(s, c.ValidaAte, Hoje)])
+            var item = new ListViewItem([c.Nome, c.Nuit, NomePlano(c.Plano), Data(c.ValidaAte), Descrever(c, s)])
                 { Tag = c, ForeColor = Cor(s) };
             clientes.Items.Add(item);
             if (actual?.Id == c.Id)
@@ -526,20 +543,26 @@ public sealed class JanelaPrincipal : Form
         for (var i = 0; i < ModulosLicenca.Todos.Count; i++)
             modulos.SetItemChecked(i, c.ModulosExcluidos?.Contains(ModulosLicenca.Todos[i].Codigo) != true);
         var s = RegrasCobranca.SituacaoDe(c.Estado, c.ValidaAte, Hoje);
-        situacao.Text = $"{RegrasCobranca.Descrever(s, c.ValidaAte, Hoje)} · licença válida até {Data(c.ValidaAte)} · último pagamento {Data(c.UltimoPagamento)}";
+        situacao.Text = $"{Descrever(c, s)} · licença válida até {Data(c.ValidaAte)} · último pagamento {Data(c.UltimoPagamento)}";
         situacao.ForeColor = Cor(s);
-        var activo = c.Estado == EstadoCliente.Activo;
-        suspender.Enabled = c.Estado != EstadoCliente.Cancelado;
-        suspender.Text = activo ? "Suspender" : "Reactivar";
-        cancelar.Enabled = c.Estado != EstadoCliente.Cancelado;
+        var naLista = !c.Apagado;
+        var activo = naLista && c.Estado == EstadoCliente.Activo;
+        var cancelado = c.Estado == EstadoCliente.Cancelado;
+        guardarCliente.Enabled = cancelar.Enabled = naLista;
+        suspender.Enabled = mudarPlano.Enabled = naLista && !cancelado;
+        suspender.Text = c.Estado == EstadoCliente.Suspenso ? "Reactivar" : "Suspender";
+        cancelar.Text = cancelado ? "Reactivar contrato…" : "Cancelar contrato…";
+        apagar.Text = c.Apagado ? "Repor na lista" : "Apagar da lista…";
+        apagar.Enabled = true;
+        plano.Enabled = false; // num cliente que já existe, muda-se em «Mudar plano…»
         registarPagamento.Enabled = semPagamento.Enabled = activo;
         desbloquear.Enabled = true;
 
         pagamentos.Items.Clear();
         anularPagamento.Enabled = false;
         foreach (var p in ps)
-            pagamentos.Items.Add(new ListViewItem([Data(p.Data), RegrasCobranca.Valor(p.Valor), p.Meses.ToString(CultureInfo.InvariantCulture), Data(p.PeriodoAte),
-                p.Referencia ?? "", p.Anulado ? $"Anulado: {p.MotivoAnulacao}" : "Válido"]) { Tag = p, ForeColor = p.Anulado ? Color.Gray : SystemColors.WindowText });
+            pagamentos.Items.Add(new ListViewItem([Data(p.Data), RegrasCobranca.Valor(p.Valor), RegrasCobranca.DescreverPeriodo(p.Meses, p.Quinzenas), Data(p.PeriodoAte),
+                p.Referencia ?? "", p.Anulado ? $"Anulado: {p.MotivoAnulacao}" : p.Substituido ? "Válido (período encurtado)" : "Válido"]) { Tag = p, ForeColor = p.Anulado ? Color.Gray : SystemColors.WindowText });
 
         licencas.Items.Clear();
         texto.Text = "";
@@ -549,7 +572,8 @@ public sealed class JanelaPrincipal : Form
         {
             var aceite = armazem.AceiteNoSistema(new LicencaEmitida(new DadosLicenca(l.LicencaId, c.Nome, c.Nuit, l.EmitidaEm, l.ValidaAte), l.Texto, l.EmitidaEmUtc, l.Observacoes));
             licencas.Items.Add(new ListViewItem([Data(l.EmitidaEm), Data(l.ValidaAte), l.PagamentoId is int p ? $"Pagamento {p}" : l.Observacoes ?? "Sem pagamento",
-                l.LicencaId + (aceite ? "" : "  (inválida: outra chave)")]) { Tag = l, ForeColor = aceite ? SystemColors.WindowText : Color.Firebrick });
+                l.LicencaId + (l.Substituida ? "  (substituída)" : "") + (aceite ? "" : "  (inválida: outra chave)")])
+                { Tag = l, ForeColor = !aceite ? Color.Firebrick : l.Substituida ? Color.Gray : SystemColors.WindowText });
         }
         Ajustar(pagamentos);
         Ajustar(licencas);
@@ -577,12 +601,16 @@ public sealed class JanelaPrincipal : Form
         clientes.SelectedItems.Clear();
         nome.Text = nuit.Text = contacto.Text = observacoes.Text = valorMensal.Text = texto.Text = "";
         nuit.ReadOnly = false;
-        plano.SelectedIndex = 0;
+        plano.Enabled = guardarCliente.Enabled = true;
+        plano.SelectedIndex = IndiceMensal;
+        suspender.Text = "Suspender";
+        cancelar.Text = "Cancelar contrato…";
+        apagar.Text = "Apagar da lista…";
         for (var i = 0; i < modulos.Items.Count; i++)
             modulos.SetItemChecked(i, true);
         situacao.Text = "Novo cliente: preencha os dados e carregue em «Guardar cliente».";
         situacao.ForeColor = SystemColors.ControlText;
-        suspender.Enabled = cancelar.Enabled = registarPagamento.Enabled = anularPagamento.Enabled = semPagamento.Enabled = desbloquear.Enabled = false;
+        suspender.Enabled = cancelar.Enabled = mudarPlano.Enabled = apagar.Enabled = registarPagamento.Enabled = anularPagamento.Enabled = semPagamento.Enabled = desbloquear.Enabled = false;
         copiar.Enabled = copiarMensagem.Enabled = guardar.Enabled = false;
         pagamentos.Items.Clear();
         licencas.Items.Clear();
@@ -604,6 +632,16 @@ public sealed class JanelaPrincipal : Form
         var p = Enum.GetValues<Plano>()[plano.SelectedIndex];
         var excluidos = ModulosLicenca.Todos.Where((_, i) => !modulos.GetItemChecked(i)).Select(m => m.Codigo).ToList();
         var id = actual?.Id;
+        ClienteResumo? apagado = null;
+        if (id is null && !Tentar(() => apagado = base_.ClienteApagado(nuit.Text)))
+            return;
+        if (apagado is not null)
+        {
+            if (MessageBox.Show(this, $"O NUIT {apagado.Nuit} é de «{apagado.Nome}», que foi apagado da lista. Repor esse cliente, com os pagamentos e licenças dele?",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                Repor(apagado);
+            return;
+        }
         if (!Tentar(() =>
             {
                 if (id is int existente)
@@ -644,8 +682,8 @@ public sealed class JanelaPrincipal : Form
     {
         if (ContaCloudflare.Ler(armazem.Pasta) is null)
         {
-            MessageBox.Show(this, "Sem conta Cloudflare (menu Acesso remoto → Conta Cloudflare), o estado não é publicado: o sistema do cliente só fica " +
-                "bloqueado quando a licença dele expirar.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Sem conta Cloudflare (menu Acesso remoto → Conta Cloudflare), a mudança não é publicada: o sistema do cliente fica " +
+                "como está até a licença dele expirar ou até activar uma licença nova.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         string? erro = null;
@@ -653,7 +691,7 @@ public sealed class JanelaPrincipal : Form
         {
             try
             {
-                await api.PublicarEstadoAsync(cliente.Nuit, armazem.EstadoCliente(cliente.Nuit, suspenso));
+                await api.PublicarEstadoAsync(cliente.Nuit, armazem.EstadoCliente(cliente.Nuit, suspenso, cliente.Limite, cliente.LimiteOrdem));
             }
             catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException or ArgumentException)
             {
@@ -665,22 +703,94 @@ public sealed class JanelaPrincipal : Form
             erro = "não foi possível publicar";
         Tentar(() => base_.RegistarPublicacaoEstado(cliente.Id, suspenso, erro));
         estado.Text = publicado
-            ? (suspenso ? $"«{cliente.Nome}» suspenso: o sistema dele bloqueia as vendas na próxima verificação (até 1 hora, ou já com «Verificar agora»)."
-                        : $"«{cliente.Nome}» reactivado: o sistema dele desbloqueia na próxima verificação (até 1 hora, ou já com «Verificar agora»).")
+            ? (suspenso ? $"«{cliente.Nome}» bloqueado: o sistema dele bloqueia as vendas na próxima verificação (até 1 hora, ou já com «Verificar agora»)."
+                        : $"«{cliente.Nome}» activo: o sistema dele actualiza-se na próxima verificação (até 1 hora, ou já com «Verificar agora»).")
             : $"A publicação falhou. Tente de novo: menu Acesso remoto → «Publicar de novo o estado do cliente».";
         if (actual?.Id == cliente.Id)
             Seleccionar(cliente.Id);
     }
 
-    private void Cancelar()
+    /// <summary>Cancela o contrato (com o sistema a trabalhar até ao fim do pago, ou bloqueado já) ou reactiva um contrato cancelado.</summary>
+    private async Task CancelarOuReactivarAsync()
     {
-        if (actual is null)
+        if (actual is not { } antes)
             return;
-        var motivo = Dialogos.Texto(this, $"Cancelar o contrato de «{actual.Nome}»", "Motivo do cancelamento (o cliente deixa de receber licenças; os registos ficam).");
-        if (motivo is null || !Tentar(() => base_.MudarEstado(actual.Id, EstadoCliente.Cancelado, motivo)))
+        var reactivar = antes.Estado == EstadoCliente.Cancelado;
+        var ate = antes.ValidaAte is { } v && v > Hoje ? $" ({Data(v)})" : "";
+        var escolha = reactivar
+            ? Dialogos.MotivoComOpcoes(this, $"Reactivar o contrato de «{antes.Nome}»",
+                $"Plano {NomePlano(antes.Plano).ToLowerInvariant()}, última licença até {Data(antes.ValidaAte)}. O cliente volta a poder receber licenças; o histórico mantém-se.",
+                ["Reactivar e registar já o pagamento", "Só reactivar"])
+            : Dialogos.MotivoComOpcoes(this, $"Cancelar o contrato de «{antes.Nome}»",
+                "O cliente deixa de receber licenças; os registos ficam. Pode reactivar o contrato mais tarde.",
+                [$"O sistema trabalha até ao fim do período pago{ate}", "Bloquear já o sistema do cliente (precisa de internet no cliente)"],
+                antes.Estado == EstadoCliente.Suspenso ? 1 : 0);
+        if (escolha is not { } e || !Tentar(() => base_.MudarEstado(antes.Id, reactivar ? EstadoCliente.Activo : EstadoCliente.Cancelado, e.Motivo, !reactivar && e.Opcao == 1)))
             return;
         CarregarLista();
-        Seleccionar(actual.Id);
+        Seleccionar(antes.Id);
+        estado.Text = reactivar ? "Contrato reactivado: já pode registar o pagamento." : "Contrato cancelado.";
+        // Só se publica quando muda alguma coisa no sistema do cliente. Um contrato cancelado antes desta versão pode ter ficado suspenso:
+        // com a conta configurada, a reactivação publica sempre.
+        if (actual is { } agora && (agora.DeveBloquear || antes.DeveBloquear || (reactivar && ContaCloudflare.Ler(armazem.Pasta) is not null)))
+            await PublicarEstadoAsync(agora, agora.DeveBloquear);
+        if (reactivar && e.Opcao == 0)
+            RegistarPagamento();
+    }
+
+    private async Task MudarPlanoAsync()
+    {
+        if (actual is not { } c || Dialogos.MudarPlano(this, c, Hoje, NomePlano) is not { } dados)
+            return;
+        LicencaEmitida? licenca = null;
+        if (!Tentar(() => licenca = base_.MudarPlano(armazem, c.Id, dados.Plano, dados.ValorMensal, dados.Ja, Hoje)))
+            return;
+        CarregarLista();
+        Seleccionar(c.Id);
+        if (licenca is null)
+        {
+            estado.Text = $"Plano mudado para {NomePlano(dados.Plano).ToLowerInvariant()}; vale a partir do próximo pagamento.";
+            return;
+        }
+        if (actual is { } agora)
+            await PublicarEstadoAsync(agora, agora.DeveBloquear);
+        separadores.SelectedIndex = 2;
+        Clipboard.SetText(RegrasCobranca.Mensagem(licenca.Dados.Nome, licenca.Dados.ValidaAte, licenca.Texto));
+        estado.Text = $"Plano mudado; licença até {Data(licenca.Dados.ValidaAte)} emitida e mensagem copiada: envie-a ao cliente.";
+    }
+
+    private void ApagarOuRepor()
+    {
+        if (actual is not { } c)
+            return;
+        if (c.Apagado)
+        {
+            Repor(c);
+            return;
+        }
+        if (!c.PodeApagar)
+        {
+            MessageBox.Show(this, $"«{c.Nome}» ainda tem contrato. Cancele o contrato antes de o apagar da lista.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var motivo = Dialogos.Texto(this, $"Apagar «{c.Nome}» da lista",
+            $"Sai da lista e dos totais. Ficam guardados {pagamentos.Items.Count} pagamentos e {licencas.Items.Count} licenças, e pode repô-lo no filtro «Apagados»." +
+            (c.ValidaAte is { } v && v >= Hoje && !c.Bloqueado ? $" Atenção: o sistema dele ainda trabalha até {Data(v)}." : "") + "\n\nMotivo:");
+        if (motivo is null || !Tentar(() => base_.ApagarCliente(c.Id, motivo)))
+            return;
+        Limpar();
+        CarregarLista();
+        estado.Text = $"«{c.Nome}» apagado da lista.";
+    }
+
+    private void Repor(ClienteResumo c)
+    {
+        if (!Tentar(() => base_.ReporCliente(c.Id)))
+            return;
+        filtro.SelectedIndex = 0;
+        CarregarLista();
+        Seleccionar(c.Id);
+        estado.Text = $"«{c.Nome}» está de volta à lista" + (c.Estado == EstadoCliente.Cancelado ? ", com o contrato cancelado. Para voltar a emitir licenças: «Reactivar contrato…»." : ".");
     }
 
     private void RegistarPagamento()
@@ -693,7 +803,7 @@ public sealed class JanelaPrincipal : Form
         var id = actual.Id;
         LicencaEmitida? licenca = null;
         PagamentoRegisto? pagamento = null;
-        if (!Tentar(() => (pagamento, licenca) = base_.RegistarPagamento(armazem, id, dados.Value.Data, dados.Value.Valor, dados.Value.Meses, dados.Value.Referencia, Hoje)))
+        if (!Tentar(() => (pagamento, licenca) = base_.RegistarPagamento(armazem, id, dados.Value.Data, dados.Value.Valor, dados.Value.Meses, dados.Value.Referencia, Hoje, dados.Value.Quinzenas)))
             return;
         CarregarLista();
         Seleccionar(id);

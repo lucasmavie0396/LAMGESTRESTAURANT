@@ -7,15 +7,27 @@ using Microsoft.Data.SqlClient;
 namespace LAMGest.GeradorLicencas;
 
 /// <summary><see cref="ValidaAte"/>: fim do período coberto (a última licença ou o último pagamento válido, o que for mais tarde).</summary>
+/// <see cref="Tolerancia"/>: a da licença em vigor. <see cref="Limite"/>/<see cref="LimiteOrdem"/>: fim mais cedo, publicado para as licenças
+/// emitidas antes de uma mudança de plano a meio do período. <see cref="Bloqueado"/>: contrato cancelado com o sistema bloqueado já.
 /// <see cref="ModulosExcluidos"/>: módulos opcionais que o cliente não tem (vão em todas as licenças emitidas para ele); vazio = todos.</summary>
 public sealed record ClienteResumo(int Id, string Nome, string Nuit, string? Contacto, Plano Plano, decimal ValorMensal, EstadoCliente Estado,
-    string? Observacoes, DateOnly? ValidaAte, DateOnly? UltimoPagamento, IReadOnlyList<string>? ModulosExcluidos = null);
+    string? Observacoes, DateOnly? ValidaAte, DateOnly? UltimoPagamento, IReadOnlyList<string>? ModulosExcluidos = null,
+    int Tolerancia = RegrasCobranca.DiasToleranciaSistema, DateTime? ApagadoEmUtc = null, bool Bloqueado = false, DateOnly? Limite = null, long? LimiteOrdem = null)
+{
+    public bool Apagado => ApagadoEmUtc is not null;
+
+    /// <summary>O sistema do cliente deve estar bloqueado pela internet: suspenso, ou cancelado com bloqueio.</summary>
+    public bool DeveBloquear => Estado == EstadoCliente.Suspenso || (Estado == EstadoCliente.Cancelado && Bloqueado);
+
+    /// <summary>Só sai da lista quem já não usa o sistema: contrato cancelado, ou nunca teve licença nem pagamento.</summary>
+    public bool PodeApagar => !Apagado && (Estado == EstadoCliente.Cancelado || ValidaAte is null);
+}
 
 public sealed record PagamentoRegisto(int Id, DateOnly Data, decimal Valor, int Meses, string? Referencia, DateOnly PeriodoAte,
-    bool Anulado, string? MotivoAnulacao, string RegistadoPor);
+    bool Anulado, string? MotivoAnulacao, string RegistadoPor, int Quinzenas = 0, bool Substituido = false);
 
 public sealed record LicencaRegisto(int Id, Guid LicencaId, DateOnly EmitidaEm, DateOnly ValidaAte, string Texto, int? PagamentoId,
-    string? Observacoes, DateTime EmitidaEmUtc, string EmitidaPor);
+    string? Observacoes, DateTime EmitidaEmUtc, string EmitidaPor, bool Substituida = false);
 
 /// <summary>Link (acesso remoto) de um cliente: túnel na Cloudflare e endereço. O token não se guarda (pede-se à Cloudflare quando é preciso).</summary>
 public sealed record AcessoRemotoRegisto(int Id, string TunelId, string Endereco, DateTime CriadoEmUtc, string CriadoPor);
@@ -80,11 +92,12 @@ public sealed record LigacaoBase(string Instancia, string Base, string? Utilizad
 
 /// <summary>
 /// Base de dados do fabricante (SQL Server, autenticação do Windows): clientes, pagamentos, licenças emitidas e histórico.
-/// Nada se apaga: um pagamento errado é anulado; o histórico só recebe linhas novas.
+/// Nada se apaga: um pagamento errado é anulado; um cliente «apagado» só sai da lista; o histórico só recebe linhas novas.
 /// </summary>
 public sealed class BaseLicencas
 {
-    private const int VersaoEsquema = 1;
+    /// <summary>2: plano quinzenal, licenças substituídas e clientes fora da lista (um gerador antigo leria mal estes dados: recusa a base).</summary>
+    private const int VersaoEsquema = 2;
     private readonly string ligacao;
     private readonly string ligacaoMaster;
     private readonly string nomeBase;
@@ -223,7 +236,21 @@ public sealed class BaseLicencas
                     ApagadoEmUtc datetime2 NULL);
             IF COL_LENGTH('dbo.Clientes', 'ModulosExcluidos') IS NULL
                 ALTER TABLE dbo.Clientes ADD ModulosExcluidos nvarchar(400) NULL;
-            IF NOT EXISTS (SELECT 1 FROM dbo.Esquema) INSERT dbo.Esquema (Versao) VALUES (1);
+            IF COL_LENGTH('dbo.Clientes', 'ApagadoEmUtc') IS NULL
+                ALTER TABLE dbo.Clientes ADD ApagadoEmUtc datetime2 NULL;
+            IF COL_LENGTH('dbo.Clientes', 'CanceladoBloqueado') IS NULL
+                ALTER TABLE dbo.Clientes ADD CanceladoBloqueado bit NOT NULL CONSTRAINT DF_Clientes_CanceladoBloqueado DEFAULT 0;
+            IF COL_LENGTH('dbo.Clientes', 'LimiteValidade') IS NULL
+                ALTER TABLE dbo.Clientes ADD LimiteValidade date NULL, LimiteOrdem bigint NULL;
+            IF COL_LENGTH('dbo.Pagamentos', 'Quinzenas') IS NULL
+                ALTER TABLE dbo.Pagamentos ADD Quinzenas int NOT NULL CONSTRAINT DF_Pagamentos_Quinzenas DEFAULT 0;
+            IF COL_LENGTH('dbo.Pagamentos', 'Substituido') IS NULL
+                ALTER TABLE dbo.Pagamentos ADD Substituido bit NOT NULL CONSTRAINT DF_Pagamentos_Substituido DEFAULT 0;
+            IF COL_LENGTH('dbo.Licencas', 'Substituida') IS NULL
+                ALTER TABLE dbo.Licencas ADD Substituida bit NOT NULL CONSTRAINT DF_Licencas_Substituida DEFAULT 0;
+            IF COL_LENGTH('dbo.Licencas', 'Tolerancia') IS NULL
+                ALTER TABLE dbo.Licencas ADD Tolerancia int NULL;
+            IF ISNULL((SELECT MAX(Versao) FROM dbo.Esquema), 0) < 2 INSERT dbo.Esquema (Versao) VALUES (2);
             """);
         var versao = (int)Escalar(con, null, "SELECT MAX(Versao) FROM dbo.Esquema")!;
         if (versao > VersaoEsquema)
@@ -288,24 +315,30 @@ public sealed class BaseLicencas
 
     // ---------------------------------------------------------------- Clientes
 
-    public IReadOnlyList<ClienteResumo> Clientes()
+    /// <summary>Clientes da lista; com <paramref name="incluirApagados"/>, também os que foram retirados dela.</summary>
+    public IReadOnlyList<ClienteResumo> Clientes(bool incluirApagados = false)
     {
         using var c = Abrir();
         return Ler(c, """
             SELECT c.Id, c.Nome, c.Nuit, c.Contacto, c.Plano, c.ValorMensal, c.Estado, c.Observacoes,
                    CASE WHEN x.Licenca IS NULL OR x.Pago > x.Licenca THEN x.Pago ELSE x.Licenca END,
                    (SELECT MAX(p.Data) FROM dbo.Pagamentos p WHERE p.ClienteId = c.Id AND p.Anulado = 0),
-                   c.ModulosExcluidos
+                   c.ModulosExcluidos,
+                   (SELECT TOP 1 l.Tolerancia FROM dbo.Licencas l WHERE l.ClienteId = c.Id AND l.Substituida = 0 ORDER BY l.ValidaAte DESC, l.Id DESC),
+                   c.ApagadoEmUtc, c.CanceladoBloqueado, c.LimiteValidade, c.LimiteOrdem
             FROM dbo.Clientes c
-            CROSS APPLY (SELECT (SELECT MAX(l.ValidaAte) FROM dbo.Licencas l WHERE l.ClienteId = c.Id) AS Licenca,
-                                (SELECT MAX(p.PeriodoAte) FROM dbo.Pagamentos p WHERE p.ClienteId = c.Id AND p.Anulado = 0) AS Pago) x
+            CROSS APPLY (SELECT (SELECT MAX(l.ValidaAte) FROM dbo.Licencas l WHERE l.ClienteId = c.Id AND l.Substituida = 0) AS Licenca,
+                                (SELECT MAX(p.PeriodoAte) FROM dbo.Pagamentos p WHERE p.ClienteId = c.Id AND p.Anulado = 0 AND p.Substituido = 0) AS Pago) x
+            WHERE @todos = 1 OR c.ApagadoEmUtc IS NULL
             ORDER BY c.Nome
             """, r => new ClienteResumo(r.GetInt32(0), r.GetString(1), r.GetString(2), TextoOuNada(r, 3), (Plano)r.GetInt32(4), r.GetDecimal(5),
-                (EstadoCliente)r.GetInt32(6), TextoOuNada(r, 7), DataOuNada(r, 8), DataOuNada(r, 9), LerModulos(TextoOuNada(r, 10))));
+                (EstadoCliente)r.GetInt32(6), TextoOuNada(r, 7), DataOuNada(r, 8), DataOuNada(r, 9), LerModulos(TextoOuNada(r, 10)),
+                r.IsDBNull(11) ? RegrasCobranca.DiasToleranciaSistema : r.GetInt32(11), r.IsDBNull(12) ? null : DateTime.SpecifyKind(r.GetDateTime(12), DateTimeKind.Utc),
+                r.GetBoolean(13), DataOuNada(r, 14), r.IsDBNull(15) ? null : r.GetInt64(15)), ("@todos", incluirApagados ? 1 : 0));
     }
 
     public ClienteResumo Cliente(int id) =>
-        Clientes().FirstOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("Cliente não encontrado.");
+        Clientes(incluirApagados: true).FirstOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("Cliente não encontrado.");
 
     private static (string Nome, string Nuit) ValidarCliente(string nome, string nuit, decimal valorMensal)
     {
@@ -344,7 +377,8 @@ public sealed class BaseLicencas
         using var c = Abrir();
         using var t = c.BeginTransaction();
         if (Escalar(c, t, "SELECT Nome FROM dbo.Clientes WHERE Nuit = @n", ("@n", nuit)) is string existente)
-            throw new InvalidOperationException($"O NUIT {nuit} já é do cliente «{existente}».");
+            throw new InvalidOperationException($"O NUIT {nuit} já é do cliente «{existente}»." +
+                (ClienteApagado(nuit) is null ? "" : " Está fora da lista: reponha-o no filtro «Apagados»."));
         var id = (int)Escalar(c, t, """
             INSERT dbo.Clientes (Nome, Nuit, Contacto, Plano, ValorMensal, Estado, Observacoes, CriadoEmUtc, ModulosExcluidos)
             OUTPUT INSERTED.Id VALUES (@nome, @nuit, @contacto, @plano, @valor, 0, @obs, SYSUTCDATETIME(), @mod)
@@ -374,27 +408,124 @@ public sealed class BaseLicencas
         t.Commit();
     }
 
-    /// <summary>Suspende (ex.: falta de pagamento), reactiva ou cancela. Exige o motivo; fica no histórico.</summary>
-    public void MudarEstado(int id, EstadoCliente novo, string motivo)
+    /// <summary>
+    /// Suspende (ex.: falta de pagamento), reactiva (também um contrato cancelado) ou cancela. Exige o motivo; fica no histórico.
+    /// <paramref name="bloquear"/>, ao cancelar: o sistema do cliente fica bloqueado já, em vez de trabalhar até ao fim do período pago.
+    /// </summary>
+    public void MudarEstado(int id, EstadoCliente novo, string motivo, bool bloquear = false)
     {
         motivo = motivo.Trim();
         if (motivo.Length < 3)
             throw new ArgumentException("Indique o motivo.");
         var actual = Cliente(id);
+        ExigirNaLista(actual);
         if (actual.Estado == novo)
             throw new InvalidOperationException($"O cliente já está {novo.ToString().ToLowerInvariant()}.");
         using var c = Abrir();
         using var t = c.BeginTransaction();
-        Executar(c, t, "UPDATE dbo.Clientes SET Estado = @e WHERE Id = @id", ("@e", (int)novo), ("@id", id));
+        Executar(c, t, "UPDATE dbo.Clientes SET Estado = @e, CanceladoBloqueado = @b WHERE Id = @id", ("@e", (int)novo),
+            ("@b", bloquear && novo == EstadoCliente.Cancelado), ("@id", id));
         Registar(c, t, id, novo switch { EstadoCliente.Suspenso => "cliente.suspender", EstadoCliente.Cancelado => "cliente.cancelar", _ => "cliente.reactivar" },
-            $"{actual.Estado} → {novo}: {motivo}");
+            $"{actual.Estado} → {novo}{(novo != EstadoCliente.Cancelado ? "" : bloquear ? " (sistema bloqueado já)" : " (trabalha até ao fim do período pago)")}: {motivo}");
         t.Commit();
+    }
+
+    /// <summary>
+    /// Retira o cliente da lista e dos totais (contrato cancelado, ou que nunca teve licença). Os pagamentos, licenças e histórico ficam
+    /// na base e <see cref="ReporCliente"/> volta a mostrá-lo.
+    /// </summary>
+    public void ApagarCliente(int id, string motivo)
+    {
+        motivo = motivo.Trim();
+        if (motivo.Length < 3)
+            throw new ArgumentException("Indique o motivo.");
+        var actual = Cliente(id);
+        ExigirNaLista(actual);
+        if (!actual.PodeApagar)
+            throw new InvalidOperationException($"«{actual.Nome}» ainda tem contrato. Cancele o contrato antes de o apagar da lista.");
+        if (AcessoRemoto(id) is { } remoto)
+            throw new InvalidOperationException($"«{actual.Nome}» ainda tem o link https://{remoto.Endereco}. Apague primeiro o acesso remoto.");
+        using var c = Abrir();
+        using var t = c.BeginTransaction();
+        Executar(c, t, "UPDATE dbo.Clientes SET ApagadoEmUtc = SYSUTCDATETIME() WHERE Id = @id", ("@id", id));
+        Registar(c, t, id, "cliente.apagar", $"Retirado da lista: {motivo}");
+        t.Commit();
+    }
+
+    /// <summary>Volta a pôr na lista um cliente apagado, com o estado que tinha.</summary>
+    public void ReporCliente(int id)
+    {
+        var actual = Cliente(id);
+        if (!actual.Apagado)
+            throw new InvalidOperationException($"«{actual.Nome}» já está na lista.");
+        using var c = Abrir();
+        using var t = c.BeginTransaction();
+        Executar(c, t, "UPDATE dbo.Clientes SET ApagadoEmUtc = NULL WHERE Id = @id", ("@id", id));
+        Registar(c, t, id, "cliente.repor", "De volta à lista");
+        t.Commit();
+    }
+
+    /// <summary>Cliente apagado da lista com este NUIT (para propor repô-lo em vez de criar outro), ou null.</summary>
+    public ClienteResumo? ClienteApagado(string nuit) => Clientes(incluirApagados: true).FirstOrDefault(x => x.Apagado && x.Nuit == nuit.Trim());
+
+    private static void ExigirNaLista(ClienteResumo cliente)
+    {
+        if (cliente.Apagado)
+            throw new InvalidOperationException($"«{cliente.Nome}» foi apagado da lista: reponha-o primeiro.");
+    }
+
+    /// <summary>
+    /// Muda o plano (e o valor por mês). Normalmente vale a partir do próximo pagamento. Com <paramref name="ja"/>, emite uma licença mais
+    /// curta que substitui a actual: termina no fim do período do plano novo em curso (<see cref="RegrasCobranca.FimEncurtado"/>).
+    /// </summary>
+    public LicencaEmitida? MudarPlano(ArmazemLicencas armazem, int id, Plano novo, decimal valorMensal, bool ja, DateOnly hoje)
+    {
+        var cliente = Cliente(id);
+        ExigirNaLista(cliente);
+        if (cliente.Estado == EstadoCliente.Cancelado)
+            throw new InvalidOperationException("O contrato está cancelado: reactive-o antes de mudar o plano.");
+        if (cliente.Plano == novo)
+            throw new InvalidOperationException("O cliente já tem esse plano.");
+        if (valorMensal < 0 || decimal.Round(valorMensal, 2) != valorMensal)
+            throw new ArgumentException("Valor por mês inválido.");
+        (DateOnly Fim, int Meses, int Quinzenas)? corte = null;
+        if (ja)
+        {
+            ExigirActivo(cliente);
+            corte = RegrasCobranca.FimEncurtado(cliente.ValidaAte, novo, hoje)
+                ?? throw new InvalidOperationException("Não sobra nenhum período inteiro do plano novo: mude o plano no fim do período pago.");
+        }
+
+        using var c = Abrir();
+        using var t = c.BeginTransaction();
+        Executar(c, t, "UPDATE dbo.Clientes SET Plano = @p, ValorMensal = @v WHERE Id = @id", ("@p", (int)novo), ("@v", valorMensal), ("@id", id));
+        var detalhe = $"{cliente.Plano} → {novo}; {RegrasCobranca.Valor(cliente.ValorMensal)} → {RegrasCobranca.Valor(valorMensal)}/mês; ";
+        LicencaEmitida? licenca = null;
+        if (corte is { } k)
+        {
+            licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, k.Fim, hoje, $"Mudança de plano ({cliente.Plano} → {novo})", cliente.ModulosExcluidos,
+                RegrasCobranca.ToleranciaDe(novo), substitui: true);
+            Executar(c, t, """
+                UPDATE dbo.Licencas SET Substituida = 1 WHERE ClienteId = @id;
+                UPDATE dbo.Pagamentos SET Substituido = 1 WHERE ClienteId = @id AND Anulado = 0;
+                UPDATE dbo.Clientes SET LimiteValidade = @fim, LimiteOrdem = @ordem WHERE Id = @id;
+                """, ("@id", id), ("@fim", k.Fim), ("@ordem", licenca.Dados.Ordem));
+            GuardarLicenca(c, t, id, null, licenca);
+            detalhe += $"já: fim {cliente.ValidaAte:dd/MM/yyyy} → {k.Fim:dd/MM/yyyy}; não usado: {RegrasCobranca.DescreverPeriodo(k.Meses, k.Quinzenas)}, " +
+                       RegrasCobranca.Valor(RegrasCobranca.ValorSugerido(cliente.ValorMensal, k.Meses, k.Quinzenas));
+        }
+        else
+            detalhe += cliente.ValidaAte is { } v && v > hoje ? $"no fim do período pago ({v:dd/MM/yyyy})" : "a partir do próximo pagamento";
+        Registar(c, t, id, "cliente.mudar-plano", detalhe);
+        t.Commit();
+        return licenca;
     }
 
     // ---------------------------------------------------------------- Pagamentos e licenças
 
     private static void ExigirActivo(ClienteResumo cliente)
     {
+        ExigirNaLista(cliente);
         if (cliente.Estado != EstadoCliente.Activo)
             throw new InvalidOperationException($"O cliente «{cliente.Nome}» está {cliente.Estado.ToString().ToLowerInvariant()}: reactive-o antes de emitir licenças.");
     }
@@ -404,7 +535,7 @@ public sealed class BaseLicencas
     /// terminou, fica só registado (sem licença: já não serviria).
     /// </summary>
     public (PagamentoRegisto Pagamento, LicencaEmitida? Licenca) RegistarPagamento(ArmazemLicencas armazem, int clienteId, DateOnly data, decimal valor,
-        int meses, string? referencia, DateOnly hoje)
+        int meses, string? referencia, DateOnly hoje, int quinzenas = 0)
     {
         var cliente = Cliente(clienteId);
         ExigirActivo(cliente);
@@ -412,24 +543,24 @@ public sealed class BaseLicencas
             throw new ArgumentException("Indique o valor pago.");
         if (data > hoje)
             throw new ArgumentException("A data do pagamento não pode ser depois de hoje.");
-        var periodoAte = RegrasCobranca.NovaValidade(cliente.ValidaAte, data, meses);
+        var periodoAte = RegrasCobranca.NovaValidade(cliente.ValidaAte, data, meses, quinzenas, cliente.Tolerancia);
 
         using var c = Abrir();
         using var t = c.BeginTransaction();
         var id = (int)Escalar(c, t, """
-            INSERT dbo.Pagamentos (ClienteId, Data, Valor, Meses, Referencia, PeriodoAte, RegistadoEmUtc, RegistadoPor)
-            OUTPUT INSERTED.Id VALUES (@c, @d, @v, @m, @r, @ate, SYSUTCDATETIME(), @u)
-            """, ("@c", clienteId), ("@d", data), ("@v", valor), ("@m", meses), ("@r", Limpo(referencia)), ("@ate", periodoAte), ("@u", utilizador))!;
+            INSERT dbo.Pagamentos (ClienteId, Data, Valor, Meses, Quinzenas, Referencia, PeriodoAte, RegistadoEmUtc, RegistadoPor)
+            OUTPUT INSERTED.Id VALUES (@c, @d, @v, @m, @q, @r, @ate, SYSUTCDATETIME(), @u)
+            """, ("@q", quinzenas), ("@c", clienteId), ("@d", data), ("@v", valor), ("@m", meses), ("@r", Limpo(referencia)), ("@ate", periodoAte), ("@u", utilizador))!;
         Registar(c, t, clienteId, "pagamento.registar",
-            $"{RegrasCobranca.Valor(valor)} em {data:dd/MM/yyyy}, {meses} {(meses == 1 ? "mês" : "meses")}{(Limpo(referencia) is { } r ? $", ref. {r}" : "")}; pago até {periodoAte:dd/MM/yyyy}");
+            $"{RegrasCobranca.Valor(valor)} em {data:dd/MM/yyyy}, {RegrasCobranca.DescreverPeriodo(meses, quinzenas)}{(Limpo(referencia) is { } r ? $", ref. {r}" : "")}; pago até {periodoAte:dd/MM/yyyy}");
         LicencaEmitida? licenca = null;
         if (periodoAte > hoje)
         {
-            licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, periodoAte, hoje, $"Pagamento {id}", cliente.ModulosExcluidos);
+            licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, periodoAte, hoje, $"Pagamento {id}", cliente.ModulosExcluidos, RegrasCobranca.ToleranciaDe(cliente.Plano));
             GuardarLicenca(c, t, clienteId, id, licenca);
         }
         t.Commit();
-        return (new PagamentoRegisto(id, data, valor, meses, Limpo(referencia), periodoAte, false, null, utilizador), licenca);
+        return (new PagamentoRegisto(id, data, valor, meses, Limpo(referencia), periodoAte, false, null, utilizador, quinzenas), licenca);
     }
 
     /// <summary>Licença sem pagamento (teste, oferta, contrato pago por fora). Exige o motivo.</summary>
@@ -442,7 +573,7 @@ public sealed class BaseLicencas
             throw new ArgumentException("Indique o motivo (ex.: período de teste).");
         using var c = Abrir();
         using var t = c.BeginTransaction();
-        var licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, validaAte, hoje, motivo, cliente.ModulosExcluidos);
+        var licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, validaAte, hoje, motivo, cliente.ModulosExcluidos, RegrasCobranca.ToleranciaDe(cliente.Plano));
         GuardarLicenca(c, t, clienteId, null, licenca);
         t.Commit();
         return licenca;
@@ -451,9 +582,9 @@ public sealed class BaseLicencas
     private void GuardarLicenca(SqlConnection c, SqlTransaction t, int clienteId, int? pagamentoId, LicencaEmitida l)
     {
         Executar(c, t, """
-            INSERT dbo.Licencas (LicencaId, ClienteId, PagamentoId, EmitidaEm, ValidaAte, Texto, Observacoes, EmitidaEmUtc, EmitidaPor)
-            VALUES (@id, @c, @p, @em, @ate, @texto, @obs, @utc, @u)
-            """, ("@id", l.Dados.Id), ("@c", clienteId), ("@p", pagamentoId), ("@em", l.Dados.EmitidaEm), ("@ate", l.Dados.ValidaAte),
+            INSERT dbo.Licencas (LicencaId, ClienteId, PagamentoId, EmitidaEm, ValidaAte, Texto, Observacoes, EmitidaEmUtc, EmitidaPor, Tolerancia)
+            VALUES (@id, @c, @p, @em, @ate, @texto, @obs, @utc, @u, @tol)
+            """, ("@tol", l.Dados.Tolerancia), ("@id", l.Dados.Id), ("@c", clienteId), ("@p", pagamentoId), ("@em", l.Dados.EmitidaEm), ("@ate", l.Dados.ValidaAte),
             ("@texto", l.Texto), ("@obs", l.Observacoes), ("@utc", l.EmitidaEmUtc), ("@u", utilizador));
         Registar(c, t, clienteId, "licenca.emitir", $"Licença {l.Dados.Id} válida até {l.Dados.ValidaAte:dd/MM/yyyy}{(l.Observacoes is { } o ? $" ({o})" : "")}");
     }
@@ -496,20 +627,20 @@ public sealed class BaseLicencas
     {
         using var c = Abrir();
         return Ler(c, """
-            SELECT Id, Data, Valor, Meses, Referencia, PeriodoAte, Anulado, MotivoAnulacao, RegistadoPor
+            SELECT Id, Data, Valor, Meses, Referencia, PeriodoAte, Anulado, MotivoAnulacao, RegistadoPor, Quinzenas, Substituido
             FROM dbo.Pagamentos WHERE ClienteId = @c ORDER BY Data DESC, Id DESC
             """, r => new PagamentoRegisto(r.GetInt32(0), Data(r, 1), r.GetDecimal(2), r.GetInt32(3), TextoOuNada(r, 4), Data(r, 5), r.GetBoolean(6),
-                TextoOuNada(r, 7), r.GetString(8)), ("@c", clienteId));
+                TextoOuNada(r, 7), r.GetString(8), r.GetInt32(9), r.GetBoolean(10)), ("@c", clienteId));
     }
 
     public IReadOnlyList<LicencaRegisto> Licencas(int clienteId)
     {
         using var c = Abrir();
         return Ler(c, """
-            SELECT Id, LicencaId, EmitidaEm, ValidaAte, Texto, PagamentoId, Observacoes, EmitidaEmUtc, EmitidaPor
+            SELECT Id, LicencaId, EmitidaEm, ValidaAte, Texto, PagamentoId, Observacoes, EmitidaEmUtc, EmitidaPor, Substituida
             FROM dbo.Licencas WHERE ClienteId = @c ORDER BY EmitidaEmUtc DESC, Id DESC
             """, r => new LicencaRegisto(r.GetInt32(0), r.GetGuid(1), Data(r, 2), Data(r, 3), r.GetString(4), r.IsDBNull(5) ? null : r.GetInt32(5),
-                TextoOuNada(r, 6), DateTime.SpecifyKind(r.GetDateTime(7), DateTimeKind.Utc), r.GetString(8)), ("@c", clienteId));
+                TextoOuNada(r, 6), DateTime.SpecifyKind(r.GetDateTime(7), DateTimeKind.Utc), r.GetString(8), r.GetBoolean(9)), ("@c", clienteId));
     }
 
     public IReadOnlyList<EventoHistorico> Historico(int clienteId)
