@@ -1,5 +1,6 @@
 using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Application.Impressao;
+using LAMGestRestaurant.Application.Seguranca;
 using LAMGestRestaurant.Infrastructure.Auditoria;
 using LAMGestRestaurant.Infrastructure.Impressao;
 using LAMGestRestaurant.Infrastructure.Dados;
@@ -54,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<SemeadorDados>();
         services.AddScoped<ServicoUtilizadores>();
         services.AddSingleton<CodigoInstalacao>();
+        services.AddScoped<IVerificacaoCodigoInstalacao, VerificacaoCodigoInstalacao>();
         services.AddScoped<ServicoRecuperacao>();
         services.AddScoped<ServicoPin>();
         services.AddScoped<ServicoEntradaRemota>();

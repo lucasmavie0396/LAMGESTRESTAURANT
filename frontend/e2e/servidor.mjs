@@ -54,6 +54,8 @@ correr('dotnet', ['run', '--no-build', '--no-launch-profile', '--', 'bootstrap-a
 // Licença válida instalada antes de a API arrancar (os testes começam logo); a renovada é activada por um teste no ecrã.
 const actual = licenca(dia(365))
 const renovada = licenca(dia(730), 'Restaurante E2E Renovado')
+// Mais curta: só entra trocando a actual com o código de instalação.
+const curta = licenca(dia(180), 'Restaurante E2E Renovado')
 const sql = (t) => t.replaceAll("'", "''")
 sqlE2E(
   `INSERT INTO Licencas (LicencaId, NomeComercial, Nuit, EmitidaEm, ValidaAte, Texto, ActivadaEmUtc, UltimaVerificacaoUtc)
@@ -62,7 +64,7 @@ sqlE2E(
    ELSE INSERT INTO Configuracoes (Chave, Valor) VALUES ('estabelecimento.nuit', '${NUIT}');`)
 
 mkdirSync(PASTA_CREDENCIAIS, { recursive: true })
-writeFileSync(CREDENCIAIS, JSON.stringify({ utilizador: 'admin.e2e', palavraPasse, licencaRenovada: renovada.texto, codigoInstalacao }))
+writeFileSync(CREDENCIAIS, JSON.stringify({ utilizador: 'admin.e2e', palavraPasse, licencaRenovada: renovada.texto, licencaCurta: curta.texto, codigoInstalacao }))
 
 console.log(`[e2e] API em http://localhost:${PORTA_API}`)
 const processo = spawn('dotnet', ['run', '--no-build', '--no-launch-profile'], {

@@ -71,7 +71,12 @@ export interface EstadoLicencaDto {
 }
 /** Resultado de «Verificar agora»: consultado = houve resposta pela internet. */
 export interface VerificacaoRemotaDto { consultado: boolean; mensagem: string; estado: EstadoLicencaDto }
-export interface LicencaDto { licencaId: string; nomeComercial: string; nuit: string; emitidaEm: string; validaAte: string; activadaEmUtc: string; activadaPor: string | null }
+export interface LicencaDto { licencaId: string; nomeComercial: string; nuit: string; emitidaEm: string; validaAte: string; activadaEmUtc: string; activadaPor: string | null
+  /** Retirada com o código de instalação: fica no histórico, mas já não vale. */
+  retiradaEmUtc?: string | null; retiradaPor?: string | null; motivoRetirada?: string | null }
+
+/** O que diz a licença a pôr no lugar da actual (validade já com um fim publicado pela internet). */
+export interface LicencaLidaDto { nomeComercial: string; nuit: string; emitidaEm: string; validaAte: string; modulosExcluidos: string[] | null }
 
 /** Botão do ecrã de entrada táctil. */
 /** `algarismos`: tamanho do código, para entrar logo ao último; null = não se sabe (código antigo). */

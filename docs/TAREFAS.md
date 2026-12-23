@@ -1176,3 +1176,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Sistema: aceita a licença substituta mais curta, recusa as emitidas antes dela, aplica o fim publicado e a tolerância da licença. Sem migração
 - [x] Testes: `CobrancaTests` (gerador) e `LicencaSuspensaoTests`; `docs/LICENCAS.md`
 - [ ] Experimentar com a conta Cloudflare e um servidor de cliente reais
+
+## Retirar ou trocar a licença com o código de instalação (23/12/2026)
+- [x] Configurações → Licença → «Retirar licença…», só no computador do servidor: trocar já por outra (mesmo mais curta, com comparação) ou só retirar; motivo e código de instalação obrigatórios
+- [x] Só a licença muda; a retirada fica no histórico e pode voltar a pôr-se. Os módulos não incluídos continuam desligados sem licença
+- [x] Bloqueio de 15 minutos aos 5 códigos errados, comum com «Recuperar administrador» (`VerificacaoCodigoInstalacao`); auditoria; não desfaz a suspensão
+- [x] Migração `RetirarLicenca` (só acrescenta três colunas)
+- [x] Testes: `LicencaRetiradaTests`, `Licenca.test.tsx` e E2E em `01-entrada.spec.ts`; traduções inglesas

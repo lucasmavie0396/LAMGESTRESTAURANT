@@ -142,6 +142,23 @@ test('licença: estado nas Configurações e activação da renovação colando 
   await expect(page.getByText('Licença activada.')).toBeVisible()
   await expect(page.getByText('Restaurante E2E Renovado').first()).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'Em vigor' })).toContainText('Restaurante E2E Renovado')
+
+  // No servidor, com o código de instalação: troca-se por uma mais curta e a retirada fica no histórico.
+  await page.getByRole('button', { name: 'Retirar licença…' }).click()
+  const janela = page.getByRole('dialog')
+  await janela.getByLabel('Licença nova').fill(credenciais().licencaCurta)
+  await expect(janela.getByText('A licença nova termina antes da actual.')).toBeVisible()
+  await janela.getByLabel('Motivo').fill('Data de validade errada')
+  await janela.getByLabel('Código de instalação').fill('errado')
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/lic-1-trocar.png` })
+  await janela.getByRole('button', { name: 'Trocar licença' }).click()
+  await expect(janela.getByText('Código de instalação errado.')).toBeVisible()
+  await janela.getByLabel('Código de instalação').fill(credenciais().codigoInstalacao)
+  await janela.getByRole('button', { name: 'Trocar licença' }).click()
+  await expect(page.getByText(/^Licença trocada/)).toBeVisible()
+  await expect(janela).toBeHidden()
+  await expect(page.getByRole('row').filter({ hasText: 'Data de validade errada' })).toContainText('Retirada')
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/lic-2-historico.png`, fullPage: true })
   // O NUIT do estabelecimento passa a vir da licença (só de leitura).
   await page.goto('/configuracoes')
   await expect(page.getByLabel('NUIT')).toHaveJSProperty('readOnly', true)

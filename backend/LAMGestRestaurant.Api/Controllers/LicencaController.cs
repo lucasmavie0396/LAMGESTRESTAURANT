@@ -1,8 +1,10 @@
 using LAMGestRestaurant.Api.Seguranca;
+using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Application.Licencas;
 using LAMGestRestaurant.Application.Seguranca;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LAMGestRestaurant.Api.Controllers;
 
@@ -23,6 +25,37 @@ public class LicencaController(ServicoLicenca licenca) : ControllerBase
     [HttpPost("activar")]
     [ExigePermissao(Permissoes.ConfiguracoesGerir)]
     public Task<EstadoLicencaDto> Activar(ActivarLicenca dados) => licenca.ActivarAsync(dados.Texto);
+
+    /// <summary>O que diz a licença a pôr no lugar da actual, para as comparar. Não altera nada.</summary>
+    [HttpPost("ler")]
+    [ExigePermissao(Permissoes.ConfiguracoesGerir)]
+    public Task<LicencaLidaDto> Ler(LicencaParaTroca pedido, CancellationToken ct) => licenca.LerAsync(pedido, ct);
+
+    /// <summary>Retira a licença em uso com o código de instalação. Só no próprio servidor.</summary>
+    [HttpPost("retirar")]
+    [ExigePermissao(Permissoes.ConfiguracoesGerir)]
+    [EnableRateLimiting(LimitesPedidos.Entrada)]
+    public Task<EstadoLicencaDto> Retirar(RetirarLicenca pedido, CancellationToken ct)
+    {
+        ExigirServidor();
+        return licenca.RetirarAsync(pedido, ct);
+    }
+
+    /// <summary>Troca a licença em uso por outra com o código de instalação, mesmo que termine antes. Só no próprio servidor.</summary>
+    [HttpPost("trocar")]
+    [ExigePermissao(Permissoes.ConfiguracoesGerir)]
+    [EnableRateLimiting(LimitesPedidos.Entrada)]
+    public Task<EstadoLicencaDto> Trocar(TrocarLicenca pedido, CancellationToken ct)
+    {
+        ExigirServidor();
+        return licenca.TrocarAsync(pedido, ct);
+    }
+
+    private void ExigirServidor()
+    {
+        if (!RecuperacaoController.NoProprioServidor(HttpContext))
+            throw new AcessoNegadoException("Retirar ou trocar a licença só se faz no computador do servidor.");
+    }
 
     /// <summary>Retira o bloqueio «relógio atrasado» com o código da LAM Company («LAMGESTR1.…»), depois de acertar a data.</summary>
     [HttpPost("desbloquear-relogio")]

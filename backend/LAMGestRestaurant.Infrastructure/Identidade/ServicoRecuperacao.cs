@@ -50,31 +50,26 @@ public sealed record RecuperacaoFeita(long Id, string Utilizador, DateTime DataU
 
 /// <summary>
 /// Recuperação da palavra-passe de um administrador com o código de instalação, quando não há outro administrador que a reponha.
-/// O código é igual em todos os clientes: por isso só se usa no próprio servidor (ver <c>RecuperacaoController</c>), 5 códigos errados
-/// bloqueiam-na durante 15 minutos (contados pela auditoria: reiniciar o serviço não os apaga) e cada recuperação avisa os administradores.
+/// O código é igual em todos os clientes: por isso só se usa no próprio servidor (ver <c>RecuperacaoController</c>), com o bloqueio de
+/// <see cref="VerificacaoCodigoInstalacao"/>, e cada recuperação avisa os administradores.
 /// </summary>
 public class ServicoRecuperacao(
     AppDbContext db,
     UserManager<Utilizador> utilizadores,
-    CodigoInstalacao codigoInstalacao,
+    IVerificacaoCodigoInstalacao verificacao,
     IAuditoria auditoria,
     TimeProvider relogio)
 {
     public const string AccaoErrado = "administrador.recuperacao-codigo-errado";
     public const string AccaoCerto = "administrador.recuperacao-codigo-certo";
     public const string AccaoRecuperar = "administrador.recuperar";
-    public const int MaximoErros = 5;
-    public static readonly TimeSpan Bloqueio = TimeSpan.FromMinutes(15);
     /// <summary>Durante quanto tempo os administradores vêem o aviso.</summary>
     public static readonly TimeSpan DuracaoAviso = TimeSpan.FromDays(15);
-
-    /// <summary>Uma verificação de cada vez: pedidos em simultâneo não passam à frente da contagem de erros.</summary>
-    private static readonly SemaphoreSlim Vez = new(1, 1);
 
     /// <summary>Confirma o código e devolve os administradores que se podem recuperar (também os desactivados).</summary>
     public async Task<IReadOnlyList<AdministradorRecuperavel>> VerificarAsync(string codigo, CancellationToken ct = default)
     {
-        await ConfirmarCodigoAsync(codigo, ct);
+        await verificacao.ConfirmarAsync(codigo, AccaoErrado, ct);
         auditoria.Registar(AccaoCerto);
         await db.SaveChangesAsync(ct);
         return [.. (await utilizadores.GetUsersInRoleAsync(PerfisPadrao.Administrador))
@@ -85,7 +80,7 @@ public class ServicoRecuperacao(
     /// <summary>Define a palavra-passe, desbloqueia e activa a conta. As sessões abertas desse utilizador terminam.</summary>
     public async Task RecuperarAsync(RecuperarAdministrador dados, CancellationToken ct = default)
     {
-        await ConfirmarCodigoAsync(dados.Codigo, ct);
+        await verificacao.ConfirmarAsync(dados.Codigo, AccaoErrado, ct);
 
         await using var transacao = await db.Database.BeginTransactionAsync(ct);
         var u = await utilizadores.FindByIdAsync(dados.UtilizadorId.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -116,38 +111,4 @@ public class ServicoRecuperacao(
     }
 
     private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
-
-    private async Task ConfirmarCodigoAsync(string codigo, CancellationToken ct)
-    {
-        await Vez.WaitAsync(ct);
-        try
-        {
-            if (await BloqueadaAteAsync(ct) is { } ate)
-                throw new AcessoNegadoException(MensagemBloqueio(ate - Agora));
-            if (codigoInstalacao.Valido(codigo))
-                return;
-            auditoria.Registar(AccaoErrado);
-            // O erro fica registado mesmo que quem pediu desista a meio.
-            await db.SaveChangesAsync(CancellationToken.None);
-            throw new AcessoNegadoException(await BloqueadaAteAsync(CancellationToken.None) is { } fim ? MensagemBloqueio(fim - Agora) : "Código de instalação errado.");
-        }
-        finally
-        {
-            Vez.Release();
-        }
-    }
-
-    /// <summary>Fim do bloqueio: 5 erros seguidos (sem um código certo pelo meio) em menos de 15 minutos.</summary>
-    private async Task<DateTime?> BloqueadaAteAsync(CancellationToken ct)
-    {
-        var ultimas = await db.RegistosAuditoria.AsNoTracking().Where(r => r.Accao == AccaoErrado || r.Accao == AccaoCerto)
-            .OrderByDescending(r => r.Id).Take(MaximoErros).Select(r => new { r.Accao, r.DataUtc }).ToListAsync(ct);
-        if (ultimas.Count < MaximoErros || ultimas.Any(r => r.Accao == AccaoCerto) || ultimas[0].DataUtc - ultimas[^1].DataUtc >= Bloqueio)
-            return null;
-        var fim = ultimas[0].DataUtc + Bloqueio;
-        return fim > Agora ? fim : null;
-    }
-
-    private static string MensagemBloqueio(TimeSpan falta) =>
-        $"Demasiados códigos errados. Tente de novo daqui a {Math.Max(1, (int)Math.Ceiling(falta.TotalMinutes))} min.";
 }

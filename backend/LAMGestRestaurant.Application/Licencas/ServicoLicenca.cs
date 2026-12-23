@@ -1,5 +1,7 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using LAMGestRestaurant.Application.Comum;
+using LAMGestRestaurant.Application.Seguranca;
 using LAMGestRestaurant.Domain.Sistema;
 using LAMGestRestaurant.Licenciamento;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +15,8 @@ namespace LAMGestRestaurant.Application.Licencas;
 /// </summary>
 public enum EstadoLicenca { Valida, AExpirar, Tolerancia, Expirada, Inexistente, Invalida, Suspensa }
 
-public record LicencaDto(Guid LicencaId, string NomeComercial, string Nuit, DateOnly EmitidaEm, DateOnly ValidaAte, DateTime ActivadaEmUtc, string? ActivadaPor);
+public record LicencaDto(Guid LicencaId, string NomeComercial, string Nuit, DateOnly EmitidaEm, DateOnly ValidaAte, DateTime ActivadaEmUtc, string? ActivadaPor,
+    DateTime? RetiradaEmUtc = null, string? RetiradaPor = null, string? MotivoRetirada = null);
 
 /// <summary>Estado actual. Público (também no ecrã de entrada): não inclui o texto da licença.</summary>
 /// <summary><see cref="PedidoDesbloqueio"/>: só com o bloqueio «relógio atrasado»; o pedido a dar à LAM Company para o código de desbloqueio.</summary>
@@ -40,6 +43,21 @@ public record DesbloquearRelogio(string Codigo);
 
 public record ActivarLicenca(string Texto);
 
+/// <summary>Licença a pôr no lugar da actual: o texto de uma nova, ou o id de uma que está no histórico.</summary>
+public record LicencaParaTroca(string? Texto, Guid? LicencaId);
+
+/// <summary>O que a licença diz, para comparar com a actual antes de trocar. <see cref="ValidaAte"/> já conta com um fim publicado pela internet.</summary>
+public record LicencaLidaDto(string NomeComercial, string Nuit, DateOnly EmitidaEm, DateOnly ValidaAte, IReadOnlyList<string>? ModulosExcluidos);
+
+public sealed record RetirarLicenca(
+    [Required(ErrorMessage = "Escreva o código de instalação."), StringLength(100)] string Codigo,
+    [Required(ErrorMessage = "Escreva o motivo."), StringLength(200, MinimumLength = 3, ErrorMessage = "Escreva o motivo (3 a 200 letras).")] string Motivo);
+
+public sealed record TrocarLicenca(
+    [Required(ErrorMessage = "Escreva o código de instalação."), StringLength(100)] string Codigo,
+    [Required(ErrorMessage = "Escreva o motivo."), StringLength(200, MinimumLength = 3, ErrorMessage = "Escreva o motivo (3 a 200 letras).")] string Motivo,
+    string? Texto, Guid? LicencaId);
+
 /// <summary>Chave pública que verifica as licenças (a do fabricante; nos testes, uma chave de teste).</summary>
 public sealed class ChaveLicencas(ECDsa chave)
 {
@@ -65,8 +83,12 @@ public sealed class CacheEstadoLicenca
 /// fica ligada ao NUIT do estabelecimento (Configurações). Verificada no arranque e, depois, de 5 em 5 minutos.
 /// </summary>
 public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLicenca cache, IAuditoria auditoria, IUtilizadorActual actual,
-    IConsultaUtilizadores utilizadores, ConfiguracoesSistema config, TimeProvider relogio, IConsultaDns dns)
+    IConsultaUtilizadores utilizadores, ConfiguracoesSistema config, TimeProvider relogio, IConsultaDns dns,
+    IVerificacaoCodigoInstalacao codigoInstalacao)
 {
+    public const string AccaoCodigoErrado = "licenca.codigo-errado";
+    public const string AccaoCodigoCerto = "licenca.codigo-certo";
+
     /// <summary>Uma verificação pela internet de cada vez (a automática e a do botão «Verificar agora»).</summary>
     private static readonly SemaphoreSlim UmaVerificacao = new(1, 1);
 
@@ -99,9 +121,17 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
 
     private async Task<EstadoLicencaDto> CalcularAsync(DateTime agora, CancellationToken ct)
     {
-        var licenca = await db.Licencas.OrderByDescending(l => l.ActivadaEmUtc).ThenByDescending(l => l.Id).FirstOrDefaultAsync(ct);
+        var licenca = await UltimaAsync(ct);
         if (licenca is null)
             return new(EstadoLicenca.Inexistente, true, "Sistema sem licença. Peça a licença à LAM company e active-a em Configurações → Licença.", null, null, null, null);
+        if (licenca.RetiradaEmUtc is { } retirada)
+        {
+            var em = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(retirada, await config.FusoAsync()));
+            // Os módulos que a licença não incluía continuam desligados: retirá-la não os dá.
+            return new(EstadoLicenca.Inexistente, true,
+                $"A licença foi retirada em {em:dd/MM/yyyy}. As vendas e gravações estão bloqueadas até activar outra em Configurações → Licença.",
+                null, null, null, null, ModulosExcluidos: FormatoLicenca.Ler(licenca.Texto, chave.Chave, out _)?.ModulosExcluidos);
+        }
 
         EstadoLicencaDto Invalida(string motivo) =>
             new(EstadoLicenca.Invalida, true, motivo, licenca.NomeComercial, licenca.Nuit, licenca.ValidaAte, null);
@@ -158,6 +188,13 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         return new(estado, estado == EstadoLicenca.Expirada, mensagem, dados.Nome, dados.Nuit, validaAte, dias, null, remota, verificadaEm, dados.ModulosExcluidos);
     }
 
+    /// <summary>A última licença posta no sistema. Se foi retirada, não há nenhuma em vigor (as anteriores não voltam sozinhas).</summary>
+    private Task<LicencaSistema?> UltimaAsync(CancellationToken ct = default) =>
+        db.Licencas.OrderByDescending(l => l.ActivadaEmUtc).ThenByDescending(l => l.Id).FirstOrDefaultAsync(ct);
+
+    private async Task<LicencaSistema?> EmVigorAsync(CancellationToken ct = default) =>
+        await UltimaAsync(ct) is { RetiradaEmUtc: null } l ? l : null;
+
     /// <summary>Estado do cliente guardado (assinatura verificada de novo), só se for deste NUIT.</summary>
     private async Task<DadosEstadoCliente?> EstadoRemotoAsync(string nuit) =>
         FormatoLicenca.LerEstado(await config.TextoAsync(ChavesConfiguracao.LicencaEstadoRemoto), chave.Chave, out _) is { } e && e.Nuit == nuit ? e : null;
@@ -172,7 +209,7 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         await UmaVerificacao.WaitAsync(ct);
         try
         {
-            var licenca = await db.Licencas.OrderByDescending(l => l.ActivadaEmUtc).ThenByDescending(l => l.Id).FirstOrDefaultAsync(ct);
+            var licenca = await EmVigorAsync(ct);
             var dados = licenca is null ? null : FormatoLicenca.Ler(licenca.Texto, chave.Chave, out _);
             if (dados is null)
                 return new(false, "Este sistema ainda não tem uma licença válida.", await EstadoAsync(ct));
@@ -231,7 +268,8 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         var validaAte = estadoRemoto?.FimDe(dados) ?? dados.ValidaAte;
         if (validaAte < hoje)
             throw new RegraNegocioException($"Esta licença já expirou em {validaAte:dd/MM/yyyy}.");
-        var actualLicenca = await db.Licencas.OrderByDescending(l => l.ActivadaEmUtc).ThenByDescending(l => l.Id).FirstOrDefaultAsync();
+        var ultima = await UltimaAsync();
+        var actualLicenca = ultima is { RetiradaEmUtc: null } ? ultima : null;
         var agora = relogio.GetUtcNow().UtcDateTime;
         if (actualLicenca?.LicencaId == dados.Id)
         {
@@ -243,9 +281,14 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
             cache.Invalidar();
             return await EstadoAsync();
         }
-        if (await db.Licencas.AnyAsync(l => l.LicencaId == dados.Id))
-            throw new ConflitoException("Esta licença já foi activada antes e foi substituída por outra.");
-        var doMesmoNuit = await db.Licencas.Where(l => l.Nuit == dados.Nuit).Select(l => l.Texto).ToListAsync();
+        if (await db.Licencas.FirstOrDefaultAsync(l => l.LicencaId == dados.Id) is { } anterior)
+            throw new ConflitoException(anterior.RetiradaEmUtc is null
+                ? "Esta licença já foi activada antes e foi substituída por outra."
+                : "Esta licença foi retirada deste sistema. Para a voltar a usar, carregue em «Voltar a pôr…» no histórico.");
+        if (ultima is { RetiradaEmUtc: not null })
+            await RecusarFugaASuspensaoAsync(ultima, dados);
+        // Uma substituta retirada por engano já não conta.
+        var doMesmoNuit = await db.Licencas.Where(l => l.Nuit == dados.Nuit && l.RetiradaEmUtc == null).Select(l => l.Texto).ToListAsync();
         var ultimaSubstituta = doMesmoNuit.Select(t => FormatoLicenca.Ler(t, chave.Chave, out _)).Where(d => d?.Substitui == true).Max(d => d!.Ordem) ?? 0;
         if ((dados.Ordem ?? 0) < ultimaSubstituta)
             throw new ConflitoException("Esta licença foi substituída por outra mais recente da LAM Company.");
@@ -258,14 +301,7 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         }
 
         await using var transacao = await db.Database.BeginTransactionAsync();
-        var licenca = db.Licencas.Add(new LicencaSistema
-        {
-            LicencaId = dados.Id, NomeComercial = dados.Nome, Nuit = dados.Nuit, EmitidaEm = dados.EmitidaEm, ValidaAte = dados.ValidaAte,
-            Texto = FormatoLicenca.Normalizar(texto), ActivadaEmUtc = agora, ActivadaPorId = actual.Id,
-            UltimaVerificacaoUtc = Max(agora, actualLicenca?.UltimaVerificacaoUtc ?? agora),
-        }).Entity;
-        await GravarConfiguracaoAsync(ChavesConfiguracao.NomeEstabelecimento, dados.Nome, agora);
-        await GravarConfiguracaoAsync(ChavesConfiguracao.Nuit, dados.Nuit, agora);
+        var licenca = await PorEmVigorAsync(dados, texto, null, ultima, agora);
         await db.SaveChangesAsync();
         auditoria.Registar("licenca.activar", "Licenca", licenca.Id, new { dados.Id, dados.Nome, dados.Nuit, ValidaAte = dados.ValidaAte.ToString("yyyy-MM-dd") });
         await db.SaveChangesAsync();
@@ -274,6 +310,111 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         return await EstadoAsync();
     }
 
+    /// <summary>Grava a licença como a última e copia o nome e o NUIT para o estabelecimento. <paramref name="existente"/>: uma do histórico que volta a valer.</summary>
+    private async Task<LicencaSistema> PorEmVigorAsync(DadosLicenca dados, string texto, LicencaSistema? existente, LicencaSistema? ultima, DateTime agora)
+    {
+        var licenca = existente ?? db.Licencas.Add(new LicencaSistema
+        {
+            LicencaId = dados.Id, NomeComercial = dados.Nome, Nuit = dados.Nuit, EmitidaEm = dados.EmitidaEm, ValidaAte = dados.ValidaAte,
+            Texto = FormatoLicenca.Normalizar(texto),
+        }).Entity;
+        // Fica sempre depois da anterior, mesmo que o relógio tenha andado para trás; a detecção do relógio atrasado passa para esta.
+        licenca.ActivadaEmUtc = ultima is not null && ultima.ActivadaEmUtc >= agora ? ultima.ActivadaEmUtc.AddSeconds(1) : agora;
+        licenca.ActivadaPorId = actual.Id;
+        licenca.UltimaVerificacaoUtc = Max(Max(agora, licenca.UltimaVerificacaoUtc), ultima?.UltimaVerificacaoUtc ?? agora);
+        (licenca.RetiradaEmUtc, licenca.RetiradaPorId, licenca.MotivoRetirada) = (null, null, null);
+        await GravarConfiguracaoAsync(ChavesConfiguracao.NomeEstabelecimento, dados.Nome, agora);
+        await GravarConfiguracaoAsync(ChavesConfiguracao.Nuit, dados.Nuit, agora);
+        return licenca;
+    }
+
+    /// <summary>A suspensão está ligada ao NUIT: retirar a licença e pôr a de outro NUIT não a pode desfazer.</summary>
+    private async Task RecusarFugaASuspensaoAsync(LicencaSistema ultima, DadosLicenca nova)
+    {
+        if (nova.Nuit != ultima.Nuit && await EstadoRemotoAsync(ultima.Nuit) is { Suspenso: true })
+            throw new RegraNegocioException("Este sistema está suspenso pela LAM Company: não aceita a licença de outro NUIT até ser reactivado.");
+    }
+
+    /// <summary>Lê e valida a licença que vai para o lugar da actual. Com o código de instalação pode terminar antes dela ou já ter sido usada.</summary>
+    private async Task<(DadosLicenca Dados, string Texto, DateOnly ValidaAte, LicencaSistema? Existente, LicencaSistema? Ultima)> LerParaTrocaAsync(
+        string? texto, Guid? licencaId, CancellationToken ct)
+    {
+        if (licencaId is { } id)
+            texto = await db.Licencas.Where(l => l.LicencaId == id).Select(l => l.Texto).FirstOrDefaultAsync(ct)
+                ?? throw new NaoEncontradoException("Licença não encontrada no histórico.");
+        var dados = FormatoLicenca.Ler(texto ?? "", chave.Chave, out var erro) ?? throw new RegraNegocioException(erro!);
+        var ultima = await UltimaAsync(ct);
+        if (ultima is { RetiradaEmUtc: null } && ultima.LicencaId == dados.Id)
+            throw new RegraNegocioException("Esta já é a licença em uso.");
+        var validaAte = (await EstadoRemotoAsync(dados.Nuit))?.FimDe(dados) ?? dados.ValidaAte;
+        if (validaAte < await config.HojeAsync(relogio))
+            throw new RegraNegocioException($"Esta licença já expirou em {validaAte:dd/MM/yyyy}.");
+        if (ultima is not null)
+            await RecusarFugaASuspensaoAsync(ultima, dados);
+        return (dados, texto!, validaAte, await db.Licencas.FirstOrDefaultAsync(l => l.LicencaId == dados.Id, ct), ultima);
+    }
+
+    /// <summary>O que diz a licença a pôr, para comparar com a actual. Não altera nada.</summary>
+    public async Task<LicencaLidaDto> LerAsync(LicencaParaTroca pedido, CancellationToken ct = default)
+    {
+        var l = await LerParaTrocaAsync(pedido.Texto, pedido.LicencaId, ct);
+        return new(l.Dados.Nome, l.Dados.Nuit, l.Dados.EmitidaEm, l.ValidaAte, l.Dados.ModulosExcluidos);
+    }
+
+    /// <summary>
+    /// Retira a licença em uso, para corrigir um erro: fica no histórico e o sistema fica sem licença até activar outra. Só a licença muda;
+    /// vendas, clientes, produtos e configurações ficam como estão. Exige o código de instalação.
+    /// </summary>
+    public async Task<EstadoLicencaDto> RetirarAsync(RetirarLicenca pedido, CancellationToken ct = default)
+    {
+        await ConfirmarCodigoAsync(pedido.Codigo, ct);
+        var licenca = await EmVigorAsync(ct) ?? throw new RegraNegocioException("Este sistema não tem licença em uso.");
+        MarcarRetirada(licenca, pedido.Motivo);
+        auditoria.Registar("licenca.retirar", "Licenca", licenca.Id,
+            new { licenca.LicencaId, licenca.NomeComercial, licenca.Nuit, ValidaAte = licenca.ValidaAte.ToString("yyyy-MM-dd"), Motivo = pedido.Motivo.Trim() });
+        await db.SaveChangesAsync(ct);
+        cache.Invalidar();
+        return await EstadoAsync(ct);
+    }
+
+    /// <summary>
+    /// Troca a licença em uso por outra de uma só vez (ou volta a pôr uma do histórico). Com o código de instalação a nova pode terminar
+    /// antes. Se o código ou a licença nova não servirem, a actual fica como está.
+    /// </summary>
+    public async Task<EstadoLicencaDto> TrocarAsync(TrocarLicenca pedido, CancellationToken ct = default)
+    {
+        await ConfirmarCodigoAsync(pedido.Codigo, ct);
+        var nova = await LerParaTrocaAsync(pedido.Texto, pedido.LicencaId, ct);
+        var agora = relogio.GetUtcNow().UtcDateTime;
+
+        await using var transacao = await db.Database.BeginTransactionAsync(ct);
+        var retirada = nova.Ultima is { RetiradaEmUtc: null } ? nova.Ultima : null;
+        if (retirada is not null)
+            MarcarRetirada(retirada, pedido.Motivo);
+        var licenca = await PorEmVigorAsync(nova.Dados, nova.Texto, nova.Existente, nova.Ultima, agora);
+        await db.SaveChangesAsync(ct);
+        auditoria.Registar("licenca.trocar", "Licenca", licenca.Id, new
+        {
+            Motivo = pedido.Motivo.Trim(),
+            Retirada = retirada?.LicencaId, RetiradaValidaAte = retirada?.ValidaAte.ToString("yyyy-MM-dd"),
+            Nova = nova.Dados.Id, nova.Dados.Nome, nova.Dados.Nuit, ValidaAte = nova.Dados.ValidaAte.ToString("yyyy-MM-dd"),
+        });
+        await db.SaveChangesAsync(ct);
+        await transacao.CommitAsync(ct);
+        cache.Invalidar();
+        return await EstadoAsync(ct);
+    }
+
+    private async Task ConfirmarCodigoAsync(string codigo, CancellationToken ct)
+    {
+        await codigoInstalacao.ConfirmarAsync(codigo, AccaoCodigoErrado, ct);
+        auditoria.Registar(AccaoCodigoCerto); // recomeça a contagem dos errados
+        await db.SaveChangesAsync(ct);
+    }
+
+    private void MarcarRetirada(LicencaSistema licenca, string motivo) =>
+        (licenca.RetiradaEmUtc, licenca.RetiradaPorId, licenca.MotivoRetirada) = (relogio.GetUtcNow().UtcDateTime, actual.Id, motivo.Trim());
+
     /// <summary>
     /// Retira o bloqueio «relógio atrasado» com o código de desbloqueio da LAM Company. O código só vale para o pedido actual (NUIT e
     /// última utilização registada), por isso serve uma única vez, e só até à sua validade. A última utilização passa a ser agora.
@@ -281,7 +422,7 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
     public async Task<EstadoLicencaDto> DesbloquearRelogioAsync(string codigo)
     {
         var dados = FormatoLicenca.LerDesbloqueio(codigo, chave.Chave, out var erro) ?? throw new RegraNegocioException(erro!);
-        var licenca = await db.Licencas.OrderByDescending(l => l.ActivadaEmUtc).ThenByDescending(l => l.Id).FirstOrDefaultAsync()
+        var licenca = await EmVigorAsync()
                       ?? throw new RegraNegocioException("Este sistema ainda não tem licença.");
         if (dados.Nuit != licenca.Nuit)
             throw new RegraNegocioException($"Este código é para o NUIT {dados.Nuit}; a licença deste sistema é do NUIT {licenca.Nuit}.");
@@ -305,9 +446,10 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
     public async Task<IReadOnlyList<LicencaDto>> HistoricoAsync(CancellationToken ct = default)
     {
         var lista = await db.Licencas.AsNoTracking().OrderByDescending(l => l.ActivadaEmUtc).ThenByDescending(l => l.Id).ToListAsync(ct);
-        var nomes = await utilizadores.NomesAsync(lista.Where(l => l.ActivadaPorId is not null).Select(l => l.ActivadaPorId!.Value).Distinct(), ct);
+        var nomes = await utilizadores.NomesAsync(lista.SelectMany(l => new[] { l.ActivadaPorId, l.RetiradaPorId }).OfType<int>().Distinct(), ct);
         return [.. lista.Select(l => new LicencaDto(l.LicencaId, l.NomeComercial, l.Nuit, l.EmitidaEm, l.ValidaAte, l.ActivadaEmUtc,
-            l.ActivadaPorId is int u ? nomes.GetValueOrDefault(u) : null))];
+            l.ActivadaPorId is int u ? nomes.GetValueOrDefault(u) : null,
+            l.RetiradaEmUtc, l.RetiradaPorId is int r ? nomes.GetValueOrDefault(r) : null, l.MotivoRetirada))];
     }
 
     /// <summary>NUIT da licença em vigor (para as Configurações não o deixarem mudar), ou null sem licença.</summary>

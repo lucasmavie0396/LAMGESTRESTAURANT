@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { BadgeCheck, FileUp, Loader2, RefreshCw, ShieldAlert } from 'lucide-react'
+import { BadgeCheck, FileUp, FileX2, Loader2, RefreshCw, ShieldAlert } from 'lucide-react'
 import { api } from '../../api/cliente'
 import { Alerta, Carregando, Etiqueta } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -8,6 +8,7 @@ import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { EstadoLicenca, LicencaDto, VerificacaoRemotaDto } from '../../types/api'
 import { formatarDataHora } from '../../utils/formatar'
 import { MODULOS_LICENCA } from '../../utils/permissoes'
+import { TrocarLicenca } from './TrocarLicenca'
 
 const ROTULO: Record<EstadoLicenca, { texto: string; cor: 'verde' | 'amarelo' | 'vermelho' | 'cinza' }> = {
   Valida: { texto: 'Válida', cor: 'verde' },
@@ -65,7 +66,8 @@ export function DesbloquearRelogio({ pedido, aoDesbloquear }: { pedido: string; 
 
 /**
  * Licença do sistema: estado, activação de uma licença nova ou renovada (texto ou ficheiro .lic emitido pela LAM company)
- * e histórico. Activar funciona mesmo com o sistema bloqueado pela licença.
+ * e histórico. Activar funciona mesmo com o sistema bloqueado pela licença. No computador do servidor, a licença também se pode retirar ou
+ * trocar com o código de instalação.
  */
 export function Licenca() {
   const { estado: ligacao, licenca, actualizarLicenca } = useLigacao()
@@ -75,6 +77,10 @@ export function Licenca() {
   const [aActivar, setAActivar] = useState(false)
   const [aVerificar, setAVerificar] = useState(false)
   const ficheiro = useRef<HTMLInputElement>(null)
+  // O código de instalação só se escreve no computador do servidor.
+  const servidor = useDados(() => api.get<{ disponivel: boolean }>('/api/auth/recuperar'), [])
+  const [aTrocar, setATrocar] = useState<{ repor?: LicencaDto } | null>(null)
+  const noServidor = servidor.dados?.disponivel === true
 
   const activar = async () => {
     setAActivar(true)
@@ -149,10 +155,20 @@ export function Licenca() {
                   )}
                 </div>
               )}
+              {licenca.nuit && servidor.dados && !noServidor &&
+                <p className="text-sm text-slate-500">Para retirar ou trocar a licença, abra esta página no computador do servidor.</p>}
             </div>
+            {licenca.nuit && noServidor && (
+              <button type="button" className="btn-secundario" disabled={ligacao !== 'ligado'} onClick={() => setATrocar({})}>
+                <FileX2 className="h-4 w-4" aria-hidden /> Retirar licença…
+              </button>
+            )}
           </div>
         )}
       </section>
+
+      {aTrocar && <TrocarLicenca actual={licenca} repor={aTrocar.repor} aoFechar={() => setATrocar(null)}
+        aoMudar={() => { actualizarLicenca(); void historico.recarregar() }} />}
 
       {licenca?.pedidoDesbloqueio && <DesbloquearRelogio pedido={licenca.pedidoDesbloqueio} aoDesbloquear={actualizarLicenca} />}
 
@@ -193,12 +209,24 @@ export function Licenca() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {historico.dados.map((l, i) => (
-                  <tr key={l.licencaId} className={i === 0 ? 'font-medium' : 'text-slate-600'}>
-                    <td className="py-1.5">{l.nomeComercial}{i === 0 && <span className="ml-2"><Etiqueta cor="azul">Em vigor</Etiqueta></span>}</td>
+                  <tr key={l.licencaId} className={i === 0 && !l.retiradaEmUtc ? 'font-medium' : 'text-slate-600'}>
+                    <td className="py-1.5">{l.nomeComercial}
+                      {i === 0 && !l.retiradaEmUtc && <span className="ml-2"><Etiqueta cor="azul">Em vigor</Etiqueta></span>}
+                      {l.retiradaEmUtc && <span className="ml-2"><Etiqueta cor="vermelho">Retirada</Etiqueta></span>}
+                    </td>
                     <td className="py-1.5">{l.nuit}</td>
                     <td className="py-1.5">{data(l.emitidaEm)}</td>
                     <td className="py-1.5">{data(l.validaAte)}</td>
-                    <td className="py-1.5">{formatarDataHora(l.activadaEmUtc)}{l.activadaPor && ` · ${l.activadaPor}`}</td>
+                    <td className="py-1.5">{formatarDataHora(l.activadaEmUtc)}{l.activadaPor && ` · ${l.activadaPor}`}
+                      {l.retiradaEmUtc && (
+                        <span className="block text-xs">
+                          <span>{`Retirada ${formatarDataHora(l.retiradaEmUtc)}`}</span>{l.retiradaPor && ` · ${l.retiradaPor}`}{l.motivoRetirada && <> · <span translate="no">{l.motivoRetirada}</span></>}
+                          {noServidor && (
+                            <button type="button" className="ml-2 font-medium text-primaria-700 underline" onClick={() => setATrocar({ repor: l })}>Voltar a pôr…</button>
+                          )}
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -115,6 +115,7 @@ public class LicencaSistemaConfig : IEntityTypeConfiguration<LicencaSistema>
         e.Property(x => x.NomeComercial).HasMaxLength(150);
         e.Property(x => x.Nuit).HasMaxLength(9);
         e.Property(x => x.Texto).HasMaxLength(2000);
+        e.Property(x => x.MotivoRetirada).HasMaxLength(200);
     }
 }
 

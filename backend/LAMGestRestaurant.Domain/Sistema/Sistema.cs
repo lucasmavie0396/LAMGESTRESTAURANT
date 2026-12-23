@@ -284,6 +284,10 @@ public class LicencaSistema : Entidade
     public int? ActivadaPorId { get; set; }
     /// <summary>Hora mais recente vista pelo sistema com esta licença: um relógio atrasado (para prolongar a licença) é detectado.</summary>
     public DateTime UltimaVerificacaoUtc { get; set; }
+    /// <summary>Retirada com o código de instalação (corrigir um erro): fica no histórico, mas deixa de valer.</summary>
+    public DateTime? RetiradaEmUtc { get; set; }
+    public int? RetiradaPorId { get; set; }
+    public string? MotivoRetirada { get; set; }
 }
 
 /// <summary>Registo de auditoria só de inserção.</summary>

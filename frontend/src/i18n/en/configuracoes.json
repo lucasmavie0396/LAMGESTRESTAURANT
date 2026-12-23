@@ -549,7 +549,33 @@
   "O router tem de deixar os tablets chegar ao servidor. Para confirmar, abra no Chrome de um tablet o endereço do servidor na rede dos postos": "The router must let the tablets reach the server. To check, open in Chrome on a tablet the server's address on the stations' network",
   ": tem de aparecer a entrada do sistema. Se não abrir, desligue no router o isolamento do Wi-Fi (rede de convidados) ou crie a rota entre as duas redes.": ": the system sign-in must appear. If it does not open, turn off Wi-Fi isolation (guest network) on the router or create the route between the two networks.",
   "O servidor está em mais do que uma rede. Escolha o endereço da rede em que os tablets estão: com o endereço de outra rede, o tablet não encontra o servidor.": "The server is on more than one network. Choose the address of the network the tablets are on: with another network's address, the tablet cannot find the server.",
-  "Os tablets têm de estar na mesma rede deste endereço do servidor. Não é preciso internet.": "The tablets must be on the same network as this server address. No internet is needed."
+  "Os tablets têm de estar na mesma rede deste endereço do servidor. Não é preciso internet.": "The tablets must be on the same network as this server address. No internet is needed.",
+  "Para retirar ou trocar a licença, abra esta página no computador do servidor.": "To remove or replace the licence, open this page on the server computer.",
+  "Retirada": "Removed",
+  "Voltar a pôr…": "Put back…",
+  "Retirar licença…": "Remove licence…",
+  "Retirar licença": "Remove licence",
+  "Trocar licença": "Replace licence",
+  "Voltar a pôr a licença": "Put the licence back",
+  "Pôr esta licença": "Use this licence",
+  "Vendas, clientes, produtos, stock e utilizadores não são alterados.": "Sales, customers, products, stock and users are not changed.",
+  "O que fazer": "What to do",
+  "Trocar já por outra licença": "Replace now with another licence",
+  "Só retirar": "Just remove",
+  "As vendas e gravações ficam bloqueadas até activar outra licença. A consulta e os relatórios continuam.": "Sales and saving are blocked until another licence is activated. Viewing and reports keep working.",
+  "Licença nova": "New licence",
+  "Comparação das licenças": "Licence comparison",
+  "Campo": "Field",
+  "Nova": "New",
+  "Módulos": "Modules",
+  "A licença nova termina antes da actual.": "The new licence ends before the current one.",
+  "O NUIT é diferente: os próximos documentos saem com o nome e o NUIT da licença nova. Os já emitidos não mudam.": "The NUIT is different: the next documents use the name and NUIT of the new licence. Those already issued do not change.",
+  "Ex.: data de validade errada": "E.g. wrong expiry date",
+  "É o código da LAM Company, o mesmo da instalação.": "This is LAM Company's code, the same one used for installation.",
+  "Não foi possível ler a licença.": "The licence could not be read.",
+  "Não foi possível retirar a licença.": "The licence could not be removed.",
+  "Licença trocada. Os dados do estabelecimento não foram alterados.": "Licence replaced. The establishment's data was not changed.",
+  "Licença retirada. Active outra para voltar a vender.": "Licence removed. Activate another one to sell again."
  },
  "modelos": {
   " Caracteres por linha: 32 = 48 mm impressos, 42 = 63 mm, 48 = 72 mm; se o fim das linhas sair cortado, diminua.": " Characters per line: 32 = 48 mm printed, 42 = 63 mm, 48 = 72 mm; if the end of the lines is cut off, lower it.",
@@ -592,6 +618,8 @@
   "Visor do cliente — {0}": "Customer display — {0}",
   "Os tablets têm de estar na rede escolhida para eles ({0}). Não é preciso internet.": "The tablets must be on the network chosen for them ({0}). No internet is needed.",
   "Primeira entrada {0} · última {1}": "First sign-in {0} · last {1}",
-  "Não reconhece este aparelho? As sessões abertas de {0} terminam em todo o lado (no prazo de 1 minuto). A seguir, reponha a palavra-passe em Utilizadores: quem a souber ainda pode tentar entrar.": "Do you not recognise this device? The open sessions of {0} end everywhere (within 1 minute). Then reset the password in Users: anyone who knows it can still try to sign in."
+  "Não reconhece este aparelho? As sessões abertas de {0} terminam em todo o lado (no prazo de 1 minuto). A seguir, reponha a palavra-passe em Utilizadores: quem a souber ainda pode tentar entrar.": "Do you not recognise this device? The open sessions of {0} end everywhere (within 1 minute). Then reset the password in Users: anyone who knows it can still try to sign in.",
+  "Retirada {0}": "Removed {0}",
+  "Sem {0}": "Without {0}"
  }
 }

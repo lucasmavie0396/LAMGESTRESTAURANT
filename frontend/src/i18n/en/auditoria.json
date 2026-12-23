@@ -93,7 +93,11 @@
   "Mudou os postos de um utilizador": "Changed a user's stations",
   "Recuperou um administrador com o código de instalação": "Recovered an administrator with the installation code",
   "Recuperação de administrador: código certo": "Administrator recovery: correct code",
-  "Recuperação de administrador: código errado": "Administrator recovery: wrong code"
+  "Recuperação de administrador: código errado": "Administrator recovery: wrong code",
+  "Retirou a licença": "Removed the licence",
+  "Trocou a licença": "Replaced the licence",
+  "Licença: código de instalação certo": "Licence: correct installation code",
+  "Licença: código de instalação errado": "Licence: wrong installation code"
  },
  "modelos": {}
 }

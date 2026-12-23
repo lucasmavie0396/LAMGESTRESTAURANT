@@ -3926,6 +3926,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.Property<Guid>("LicencaId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("MotivoRetirada")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("NomeComercial")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -3935,6 +3939,12 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .IsRequired()
                         .HasMaxLength(9)
                         .HasColumnType("nvarchar(9)");
+
+                    b.Property<DateTime?>("RetiradaEmUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("RetiradaPorId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Texto")
                         .IsRequired()
@@ -3953,6 +3963,8 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.HasIndex("LicencaId")
                         .IsUnique();
+
+                    b.HasIndex("RetiradaPorId");
 
                     b.ToTable("Licencas", (string)null);
                 });
@@ -6657,6 +6669,11 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                     b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
                         .WithMany()
                         .HasForeignKey("ActivadaPorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("LAMGestRestaurant.Infrastructure.Identidade.Utilizador", null)
+                        .WithMany()
+                        .HasForeignKey("RetiradaPorId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

@@ -77,6 +77,19 @@ Nada disto vai para o repositório. Nunca use a base de um sistema de cliente ne
   cliente actualizado).
 - **Histórico:** cada acção fica registada com a data e o utilizador do Windows; não se altera nem se apaga.
 
+## Retirar ou trocar a licença no cliente (corrigir um erro)
+
+No **computador do servidor**, em Configurações → Licença → «Retirar licença…», com o motivo e o código de instalação (o do Setup):
+
+- **Trocar já por outra licença:** cola-se a nova, comparam-se as duas e troca-se de uma só vez, sem parar as vendas. A nova pode terminar
+  antes da actual, sem vir marcada como substituta.
+- **Só retirar:** o sistema fica sem licença (vendas e gravações bloqueadas; consulta e relatórios continuam) até activar outra.
+- **Dados:** só a licença muda. O nome e o NUIT do estabelecimento passam a ser os da nova, como em qualquer activação.
+- **Histórico:** a licença retirada fica como «Retirada», com a data, quem e o motivo; «Voltar a pôr…» usa-a de novo (também com o código).
+- **Protecções:** recusado nos outros postos, nos tablets e pelo link externo; 5 códigos errados (contados em conjunto com os de «Recuperar
+  administrador») bloqueiam 15 minutos; tudo fica na auditoria. Não desfaz uma suspensão, nem com a licença de outro NUIT.
+- **No gerador:** corrija também a data lá (a licença nova sai em «Emitir sem pagamento…»), para os pagamentos seguintes contarem bem.
+
 ## Suspensão pela internet
 
 O gerador não liga ao servidor do cliente (está atrás do router do restaurante): **publica** o estado do cliente e o servidor do
