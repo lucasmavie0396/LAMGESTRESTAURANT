@@ -1169,6 +1169,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 
 ## Licenças: mudar de plano, quinzenal, reactivar e apagar da lista (23/12/2026)
 - [x] Gerador: «Mudar plano…» no fim do período pago ou já (licença mais curta que substitui a actual, com o valor por usar). A licença leva `Ordem` e `Substitui`; o estado publicado leva o fim novo, só para as licenças emitidas antes
+- [x] «Emitir sem pagamento…» com uma data anterior à da licença em uso substitui-a, com aviso e confirmação
 - [x] Plano quinzenal: 15 dias por quinzena, metade do mês, 3 dias de tolerância (na licença)
 - [x] Contrato cancelado reactiva-se; ao cancelar escolhe-se entre trabalhar até ao fim do pago ou bloquear já
 - [x] «Apagar da lista» só esconde (cancelados ou sem licença); filtro «Apagados» e «Repor na lista». Base do gerador na versão 2 (só colunas novas)

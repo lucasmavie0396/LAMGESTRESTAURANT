@@ -505,12 +505,7 @@ public sealed class BaseLicencas
         {
             licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, k.Fim, hoje, $"Mudança de plano ({cliente.Plano} → {novo})", cliente.ModulosExcluidos,
                 RegrasCobranca.ToleranciaDe(novo), substitui: true);
-            Executar(c, t, """
-                UPDATE dbo.Licencas SET Substituida = 1 WHERE ClienteId = @id;
-                UPDATE dbo.Pagamentos SET Substituido = 1 WHERE ClienteId = @id AND Anulado = 0;
-                UPDATE dbo.Clientes SET LimiteValidade = @fim, LimiteOrdem = @ordem WHERE Id = @id;
-                """, ("@id", id), ("@fim", k.Fim), ("@ordem", licenca.Dados.Ordem));
-            GuardarLicenca(c, t, id, null, licenca);
+            GuardarSubstituta(c, t, id, licenca);
             detalhe += $"já: fim {cliente.ValidaAte:dd/MM/yyyy} → {k.Fim:dd/MM/yyyy}; não usado: {RegrasCobranca.DescreverPeriodo(k.Meses, k.Quinzenas)}, " +
                        RegrasCobranca.Valor(RegrasCobranca.ValorSugerido(cliente.ValorMensal, k.Meses, k.Quinzenas));
         }
@@ -563,18 +558,41 @@ public sealed class BaseLicencas
         return (new PagamentoRegisto(id, data, valor, meses, Limpo(referencia), periodoAte, false, null, utilizador, quinzenas), licenca);
     }
 
-    /// <summary>Licença sem pagamento (teste, oferta, contrato pago por fora). Exige o motivo.</summary>
-    public LicencaEmitida EmitirSemPagamento(ArmazemLicencas armazem, int clienteId, DateOnly validaAte, string motivo, DateOnly hoje)
+    /// <summary>Guarda uma licença mais curta no lugar das anteriores: deixam de contar e o fim novo passa a ser publicado para elas.</summary>
+    private void GuardarSubstituta(SqlConnection c, SqlTransaction t, int clienteId, LicencaEmitida licenca)
+    {
+        Executar(c, t, """
+            UPDATE dbo.Licencas SET Substituida = 1 WHERE ClienteId = @id;
+            UPDATE dbo.Pagamentos SET Substituido = 1 WHERE ClienteId = @id AND Anulado = 0;
+            UPDATE dbo.Clientes SET LimiteValidade = @fim, LimiteOrdem = @ordem WHERE Id = @id;
+            """, ("@id", clienteId), ("@fim", licenca.Dados.ValidaAte), ("@ordem", licenca.Dados.Ordem));
+        GuardarLicenca(c, t, clienteId, null, licenca);
+    }
+
+    /// <summary>
+    /// Licença sem pagamento (teste, oferta, contrato pago por fora). Exige o motivo. Uma que termine antes da que está em uso só serve no
+    /// sistema do cliente como substituta: <paramref name="substituir"/> confirma que é essa a intenção.
+    /// </summary>
+    public LicencaEmitida EmitirSemPagamento(ArmazemLicencas armazem, int clienteId, DateOnly validaAte, string motivo, DateOnly hoje, bool substituir = false)
     {
         var cliente = Cliente(clienteId);
         ExigirActivo(cliente);
         motivo = motivo.Trim();
         if (motivo.Length < 3)
             throw new ArgumentException("Indique o motivo (ex.: período de teste).");
+        var maisCurta = cliente.ValidaAte is { } actual && validaAte < actual;
+        if (maisCurta && !substituir)
+            throw new InvalidOperationException($"A licença em uso vale até {cliente.ValidaAte:dd/MM/yyyy}: uma que termine antes tem de a substituir.");
         using var c = Abrir();
         using var t = c.BeginTransaction();
-        var licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, validaAte, hoje, motivo, cliente.ModulosExcluidos, RegrasCobranca.ToleranciaDe(cliente.Plano));
-        GuardarLicenca(c, t, clienteId, null, licenca);
+        var licenca = armazem.Emitir(cliente.Nome, cliente.Nuit, validaAte, hoje, motivo, cliente.ModulosExcluidos, RegrasCobranca.ToleranciaDe(cliente.Plano), substitui: maisCurta);
+        if (maisCurta)
+        {
+            GuardarSubstituta(c, t, clienteId, licenca);
+            Registar(c, t, clienteId, "licenca.encurtar", $"Fim {cliente.ValidaAte:dd/MM/yyyy} → {validaAte:dd/MM/yyyy}: {motivo}");
+        }
+        else
+            GuardarLicenca(c, t, clienteId, null, licenca);
         t.Commit();
         return licenca;
     }

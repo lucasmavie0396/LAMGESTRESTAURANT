@@ -72,6 +72,9 @@ Nada disto vai para o repositório. Nunca use a base de um sistema de cliente ne
 - **Pagamento errado:** «Anular pagamento…» (com o motivo). Fica marcado como anulado; nada se apaga. A licença já emitida com
   ele continua a valer no cliente até à data dela.
 - **Teste, oferta ou contrato pago por fora:** Licenças → «Emitir sem pagamento…» (com o motivo).
+- **Encurtar a licença para uma data à escolha** (mantendo o plano): também em «Emitir sem pagamento…», com uma data anterior à da licença
+  em uso. O gerador avisa, pede confirmação e a nova substitui a actual, como em «Mudar plano… → Já» (e com o mesmo requisito: o sistema do
+  cliente actualizado).
 - **Histórico:** cada acção fica registada com a data e o utilizador do Windows; não se altera nem se apaga.
 
 ## Suspensão pela internet

@@ -220,20 +220,40 @@ internal static class Dialogos
         return null;
     }
 
-    /// <summary>Licença sem pagamento: validade e motivo (teste, oferta, contrato pago por fora).</summary>
-    public static (DateOnly ValidaAte, string Motivo)? SemPagamento(IWin32Window dono, ClienteResumo cliente)
+    /// <summary>
+    /// Licença sem pagamento: validade e motivo (teste, oferta, contrato pago por fora). Com uma data anterior à da licença em uso, avisa
+    /// e pede para confirmar que a substitui.
+    /// </summary>
+    public static (DateOnly ValidaAte, string Motivo, bool Substituir)? SemPagamento(IWin32Window dono, ClienteResumo cliente)
     {
-        using var f = Janela($"Licença sem pagamento — «{cliente.Nome}»", 520, 200);
+        using var f = Janela($"Licença sem pagamento — «{cliente.Nome}»", 520, 264);
         var ate = new DateTimePicker { Location = new Point(190, 12), Width = 150, Format = DateTimePickerFormat.Short, MinDate = DateTime.Today.AddDays(1), Value = DateTime.Today.AddDays(30) };
         var motivo = new TextBox { Location = new Point(190, 48), Width = 310, MaxLength = 500, PlaceholderText = "ex.: período de teste" };
-        var aviso = new Label { Location = new Point(12, 88), Size = new Size(496, 50), ForeColor = Color.FromArgb(71, 85, 105),
-            Text = "Use só para testes, ofertas ou contratos pagos por fora: fica no histórico como licença sem pagamento." };
+        var aviso = new Label { Location = new Point(12, 88), Size = new Size(496, 114) };
+        bool Substitui() => cliente.ValidaAte is { } v && DateOnly.FromDateTime(ate.Value) < v;
+        var fimActual = cliente.ValidaAte?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        void Actualizar()
+        {
+            aviso.ForeColor = Substitui() ? Color.Firebrick : Color.FromArgb(71, 85, 105);
+            aviso.Text = Substitui()
+                ? $"Termina antes da licença em uso (até {fimActual}): vai substituí-la, e o período já pago fica encurtado. O sistema do cliente tem de " +
+                  "estar actualizado; uma versão antiga recusa a licença mais curta."
+                : "Use só para testes, ofertas ou contratos pagos por fora: fica no histórico como licença sem pagamento." +
+                  (fimActual is null ? "" : $" A licença em uso vale até {fimActual}; com uma data anterior, a nova substitui-a.");
+        }
+        ate.ValueChanged += (_, _) => Actualizar();
+        Actualizar();
         f.Controls.AddRange([Rotulo("Válida até", 12, 12), ate, Rotulo("Motivo", 12, 48), motivo, aviso]);
-        Botoes(f, 150);
+        Botoes(f, 214);
         while (f.ShowDialog(dono) == DialogResult.OK)
         {
             if (motivo.Text.Trim().Length >= 3)
-                return (DateOnly.FromDateTime(ate.Value), motivo.Text.Trim());
+            {
+                if (Substitui() && MessageBox.Show(f, $"Encurtar a licença de «{cliente.Nome}» de {fimActual} para {ate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}?",
+                        f.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    continue;
+                return (DateOnly.FromDateTime(ate.Value), motivo.Text.Trim(), Substitui());
+            }
             MessageBox.Show(f, "Indique o motivo.", f.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         return null;

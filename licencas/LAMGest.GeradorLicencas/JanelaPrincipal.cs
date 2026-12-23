@@ -257,7 +257,7 @@ public sealed class JanelaPrincipal : Form
         };
         copiar.Click += (_, _) => { if (licencaMostrada is not null) { Clipboard.SetText(licencaMostrada.Texto); estado.Text = "Licença copiada."; } };
         guardar.Click += (_, _) => GuardarFicheiro();
-        semPagamento.Click += (_, _) => EmitirSemPagamento();
+        semPagamento.Click += async (_, _) => await EmitirSemPagamentoAsync();
         desbloquear.Click += (_, _) => Desbloquear();
         return pagina;
     }
@@ -847,7 +847,7 @@ public sealed class JanelaPrincipal : Form
         estado.Text = "Código de desbloqueio copiado: cole-o no WhatsApp ou no e-mail do cliente.";
     }
 
-    private void EmitirSemPagamento()
+    private async Task EmitirSemPagamentoAsync()
     {
         if (actual is null)
             return;
@@ -855,10 +855,12 @@ public sealed class JanelaPrincipal : Form
         if (dados is null)
             return;
         LicencaEmitida? l = null;
-        if (!Tentar(() => l = base_.EmitirSemPagamento(armazem, actual.Id, dados.Value.ValidaAte, dados.Value.Motivo, Hoje)))
+        if (!Tentar(() => l = base_.EmitirSemPagamento(armazem, actual.Id, dados.Value.ValidaAte, dados.Value.Motivo, Hoje, dados.Value.Substituir)))
             return;
         CarregarLista();
         Seleccionar(actual.Id);
+        if (dados.Value.Substituir)
+            await PublicarEstadoAsync(actual, actual.DeveBloquear); // o sistema do cliente encurta-se sozinho, com internet
         separadores.SelectedIndex = 2;
         Clipboard.SetText(RegrasCobranca.Mensagem(l!.Dados.Nome, l.Dados.ValidaAte, l.Texto));
         estado.Text = $"Licença válida até {Data(l.Dados.ValidaAte)} emitida e mensagem copiada.";

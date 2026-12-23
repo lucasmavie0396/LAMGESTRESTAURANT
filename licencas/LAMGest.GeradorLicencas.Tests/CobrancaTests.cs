@@ -224,6 +224,26 @@ public sealed class BaseLicencasTests : IDisposable
     }
 
     [Fact]
+    public void Licenca_sem_pagamento_mais_curta_so_como_substituta_e_para_qualquer_data()
+    {
+        var id = db.CriarCliente("Sol", "400123456", null, Plano.Semestral, 2500m, null);
+        var (_, longa) = db.RegistarPagamento(armazem, id, Hoje, 15000m, 6, null, Hoje);
+        Assert.Contains("substituir", Assert.Throws<InvalidOperationException>(() => db.EmitirSemPagamento(armazem, id, Hoje.AddDays(40), "Acordo", Hoje)).Message);
+        Assert.Single(db.Licencas(id));
+
+        var curta = Dados(db.EmitirSemPagamento(armazem, id, Hoje.AddDays(40), "Acordo com o cliente", Hoje, substituir: true));
+        var c = db.Cliente(id);
+        Assert.Equal((true, Hoje.AddDays(40)), (curta.Substitui, curta.ValidaAte));
+        Assert.Equal((Plano.Semestral, Hoje.AddDays(40), Hoje.AddDays(40), curta.Ordem), (c.Plano, c.ValidaAte, c.Limite, c.LimiteOrdem));
+        Assert.True(curta.Ordem > Dados(longa!).Ordem);
+        Assert.Contains(db.Historico(id), h => h.Accao == "licenca.encurtar" && h.Detalhe.Contains("Acordo"));
+
+        // Uma mais longa não substitui nada (é a renovação normal), mesmo que se confirme.
+        Assert.Null(Dados(db.EmitirSemPagamento(armazem, id, Hoje.AddDays(60), "Oferta", Hoje, substituir: true)).Substitui);
+        Assert.Equal([false, false, true], db.Licencas(id).Select(l => l.Substituida));
+    }
+
+    [Fact]
     public void Contrato_cancelado_reactiva_se_e_pode_ter_ficado_bloqueado()
     {
         var id = db.CriarCliente("Sol", "400123456", null, Plano.Mensal, 2500m, null);

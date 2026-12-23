@@ -137,6 +137,7 @@ internal static class Program
                         ["Reactivar e registar já o pagamento", "Só reactivar"]));
                     Fotografar("-motivo", () => Dialogos.Texto(null!, "Suspender «Restaurante Sol Nascente»", "Motivo (ex.: falta de pagamento de Novembro). O gerador deixa de emitir licenças para este cliente."));
                     Fotografar("-sem-pagamento", () => Dialogos.SemPagamento(null!, exemplo));
+                    Fotografar("-sem-pagamento-curta", () => Dialogos.SemPagamento(null!, semestral));
                     Fotografar("-conta-cloudflare", () => Dialogos.ContaCloudflare(null!, ContaCloudflare.Ler(pasta), _ => null));
                     return 0;
                 case []:
