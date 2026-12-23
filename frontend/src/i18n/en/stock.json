@@ -153,7 +153,20 @@
   "Unidade desactivada.": "Unit deactivated.",
   "Unidades de venda e de stock. O factor converte entre unidades do mesmo tipo (ex.: 1 g = 0,001 kg; 1 caixa = 12 un).": "Sales and stock units. The factor converts between units of the same type (e.g.: 1 g = 0.001 kg; 1 box = 12 un).",
   "Use valores negativos para retirar e positivos para acrescentar. Para contagens completas use um inventário.": "Use negative values to remove and positive values to add. For complete counts use a stock count.",
-  "Versões (": "Versions ("
+  "Versões (": "Versions (",
+  "Título do inventário (obrigatório)": "Stock count title (required)",
+  "Ex.: Inventário mensal de Dezembro": "E.g.: December monthly stock count",
+  "Este inventário é anterior à valorização: o custo dessa data não ficou guardado.": "This stock count was done before valuation existed: the cost on that date was not saved.",
+  "artigo(s) sem custo: não entram no valor.": "item(s) without cost: not included in the value.",
+  "Escreva o custo unitário na linha; ao confirmar, passa a ser o custo médio do artigo.": "Enter the unit cost on the line; when you confirm, it becomes the item's average cost.",
+  "artigo(s) sem custo, que não entram no valor.": "item(s) without cost, not included in the value.",
+  "Valor da dif.": "Diff. value",
+  "Valor no sistema": "System value",
+  "Faltas (valor)": "Shortages (value)",
+  "Sobras (valor)": "Surpluses (value)",
+  "Imprimir inventário": "Print stock count",
+  "Inventário valorizado": "Valued stock count",
+  "Há custos inválidos (têm de ser zero ou positivos).": "There are invalid costs (they must be zero or positive)."
  },
  "modelos": {
   "{0} é agora o armazém principal.": "{0} is now the main warehouse.",
@@ -165,6 +178,7 @@
   "Inventário n.º {0} · {1}": "Stock count no. {0} · {1}",
   "Nova versão da ficha guardada (v{0}).": "New version of the recipe saved (v{0}).",
   "Remover ingrediente {0}": "Remove ingredient {0}",
-  "Unidade mudada: o histórico fica em {0} e o stock passou para {1}.": "Unit changed: the history stays in {0} and the stock moved to {1}."
+  "Unidade mudada: o histórico fica em {0} e o stock passou para {1}.": "Unit changed: the history stays in {0} and the stock moved to {1}.",
+  "Custo unitário {0}": "Unit cost {0}"
  }
 }

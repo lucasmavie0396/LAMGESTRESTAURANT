@@ -100,7 +100,7 @@ public class RelatoriosAnaliseTests(AplicacaoTeste app)
         // Teórico: 2 pratos = 0,6 kg (30 MT). Perda registada: 0,2 kg (10 MT). Contagem: 9 kg em vez de 9,2 → falta 0,2 kg (10 MT).
         await VenderAsync(c, (c.Prato, 2));
         await g.Post("/api/stock/ajustes", new AjustarStock(farinha.Id, armazem, TipoMovimentoStock.Perda, 0.2m, "Caiu ao chão")).Esperar(HttpStatusCode.OK);
-        var inv = await (await g.Post("/api/stock/inventarios", new NovoInventario(armazem, null, Vazio: true)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        var inv = await (await g.Post("/api/stock/inventarios", new NovoInventario(armazem, null, Vazio: true, Titulo: "Contagem de teste")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
         inv = await (await g.Post($"/api/stock/inventarios/{inv.Id}/linhas", new AcrescentarLinhaInventario(farinha.Id, 9m, inv.RowVersion))
             .Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
         await g.Post($"/api/stock/inventarios/{inv.Id}/confirmar", new ComVersaoSimples(inv.RowVersion)).Esperar(HttpStatusCode.OK);

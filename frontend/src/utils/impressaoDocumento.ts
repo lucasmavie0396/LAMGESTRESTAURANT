@@ -29,6 +29,7 @@ export const NOMES_DOCUMENTO: Record<TipoDocumentoRelatorio, string> = {
   DescargasCartoes: 'Descargas de cartões',
   FechoDia: 'Fecho do dia',
   FolhaContagem: 'Folha de contagem (inventário)',
+  Inventario: 'Inventário valorizado',
   Acompanhamentos: 'Acompanhamentos escolhidos',
   Existencias: 'Existências por armazém',
   Transferencias: 'Transferências entre armazéns',

@@ -66,6 +66,7 @@ public class InventarioConfig : IEntityTypeConfiguration<Inventario>
 {
     public void Configure(EntityTypeBuilder<Inventario> e)
     {
+        e.Property(x => x.Titulo).HasMaxLength(120);
         e.HasMany(x => x.Linhas).WithOne(x => x.Inventario).HasForeignKey(x => x.InventarioId).OnDelete(DeleteBehavior.Cascade);
         e.HasIndex(x => new { x.ArmazemId, x.Estado });
     }

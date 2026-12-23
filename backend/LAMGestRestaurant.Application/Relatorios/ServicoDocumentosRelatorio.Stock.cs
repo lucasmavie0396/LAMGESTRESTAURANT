@@ -106,12 +106,13 @@ public partial class ServicoDocumentosRelatorio
         var lista = linhas.ToList();
 
         var l = await CabecalhoAsync("Folha de contagem", $"Inventário n.º {inv.Id} · {inv.Armazem}");
-        var dados = new List<LinhaImpressao>
-        {
-            Lin("Criado em", DataHora(inv.CriadoEmUtc)),
+        var dados = new List<LinhaImpressao> { Lin("Criado em", DataHora(inv.CriadoEmUtc)) };
+        if (inv.Titulo is { } t) dados.Insert(0, Lin("Título", t));
+        dados.AddRange(
+        [
             Lin("Ordem", $"{NomeOrdem(o.Ordem)}{(o.Categorias is { Count: > 0 } ? " · só as categorias escolhidas" : "")}{(o.EsconderZero ? " · sem os de saldo zero" : "")}"),
             Lin("Artigos", Inteiro(lista.Count)),
-        };
+        ]);
         if (inv.Estado != EstadoInventario.Aberto)
             dados.Add(LinhaImpressao.Tabela(["Estado", $"INVENTÁRIO {inv.Estado.ToString().ToUpperInvariant()}"], alerta: true));
         Grelha(l, "Inventário", null, ["Descrição", "Valor"], dados);
@@ -166,6 +167,80 @@ public partial class ServicoDocumentosRelatorio
         Assinaturas(l, "Contado por", "Conferido por");
         Rodape(l);
         return new DocumentoImpressao($"Contagem inventário {inv.Id}", l, cabecalho);
+    }
+
+    /// <summary>
+    /// Documento do inventário: o contado contra o sistema, valorizado ao custo unitário, por categoria, com totais e assinaturas.
+    /// Aberto sai como provisório; os confirmados antes da valorização saem só com as quantidades.
+    /// </summary>
+    private async Task<DocumentoImpressao> InventarioAsync(int inventarioId)
+    {
+        var inv = await stock.ObterInventarioAsync(inventarioId);
+        var porNome = StringComparer.CurrentCultureIgnoreCase;
+        string Sinal(decimal? v) => v is decimal x ? (x > 0 ? "+" : "") + Num(x) : "—";
+        string Dif(decimal q) => (q > 0 ? "+" : "") + ComposicaoImpressao.Quantidade(q);
+
+        var l = await CabecalhoAsync("Inventário", $"N.º {inv.Id} · {inv.Armazem}");
+        if (inv.Totais is { } t)
+        {
+            l.Add(LinhaImpressao.NovoCartao("Valor contado", Valor(t.ValorContado)));
+            l.Add(LinhaImpressao.NovoCartao("Valor no sistema", Valor(t.ValorSistema)));
+            l.Add(LinhaImpressao.NovoCartao("Faltas", Valor(-t.Faltas), alerta: t.Faltas > 0));
+            l.Add(LinhaImpressao.NovoCartao("Sobras", Valor(t.Sobras)));
+        }
+        var dados = new List<LinhaImpressao>();
+        if (inv.Titulo is { } titulo) dados.Add(Lin("Título", titulo));
+        dados.Add(Lin("Aberto", $"{DataHora(inv.CriadoEmUtc)}{(inv.CriadoPor is { } a ? $" por {a}" : "")}"));
+        if (inv.ConfirmadoEmUtc is DateTime em) dados.Add(Lin("Confirmado", $"{DataHora(em)}{(inv.ConfirmadoPor is { } p ? $" por {p}" : "")}"));
+        if (inv.Estado != EstadoInventario.Confirmado)
+            dados.Add(LinhaImpressao.Tabela(["Estado", inv.Estado == EstadoInventario.Aberto ? "PROVISÓRIO: AINDA NÃO CONFIRMADO" : "INVENTÁRIO CANCELADO"], alerta: true));
+        dados.Add(Lin("Artigos", $"{inv.Linhas.Count} ({inv.Linhas.Count(x => x.Diferenca != 0)} com diferença)"));
+        if (inv.Observacoes is { } obs) dados.Add(Lin("Observações", obs));
+        Grelha(l, "Inventário", null, ["Descrição", "Valor"], dados);
+
+        if (inv.Totais is not null) l.Add(new("Em cada artigo: valor contado e, por baixo, valor da diferença.", SoTalao: true));
+        foreach (var grupo in inv.Linhas.GroupBy(x => x.Categoria).OrderBy(g => g.Key is null).ThenBy(g => g.Key, porNome))
+        {
+            var nome = grupo.Key ?? "Sem categoria";
+            var valorizado = grupo.Any(x => x.Valor is not null);
+            var resumo = Resumo(grupo.Count(), "artigo", valorizado ? grupo.Sum(x => x.Valor ?? 0) : null);
+            var artigos = grupo.OrderBy(x => x.Artigo, porNome).ThenBy(x => x.Codigo).ToList();
+            var inicio = l.Count;
+            Grelha(l, nome, resumo,
+                ["Código", "Artigo", "Sistema", "Contado", "Dif.", "Custo un.", "Valor", "Valor dif."],
+                artigos.Select(x => Lin(x.Diferenca < 0, x.Codigo, x.Artigo,
+                    $"{ComposicaoImpressao.Quantidade(x.QuantidadeSistema)} {x.Unidade}", $"{ComposicaoImpressao.Quantidade(x.QuantidadeContada)} {x.Unidade}", Dif(x.Diferenca),
+                    x.CustoUnitario is decimal c && c > 0 ? Num(c) : "—", x.SemCusto || x.Valor is null ? "—" : Num(x.Valor.Value), x.SemCusto ? "—" : Sinal(x.ValorDiferenca))),
+                subtotal: valorizado ? [$"Subtotal {nome}", "", "", "", "", "", Num(grupo.Sum(x => x.Valor ?? 0)), Sinal(grupo.Sum(x => x.ValorDiferenca ?? 0))] : null, texto: 2);
+            for (var i = inicio; i < l.Count; i++) l[i] = l[i] with { SoA4 = true };
+
+            // Talões: oito colunas não cabem; duas linhas por artigo (nome e valor; quantidades e valor da diferença).
+            inicio = l.Count;
+            Grelha(l, nome, resumo, ["Artigo", "Valor"], artigos.SelectMany(x => new[]
+            {
+                Lin($"{x.Codigo} · {x.Artigo}", x.Valor is null ? $"{ComposicaoImpressao.Quantidade(x.QuantidadeContada)} {x.Unidade}" : x.SemCusto ? "Sem custo" : Num(x.Valor.Value)),
+                Lin(x.Diferenca < 0, x.Valor is null
+                        ? $"Sistema {ComposicaoImpressao.Quantidade(x.QuantidadeSistema)} {x.Unidade}"
+                        : $"{ComposicaoImpressao.Quantidade(x.QuantidadeContada)} {x.Unidade}{(x.CustoUnitario > 0 ? $" × {Num(x.CustoUnitario.Value)}" : "")} · dif. {Dif(x.Diferenca)}",
+                    x.Valor is null ? Dif(x.Diferenca) : x.SemCusto ? "—" : Sinal(x.ValorDiferenca)),
+            }));
+            for (var i = inicio; i < l.Count; i++) l[i] = l[i] with { SoTalao = true };
+        }
+        if (inv.Linhas.Count == 0) l.Add(new("Este inventário não tem artigos."));
+        if (inv.Totais is { } totais)
+        {
+            l.Add(new("VALOR TOTAL CONTADO", Valor(totais.ValorContado), Negrito: true, Grande: true));
+            l.Add(new("Diferença (sobras − faltas)", Valor(totais.Sobras - totais.Faltas), Negrito: true));
+            if (totais.SemCusto > 0) l.Add(new($"{totais.SemCusto} artigo(s) sem custo não entram no valor."));
+            l.Add(new("Valores ao custo unitário, sem IVA."));
+        }
+        else if (inv.Estado == EstadoInventario.Confirmado)
+            l.Add(new("Inventário anterior à valorização: o custo dessa data não ficou guardado."));
+        Legenda(l, "faltas (contado abaixo do sistema)");
+        l.Add(LinhaImpressao.Traco);
+        Assinaturas(l, "Contado por", "Conferido por", "Aprovado por");
+        Rodape(l);
+        return new DocumentoImpressao($"Inventário {inv.Id}", l, cabecalho);
     }
 
     private static string NomeOrdem(OrdemFolhaContagem ordem) => ordem switch

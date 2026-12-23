@@ -1,5 +1,6 @@
 import type { Artigo, TipoArtigo, TipoMovimentoStock, Unidade } from '../../types/api'
 
+export const n2 = new Intl.NumberFormat('pt-MZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const n3 = new Intl.NumberFormat('pt-MZ', { maximumFractionDigits: 3 })
 
 export const NOME_TIPO_ARTIGO: Record<TipoArtigo, string> = {

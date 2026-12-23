@@ -146,7 +146,7 @@ export type TipoDocumentoRelatorio = 'Pagamentos' | 'Vendas' | 'Produtos' | 'Des
   | 'ListaVendas' | 'Clientes' | 'Impostos' | 'Anulacoes' | 'CartoesEvento' | 'FacturasCredito' | 'HistoricoCliente' | 'ExtratoCliente' | 'DescargasCartoes' | 'FechoDia' | 'FolhaContagem'
   | 'Acompanhamentos' | 'Existencias' | 'Transferencias' | 'Adiantamentos' | 'ExtratoAdiantamentos'
   | 'ContasPagar' | 'VendasPorHora' | 'Cotacoes' | 'Cozinha' | 'Delivery' | 'Mesas' | 'Pontos' | 'Reservas' | 'Marcacoes' | 'Gorjetas' | 'ConsumoInterno'
-  | 'EngenhariaMenu' | 'ComparacaoPeriodo' | 'ComparacaoAno' | 'CustoReal' | 'Descontos'
+  | 'EngenhariaMenu' | 'ComparacaoPeriodo' | 'ComparacaoAno' | 'CustoReal' | 'Descontos' | 'Inventario'
 export interface ImpressoraRelatorio { id: number; nome: string; funcao: FuncaoImpressora; larguraPapelMm: number; modo: ModoImpressora }
 
 // ---------- Limpeza de dados técnicos (Configurações → Sistema) ----------

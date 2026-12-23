@@ -134,7 +134,23 @@ public record GuardarArmazem(
 
 /// <summary><see cref="Categoria"/>/<see cref="Subcategoria"/>: categoria principal e subcategoria do artigo (para agrupar a contagem).</summary>
 public record InventarioLinhaDto(int Id, int ArtigoId, string Codigo, string Artigo, string Unidade, decimal QuantidadeSistema, decimal QuantidadeContada, decimal Diferenca,
-    TipoArtigo Tipo = TipoArtigo.Ingrediente, int? CategoriaId = null, string? Categoria = null, string? Subcategoria = null, string? Localizacao = null);
+    TipoArtigo Tipo = TipoArtigo.Ingrediente, int? CategoriaId = null, string? Categoria = null, string? Subcategoria = null, string? Localizacao = null)
+{
+    /// <summary>Custo médio (aberto) ou o guardado ao confirmar. Nulo: inventário sem valorização (cancelado ou anterior a ela).</summary>
+    public decimal? CustoUnitario { get; init; }
+    /// <summary>O artigo ainda não tem custo médio: o custo escreve-se na contagem.</summary>
+    public bool CustoEditavel { get; init; }
+    public decimal? Valor => ValorDe(QuantidadeContada);
+    public decimal? ValorSistema => ValorDe(QuantidadeSistema);
+    public decimal? ValorDiferenca => Valor - ValorSistema;
+    public bool SemCusto => CustoUnitario == 0 && (QuantidadeContada != 0 || QuantidadeSistema != 0);
+
+    private decimal? ValorDe(decimal quantidade) =>
+        CustoUnitario is decimal c ? decimal.Round(quantidade * c, 2, MidpointRounding.AwayFromZero) : null;
+}
+
+/// <summary>Totais da valorização. Diferença = <see cref="Sobras"/> − <see cref="Faltas"/> = contado − sistema.</summary>
+public record InventarioTotais(decimal ValorContado, decimal ValorSistema, decimal Faltas, decimal Sobras, int SemCusto);
 
 public record InventarioDto(
     int Id,
@@ -147,13 +163,23 @@ public record InventarioDto(
     string? ConfirmadoPor,
     string? Observacoes,
     IReadOnlyList<InventarioLinhaDto> Linhas,
-    byte[] RowVersion);
+    byte[] RowVersion,
+    string? Titulo = null)
+{
+    /// <summary>Nulo quando o inventário não tem valorização (cancelado ou confirmado antes de ela existir).</summary>
+    public InventarioTotais? Totais => Estado == EstadoInventario.Cancelado || (Linhas.Count > 0 && Linhas.All(l => l.CustoUnitario is null)) ? null : new(
+        Linhas.Sum(l => l.Valor ?? 0), Linhas.Sum(l => l.ValorSistema ?? 0),
+        -Linhas.Sum(l => Math.Min(0, l.ValorDiferenca ?? 0)), Linhas.Sum(l => Math.Max(0, l.ValorDiferenca ?? 0)), Linhas.Count(l => l.SemCusto));
+}
 
-public record InventarioResumo(int Id, string Armazem, EstadoInventario Estado, DateTime CriadoEmUtc, DateTime? ConfirmadoEmUtc, int Linhas, int ComDiferenca);
+/// <summary><see cref="ValorContado"/>: só nos confirmados com valorização.</summary>
+public record InventarioResumo(int Id, string Armazem, EstadoInventario Estado, DateTime CriadoEmUtc, DateTime? ConfirmadoEmUtc, int Linhas, int ComDiferenca,
+    string? Titulo = null, decimal? ValorContado = null);
 
 /// <summary><see cref="Zerar"/>: inventário a zero (todas as contagens começam em 0; ao confirmar, o stock do armazém fica a zero).</summary>
 public record NovoInventario([Range(1, int.MaxValue, ErrorMessage = "Seleccione o armazém.")] int ArmazemId, [StringLength(1000)] string? Observacoes,
-    bool Zerar = false, bool Vazio = false);
+    bool Zerar = false, bool Vazio = false,
+    [Required(ErrorMessage = "Escreva o título do inventário.")][StringLength(120, ErrorMessage = "O título pode ter no máximo 120 caracteres.")] string? Titulo = null);
 
 /// <summary>Acrescenta um artigo a um inventário aberto, com a quantidade contada.</summary>
 public record AcrescentarLinhaInventario([Range(1, int.MaxValue, ErrorMessage = "Escolha o artigo.")] int ArtigoId,
@@ -161,8 +187,13 @@ public record AcrescentarLinhaInventario([Range(1, int.MaxValue, ErrorMessage = 
         ErrorMessage = "A quantidade contada tem de ser zero ou positiva.")] decimal QuantidadeContada,
     byte[]? RowVersion);
 
+/// <summary><see cref="CustoUnitario"/>: só conta para artigos ainda sem custo médio (nulo = não muda).</summary>
 public record ContagemLinha(int LinhaId,
     [Range(typeof(decimal), "0", "99999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
-        ErrorMessage = "A quantidade contada tem de ser zero ou positiva.")] decimal QuantidadeContada);
+        ErrorMessage = "A quantidade contada tem de ser zero ou positiva.")] decimal QuantidadeContada,
+    [Range(typeof(decimal), "0", "99999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "O custo unitário tem de ser zero ou positivo.")] decimal? CustoUnitario = null);
 
-public record GuardarContagem(IReadOnlyList<ContagemLinha> Linhas, [StringLength(1000)] string? Observacoes, byte[]? RowVersion);
+/// <summary><see cref="Titulo"/>: nulo = não muda; não pode ficar em branco.</summary>
+public record GuardarContagem(IReadOnlyList<ContagemLinha> Linhas, [StringLength(1000)] string? Observacoes, byte[]? RowVersion,
+    [StringLength(120, ErrorMessage = "O título pode ter no máximo 120 caracteres.")] string? Titulo = null);

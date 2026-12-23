@@ -65,8 +65,14 @@ export interface MovimentoStock {
 export interface InventarioLinha {
   id: number; artigoId: number; codigo: string; artigo: string; unidade: string; quantidadeSistema: number; quantidadeContada: number; diferenca: number
   tipo?: TipoArtigo; categoriaId?: number | null; categoria?: string | null; subcategoria?: string | null; localizacao?: string | null
+  /** Nulo: sem valorização. custoEditavel: o artigo ainda não tem custo médio, escreve-se na contagem. */
+  custoUnitario?: number | null; custoEditavel?: boolean; valor?: number | null; valorSistema?: number | null; valorDiferenca?: number | null; semCusto?: boolean
 }
+export interface InventarioTotais { valorContado: number; valorSistema: number; faltas: number; sobras: number; semCusto: number }
 export interface Inventario {
+  titulo?: string | null
+  /** Nulo nos cancelados e nos confirmados antes da valorização. */
+  totais?: InventarioTotais | null
   id: number
   armazemId: number
   armazem: string
@@ -79,7 +85,7 @@ export interface Inventario {
   linhas: InventarioLinha[]
   rowVersion: string
 }
-export interface InventarioResumo { id: number; armazem: string; estado: Inventario['estado']; criadoEmUtc: string; confirmadoEmUtc: string | null; linhas: number; comDiferenca: number }
+export interface InventarioResumo { id: number; armazem: string; estado: Inventario['estado']; criadoEmUtc: string; confirmadoEmUtc: string | null; linhas: number; comDiferenca: number; titulo?: string | null; valorContado?: number | null }
 
 export interface ProdutoFicha { produtoId: number; codigo: string; produto: string; categoria: string; precoVenda: number; activo: boolean; versaoActiva: number | null; custoEstimado: number | null; numeroIngredientes: number }
 export interface ReceitaLinha { artigoId: number; codigo: string; artigo: string; quantidade: number; unidadeMedidaId: number; unidade: string; custoEstimado: number; armazemId?: number | null; armazem?: string | null }

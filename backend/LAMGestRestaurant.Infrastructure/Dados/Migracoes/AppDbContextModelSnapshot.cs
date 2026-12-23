@@ -4322,6 +4322,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<string>("Titulo")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AlteradoPorId");
@@ -4345,6 +4349,10 @@ namespace LAMGestRestaurant.Infrastructure.Dados.Migracoes
 
                     b.Property<int>("ArtigoId")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("CustoUnitario")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<int>("InventarioId")
                         .HasColumnType("int");

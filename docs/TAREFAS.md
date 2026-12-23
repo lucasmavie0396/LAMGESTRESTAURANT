@@ -1158,3 +1158,11 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] 5 códigos errados bloqueiam a recuperação 15 minutos (contados pela auditoria: reiniciar o serviço não os apaga); tudo fica na auditoria
 - [x] Aviso no sino dos administradores durante 15 dias. Sem migração; o código não está no repositório (só a derivação, igual à do Setup)
 - [x] Testes: `RecuperacaoAdministradorTests`, `Login.test.tsx` e E2E em `01-entrada.spec.ts` (com um código próprio dos testes); traduções inglesas
+
+## Inventário com título obrigatório e valorização (23/12/2026)
+- [x] Título obrigatório ao abrir (também no servidor), corrigível enquanto está aberto; os abertos antes da actualização têm de o receber antes de confirmar. Aparece na lista, no inventário, na folha de contagem, no documento e na exportação
+- [x] Cada artigo valorizado ao custo médio: custo unitário, valor e valor da diferença, com totais (contado, sistema, faltas e sobras). Ao confirmar, o custo fica guardado na linha e já não muda com as compras seguintes
+- [x] Artigos sem custo: o custo escreve-se na contagem e passa a custo médio ao confirmar (fica na auditoria); sem ele, avisa e não entra no valor
+- [x] Documento «Inventário valorizado» (`TipoDocumentoRelatorio.Inventario`), por categoria, com assinaturas; provisório enquanto está aberto. A folha de contagem continua sem valores
+- [x] Migração `InventarioTituloValorizacao` (só acrescenta duas colunas). Os inventários já confirmados ficam sem valorização, porque o custo dessa data não foi guardado
+- [x] Testes: `StockComprasTests`, `Inventarios.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas

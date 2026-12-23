@@ -62,8 +62,8 @@ export const COLUNAS_MOVIMENTOS_STOCK: ColunaExportacao<MovimentoStock>[] = [
 ]
 
 export const COLUNAS_INVENTARIOS: ColunaExportacao<InventarioResumo>[] = [
-  c('N.º', (x) => String(x.id)), c('Armazém', (x) => x.armazem), c('Estado', (x) => x.estado), c('Criado', (x) => dh(x.criadoEmUtc)), c('Confirmado', (x) => dh(x.confirmadoEmUtc)),
-  c('Linhas', (x) => x.linhas), c('Com diferença', (x) => x.comDiferenca),
+  c('N.º', (x) => String(x.id)), c('Título', (x) => x.titulo ?? null), c('Armazém', (x) => x.armazem), c('Estado', (x) => x.estado), c('Criado', (x) => dh(x.criadoEmUtc)), c('Confirmado', (x) => dh(x.confirmadoEmUtc)),
+  c('Linhas', (x) => x.linhas), c('Com diferença', (x) => x.comDiferenca), c('Valor contado (MT)', (x) => x.valorContado ?? null),
 ]
 
 export const COLUNAS_UNIDADES: ColunaExportacao<Unidade>[] = [

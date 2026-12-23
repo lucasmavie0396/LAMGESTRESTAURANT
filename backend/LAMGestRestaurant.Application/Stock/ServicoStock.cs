@@ -386,7 +386,9 @@ public class ServicoStock(
     public async Task<IReadOnlyList<InventarioResumo>> ListarInventariosAsync(CancellationToken ct) =>
         await db.Inventarios.AsNoTracking().OrderByDescending(i => i.CriadoEmUtc).Take(100)
             .Select(i => new InventarioResumo(i.Id, i.Armazem.Nome, i.Estado, i.CriadoEmUtc, i.ConfirmadoEmUtc, i.Linhas.Count,
-                i.Linhas.Count(l => l.QuantidadeContada != l.QuantidadeSistema)))
+                i.Linhas.Count(l => l.QuantidadeContada != l.QuantidadeSistema), i.Titulo,
+                i.Estado == EstadoInventario.Confirmado && i.Linhas.Any(l => l.CustoUnitario != null)
+                    ? i.Linhas.Sum(l => Math.Round(l.QuantidadeContada * (l.CustoUnitario ?? 0), 2)) : null))
             .ToListAsync(ct);
 
     public async Task<InventarioDto> ObterInventarioAsync(int id)
@@ -402,9 +404,24 @@ public class ServicoStock(
             [.. inv.Linhas.OrderBy(l => l.Artigo.Nome).Select(l => new InventarioLinhaDto(l.Id, l.ArtigoId, l.Artigo.Codigo, l.Artigo.Nome,
                 l.Artigo.UnidadeMedida.Codigo, l.QuantidadeSistema, l.QuantidadeContada, l.QuantidadeContada - l.QuantidadeSistema, l.Artigo.Tipo,
                 l.Artigo.CategoriaId, l.Artigo.Categoria?.CategoriaPai?.Nome ?? l.Artigo.Categoria?.Nome, l.Artigo.Categoria?.CategoriaPai is null ? null : l.Artigo.Categoria.Nome,
-                l.Artigo.Localizacao))],
-            inv.RowVersion);
+                l.Artigo.Localizacao)
+            {
+                CustoUnitario = inv.Estado switch
+                {
+                    EstadoInventario.Aberto => CustoDe(l, l.Artigo),
+                    EstadoInventario.Confirmado => l.CustoUnitario,
+                    _ => null,
+                },
+                CustoEditavel = inv.Estado == EstadoInventario.Aberto && l.Artigo.CustoMedio == 0,
+            })],
+            inv.RowVersion, inv.Titulo);
     }
+
+    /// <summary>Valor unitário de uma linha: o custo médio do artigo; sem ele, o custo escrito na contagem.</summary>
+    private static decimal CustoDe(InventarioLinha linha, Artigo artigo) => artigo.CustoMedio > 0 ? artigo.CustoMedio : linha.CustoUnitario ?? 0;
+
+    private static string TituloInventario(string? titulo) =>
+        string.IsNullOrWhiteSpace(titulo) ? throw new RegraNegocioException("Escreva o título do inventário.") : titulo.Trim();
 
     /// <summary>
     /// Abre um inventário com todos os artigos activos e o saldo actual do armazém (contagem inicial = saldo).
@@ -416,6 +433,7 @@ public class ServicoStock(
     /// </summary>
     public async Task<InventarioDto> CriarInventarioAsync(NovoInventario dados)
     {
+        var titulo = TituloInventario(dados.Titulo);
         await using var transacao = await db.Database.BeginTransactionAsync();
         await ArmazemActivoAsync(dados.ArmazemId);
         if (await db.Inventarios.AnyAsync(i => i.ArmazemId == dados.ArmazemId && i.Estado == EstadoInventario.Aberto))
@@ -431,6 +449,7 @@ public class ServicoStock(
         var inventario = new Inventario
         {
             ArmazemId = dados.ArmazemId,
+            Titulo = titulo,
             Observacoes = dados.Zerar ? observacoes ?? "Inventário a zero: todo o stock deste armazém passa a 0." : observacoes,
             Linhas = [.. artigos.Select(id => new InventarioLinha
             {
@@ -441,7 +460,7 @@ public class ServicoStock(
         };
         db.Inventarios.Add(inventario);
         await db.SaveChangesAsync();
-        auditoria.Registar("inventario.criar", "Inventario", inventario.Id, new { dados.ArmazemId, Artigos = artigos.Count, dados.Zerar, Vazio = vazio });
+        auditoria.Registar("inventario.criar", "Inventario", inventario.Id, new { Titulo = titulo, dados.ArmazemId, Artigos = artigos.Count, dados.Zerar, Vazio = vazio });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         return await ObterInventarioAsync(inventario.Id);
@@ -454,7 +473,12 @@ public class ServicoStock(
         {
             var linha = inventario.Linhas.FirstOrDefault(l => l.Id == c.LinhaId) ?? throw new RegraNegocioException("Linha de inventário inválida.");
             linha.QuantidadeContada = decimal.Round(c.QuantidadeContada, 3, MidpointRounding.AwayFromZero);
+            // Se entretanto o artigo ganhou custo (ex.: uma compra), manda o custo médio: ver CustoDe.
+            if (c.CustoUnitario is decimal custo)
+                linha.CustoUnitario = decimal.Round(custo, 4, MidpointRounding.AwayFromZero);
         }
+        if (dados.Titulo is not null)
+            inventario.Titulo = TituloInventario(dados.Titulo);
         inventario.Observacoes = string.IsNullOrWhiteSpace(dados.Observacoes) ? inventario.Observacoes : dados.Observacoes.Trim();
         await db.SaveChangesAsync();
         return await ObterInventarioAsync(id);
@@ -498,7 +522,8 @@ public class ServicoStock(
 
     /// <summary>
     /// Confirma: o stock de cada artigo passa a ser a quantidade contada. A diferença é calculada contra o saldo
-    /// no momento da confirmação (vendas feitas depois de abrir o inventário são tidas em conta).
+    /// no momento da confirmação (vendas feitas depois de abrir o inventário são tidas em conta). Cada linha guarda o custo com que
+    /// é valorizada; nos artigos ainda sem custo, o escrito na contagem passa a ser o custo médio.
     /// </summary>
     public async Task<InventarioDto> ConfirmarInventarioAsync(int id, byte[]? versao)
     {
@@ -506,15 +531,23 @@ public class ServicoStock(
         var inventario = await CarregarInventarioAbertoAsync(id, versao);
         if (inventario.Linhas.Count == 0)
             throw new RegraNegocioException("Acrescente pelo menos um artigo antes de confirmar o inventário.");
+        TituloInventario(inventario.Titulo);
         var artigos = await db.Artigos.Where(a => inventario.Linhas.Select(l => l.ArtigoId).Contains(a.Id)).ToDictionaryAsync(a => a.Id);
         var ajustados = 0;
+        var custosDefinidos = new List<object>();
         foreach (var linha in inventario.Linhas)
         {
             var saldo = await motor.SaldoAsync(linha.ArtigoId, inventario.ArmazemId);
             linha.QuantidadeSistema = saldo.Quantidade;
+            var artigo = artigos[linha.ArtigoId];
+            linha.CustoUnitario = CustoDe(linha, artigo);
+            if (artigo.CustoMedio == 0 && linha.CustoUnitario > 0)
+            {
+                artigo.CustoMedio = artigo.UltimoCusto = linha.CustoUnitario.Value;
+                custosDefinidos.Add(new { artigo.Codigo, artigo.Nome, artigo.CustoMedio });
+            }
             var diferenca = linha.QuantidadeContada - saldo.Quantidade;
             if (diferenca == 0) continue;
-            var artigo = artigos[linha.ArtigoId];
             await motor.MovimentarAsync(artigo, inventario.ArmazemId, TipoMovimentoStock.Inventario, diferenca, artigo.CustoMedio,
                 "InventarioLinha", linha.Id, $"Inventário n.º {inventario.Id}", ignorarNegativo: true);
             ajustados++;
@@ -522,7 +555,12 @@ public class ServicoStock(
         inventario.Estado = EstadoInventario.Confirmado;
         inventario.ConfirmadoEmUtc = DateTime.UtcNow;
         inventario.ConfirmadoPorId = actual.Id;
-        auditoria.Registar("inventario.confirmar", "Inventario", id, new { inventario.ArmazemId, ArtigosAjustados = ajustados });
+        auditoria.Registar("inventario.confirmar", "Inventario", id, new
+        {
+            inventario.Titulo, inventario.ArmazemId, ArtigosAjustados = ajustados,
+            ValorContado = inventario.Linhas.Sum(l => decimal.Round(l.QuantidadeContada * (l.CustoUnitario ?? 0), 2, MidpointRounding.AwayFromZero)),
+            CustosDefinidos = custosDefinidos,
+        });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         return await ObterInventarioAsync(id);

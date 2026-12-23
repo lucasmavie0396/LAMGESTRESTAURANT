@@ -87,6 +87,8 @@ public class MovimentoStock : Entidade
 
 public class Inventario : EntidadeAuditavel, IConcorrente
 {
+    /// <summary>Título escrito por quem abre (obrigatório). Vazio só nos inventários anteriores a este campo.</summary>
+    public string? Titulo { get; set; }
     public int ArmazemId { get; set; }
     public Armazem Armazem { get; set; } = null!;
     public EstadoInventario Estado { get; set; } = EstadoInventario.Aberto;
@@ -106,6 +108,11 @@ public class InventarioLinha : Entidade
     /// <summary>Saldo do sistema no momento da contagem.</summary>
     public decimal QuantidadeSistema { get; set; }
     public decimal QuantidadeContada { get; set; }
+    /// <summary>
+    /// Aberto: o custo escrito na contagem para um artigo ainda sem custo médio. Confirmado: o custo com que a linha foi valorizada,
+    /// que já não muda com as compras seguintes. Vazio nos inventários confirmados antes da valorização.
+    /// </summary>
+    public decimal? CustoUnitario { get; set; }
 }
 
 /// <summary>Ficha técnica versionada: alterar uma receita cria nova versão e desactiva a anterior.</summary>

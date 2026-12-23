@@ -36,7 +36,7 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
   clienteNome?: string
   /** Fecho do dia: o dia de operação. */
   diaId?: number
-  /** Folha de contagem: o inventário. */
+  /** Folha de contagem e inventário valorizado: o inventário. */
   inventarioId?: number
   /** Relatórios de stock: só deste armazém. */
   armazemId?: number
@@ -81,7 +81,7 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
 
   const impressoraEscolhida = typeof destino === 'number' ? impressoras.dados?.find((i) => i.id === destino) : undefined
   const porCaixa = (tipo === 'CartoesEvento' || tipo === 'DescargasCartoes') && sessaoId !== undefined
-  const comPeriodo = tipo !== 'Stock' && tipo !== 'FechoCaixa' && tipo !== 'FechoDia' && tipo !== 'FolhaContagem' && !porCaixa
+  const comPeriodo = tipo !== 'Stock' && tipo !== 'FechoCaixa' && tipo !== 'FechoDia' && tipo !== 'FolhaContagem' && tipo !== 'Inventario' && !porCaixa
   const deCliente = DOCUMENTOS_DE_CLIENTE.includes(tipo)
 
   /** Ao escolher uma impressora do servidor, o papel passa a ser o dela (pode-se mudar a seguir). */

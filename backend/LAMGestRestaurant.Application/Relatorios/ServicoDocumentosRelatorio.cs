@@ -22,7 +22,7 @@ public enum TipoDocumentoRelatorio
     FacturasCredito, HistoricoCliente, ExtratoCliente, DescargasCartoes, FechoDia, FolhaContagem,
     Acompanhamentos, Existencias, Transferencias, Adiantamentos, ExtratoAdiantamentos,
     ContasPagar, VendasPorHora, Cotacoes, Cozinha, Delivery, Mesas, Pontos, Reservas, Gorjetas, ConsumoInterno,
-    EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal, Descontos, Marcacoes,
+    EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal, Descontos, Marcacoes, Inventario,
 }
 
 /// <summary>
@@ -90,7 +90,7 @@ public partial class ServicoDocumentosRelatorio(
             or TipoDocumentoRelatorio.CustoReal => Permissoes.RelatoriosStock,
         TipoDocumentoRelatorio.FacturasCredito or TipoDocumentoRelatorio.HistoricoCliente or TipoDocumentoRelatorio.ExtratoCliente => Permissoes.FacturacaoVer,
         TipoDocumentoRelatorio.FechoDia => Permissoes.CaixaDia,
-        TipoDocumentoRelatorio.FolhaContagem => Permissoes.StockVer,
+        TipoDocumentoRelatorio.FolhaContagem or TipoDocumentoRelatorio.Inventario => Permissoes.StockVer,
         _ => Permissoes.CaixaOperar,
     };
 
@@ -114,7 +114,7 @@ public partial class ServicoDocumentosRelatorio(
         if (!autorizado)
             throw new AcessoNegadoException("Não tem permissão para este relatório.");
         // O histórico e o extrato do cliente podem abranger vários anos (validados no serviço das contas).
-        if (tipo is not (TipoDocumentoRelatorio.FechoCaixa or TipoDocumentoRelatorio.FechoDia or TipoDocumentoRelatorio.FolhaContagem or TipoDocumentoRelatorio.Existencias) && !DeCliente(tipo))
+        if (tipo is not (TipoDocumentoRelatorio.FechoCaixa or TipoDocumentoRelatorio.FechoDia or TipoDocumentoRelatorio.FolhaContagem or TipoDocumentoRelatorio.Inventario or TipoDocumentoRelatorio.Existencias) && !DeCliente(tipo))
             ServicoRelatorios.ValidarPeriodo(desde, ate);
         if (DeCliente(tipo) && clienteId is null)
             throw new RegraNegocioException("Escolha o cliente.");
@@ -161,6 +161,7 @@ public partial class ServicoDocumentosRelatorio(
             TipoDocumentoRelatorio.ExtratoAdiantamentos => await ExtratoAdiantamentosAsync(clienteId!.Value, desde, ate, ct),
             TipoDocumentoRelatorio.FechoDia => await FechoDiaAsync(diaId ?? throw new RegraNegocioException("Indique o dia."), ct),
             TipoDocumentoRelatorio.FolhaContagem => await FolhaContagemAsync(inventarioId ?? throw new RegraNegocioException("Indique o inventário."), folha ?? new OpcoesFolhaContagem()),
+            TipoDocumentoRelatorio.Inventario => await InventarioAsync(inventarioId ?? throw new RegraNegocioException("Indique o inventário.")),
             _ => await FechoCaixaAsync(sessaoId ?? throw new RegraNegocioException("Indique a sessão de caixa."), ct),
         };
         // Totais grandes («texto … valor») saem num quadro em A4.

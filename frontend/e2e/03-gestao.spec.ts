@@ -326,11 +326,14 @@ test('inventário: folha de contagem para imprimir, cega por omissão, com a ord
   await page.getByRole('link', { name: 'Stock' }).click()
   await page.getByRole('tab', { name: 'Inventários' }).click()
   await page.getByRole('button', { name: 'Novo inventário' }).click()
+  await page.getByRole('button', { name: 'Abrir inventário' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Escreva o título do inventário.' })).toBeVisible()
+  await page.getByLabel('Título do inventário (obrigatório)').fill(`Mensal ${nome}`)
   await page.getByLabel('Armazém', { exact: true }).selectOption({ label: nome })
   // A lista abre vazia por omissão; para a folha completa em papel, trazer todos os artigos.
   await page.getByLabel('Trazer todos os artigos activos').check()
   await page.getByRole('button', { name: 'Abrir inventário' }).click()
-  const inventario = page.getByRole('dialog', { name: new RegExp(`^Inventário n\\.º \\d+ · ${nome}`) })
+  const inventario = page.getByRole('dialog', { name: new RegExp(`^Inventário n\\.º \\d+ · Mensal ${nome}`) })
   await expect(inventario).toBeVisible({ timeout: 60_000 })
   const id = Number((await inventario.getAttribute('aria-label'))!.match(/n\.º (\d+)/)![1])
 
@@ -353,6 +356,18 @@ test('inventário: folha de contagem para imprimir, cega por omissão, com a ord
   const folha = await (await page.request.get(`/api/relatorios/documento?tipo=FolhaContagem&inventarioId=${id}`)).json() as { linhas: { texto: string; celulas?: string[] | null }[] }
   expect(folha.linhas.map((l) => l.texto)).toEqual(expect.arrayContaining(['FOLHA DE CONTAGEM']))
   expect(folha.linhas.some((l) => l.celulas?.join('|') === 'Código|Artigo|Un.|Contado')).toBeTruthy()
+
+  // Valorização: o artigo não tem custo; escreve-se na linha, confirma-se e o valor fica no documento.
+  await inventario.getByLabel('Contado Arroz (contagem)').first().fill('4')
+  await inventario.getByLabel('Custo unitário Arroz (contagem)').first().fill('62.5')
+  await expect(inventario.getByText('250,00').first()).toBeVisible()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/inventario.png` })
+  await inventario.getByRole('button', { name: 'Confirmar e acertar stock' }).click()
+  await page.getByRole('dialog', { name: 'Confirmar inventário' }).getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.getByText('Inventário confirmado. O stock foi acertado.')).toBeVisible()
+  await expect(page.getByRole('button', { name: new RegExp(`Mensal ${nome}.*250,00`) })).toBeVisible()
+  const final = await (await page.request.get(`/api/relatorios/documento?tipo=Inventario&inventarioId=${id}`)).json() as { linhas: { celulas?: string[] | null }[] }
+  expect(final.linhas.some((l) => l.celulas?.join('|').includes('Arroz (contagem)|0 kg|4 kg|+4|62,50|250,00|+250,00'))).toBeTruthy()
 })
 
 test('lojas ligadas: recusa a própria loja e o seletor muda para outra loja', async ({ page }) => {

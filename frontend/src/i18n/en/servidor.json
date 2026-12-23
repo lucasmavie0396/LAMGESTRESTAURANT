@@ -523,7 +523,9 @@
   "Rede dos tablets inválida: escolha uma das redes do servidor ou indique uma rede local (ex.: 192.168.50.0/24).": "Invalid tablet network: choose one of the server's networks or enter a local network (e.g. 192.168.50.0/24).",
   "Código de instalação errado.": "Wrong installation code.",
   "A recuperação do administrador só se faz no computador do servidor.": "Administrator recovery can only be done on the server computer.",
-  "Só se recupera a palavra-passe de um administrador.": "Only an administrator's password can be recovered."
+  "Só se recupera a palavra-passe de um administrador.": "Only an administrator's password can be recovered.",
+  "Escreva o título do inventário.": "Enter the stock count title.",
+  "O título pode ter no máximo 120 caracteres.": "The title can have at most 120 characters."
  },
  "modelos": {
   "«{0}»: cada artigo só pode aparecer uma vez. Some as quantidades numa única linha.": "«{0}»: each item can only appear once. Add the quantities into a single line.",

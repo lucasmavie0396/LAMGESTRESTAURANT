@@ -160,8 +160,8 @@ public class StockComprasTests(AplicacaoTeste app)
         var armazem = await (await c.Gerente.Post("/api/stock/armazens", new GuardarArmazem(Unico("Arm ", 14))).Esperar(HttpStatusCode.OK)).Ler<ArmazemDto>();
         await c.Gerente.Post("/api/stock/ajustes", new AjustarStock(artigo.Id, armazem.Id, TipoMovimentoStock.Ajuste, 10, "Inicial")).Esperar(HttpStatusCode.OK);
 
-        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
-        await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null)).Esperar(HttpStatusCode.Conflict);
+        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Titulo: "Contagem de teste")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Titulo: "Contagem de teste")).Esperar(HttpStatusCode.Conflict);
         var linha = inv.Linhas.Single(l => l.ArtigoId == artigo.Id);
         Assert.Equal(10m, linha.QuantidadeSistema);
 
@@ -188,7 +188,7 @@ public class StockComprasTests(AplicacaoTeste app)
         await c.Gerente.Post("/api/stock/ajustes", new AjustarStock(contado.Id, armazem.Id, TipoMovimentoStock.Ajuste, 10, "Inicial")).Esperar(HttpStatusCode.OK);
         await c.Gerente.Post("/api/stock/ajustes", new AjustarStock(outro.Id, armazem.Id, TipoMovimentoStock.Ajuste, 5, "Inicial")).Esperar(HttpStatusCode.OK);
 
-        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Vazio: true)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Vazio: true, Titulo: "Contagem de teste")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
         Assert.Empty(inv.Linhas);
         // Lista vazia não se confirma.
         await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/confirmar", new ComVersaoSimples(inv.RowVersion)).Esperar(HttpStatusCode.UnprocessableEntity);
@@ -240,13 +240,13 @@ public class StockComprasTests(AplicacaoTeste app)
         await c.Gerente.Post($"/api/stock/artigos/{inactivo.Id}/activo", new { activo = false }).Esperar(HttpStatusCode.NoContent);
 
         // Um inventário normal só tem os artigos activos, com a contagem igual ao saldo.
-        var normal = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        var normal = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Titulo: "Contagem de teste")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
         Assert.DoesNotContain(normal.Linhas, l => l.ArtigoId == inactivo.Id);
         Assert.Equal(10m, normal.Linhas.Single(l => l.ArtigoId == activo.Id).QuantidadeContada);
         await c.Gerente.Post($"/api/stock/inventarios/{normal.Id}/cancelar", new ComVersaoSimples(normal.RowVersion)).Esperar(HttpStatusCode.NoContent);
 
         // A zero: todas as contagens a 0, com o artigo inactivo que ainda tem saldo; o stock só muda ao confirmar.
-        var zero = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Zerar: true)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        var zero = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Zerar: true, Titulo: "Contagem de teste")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
         Assert.All(zero.Linhas, l => Assert.Equal(0m, l.QuantidadeContada));
         Assert.Equal(4m, zero.Linhas.Single(l => l.ArtigoId == inactivo.Id).QuantidadeSistema);
         Assert.Contains("zero", zero.Observacoes);
@@ -261,6 +261,103 @@ public class StockComprasTests(AplicacaoTeste app)
         Assert.Equal(-10m, acertos.Single(m => m.ArtigoId == activo.Id).Quantidade);
         Assert.Equal(-4m, acertos.Single(m => m.ArtigoId == inactivo.Id).Quantidade);
         Assert.True(await db.MovimentosStock.AnyAsync(m => m.ArtigoId == activo.Id && m.Tipo == TipoMovimentoStock.Ajuste));
+    }
+
+    [Fact]
+    public async Task Inventario_exige_titulo_valoriza_ao_custo_e_guarda_o_custo_ao_confirmar()
+    {
+        var c = await PrepararAsync();
+        var armazem = await (await c.Gerente.Post("/api/stock/armazens", new GuardarArmazem(Unico("Arm ", 14))).Esperar(HttpStatusCode.OK)).Ler<ArmazemDto>();
+        var arroz = await CriarArtigoAsync(c);
+        var oleo = await CriarArtigoAsync(c);
+        var guardanapo = await CriarArtigoAsync(c);
+        await using (var db = app.CriarContexto())
+        {
+            await db.Artigos.Where(a => a.Id == arroz.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.CustoMedio, 62.5m));
+            await db.Artigos.Where(a => a.Id == oleo.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.CustoMedio, 95m));
+        }
+        foreach (var (id, q) in new[] { (arroz.Id, 50m), (oleo.Id, 18m) })
+            await c.Gerente.Post("/api/stock/ajustes", new AjustarStock(id, armazem.Id, TipoMovimentoStock.Ajuste, q, "Inicial")).Esperar(HttpStatusCode.OK);
+
+        // Sem título (ou só espaços) não abre.
+        foreach (var titulo in new[] { null, "", "   " })
+            await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Vazio: true, Titulo: titulo)).Esperar(HttpStatusCode.BadRequest);
+
+        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Vazio: true, Titulo: "  Mensal de Dezembro  ")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        Assert.Equal("Mensal de Dezembro", inv.Titulo);
+        foreach (var (id, q) in new[] { (arroz.Id, 48m), (oleo.Id, 20m), (guardanapo.Id, 30m) })
+            inv = await (await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/linhas", new AcrescentarLinhaInventario(id, q, inv.RowVersion)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        InventarioLinhaDto Linha(int artigoId) => inv.Linhas.Single(l => l.ArtigoId == artigoId);
+        Assert.Equal((62.5m, 3000m, -125m, false), (Linha(arroz.Id).CustoUnitario, Linha(arroz.Id).Valor, Linha(arroz.Id).ValorDiferenca, Linha(arroz.Id).CustoEditavel));
+        Assert.True(Linha(guardanapo.Id).CustoEditavel);
+        Assert.Equal(new InventarioTotais(4900m, 4835m, 125m, 190m, 1), inv.Totais);
+
+        var url = $"/api/relatorios/documento?tipo=Inventario&inventarioId={inv.Id}";
+        var provisorio = TextoDocumento.De(await c.Gerente.Obter<Application.Impressao.DocumentoImpressao>(url));
+        Assert.Contains("PROVISÓRIO", provisorio);
+        Assert.Contains("1 artigo(s) sem custo", provisorio);
+
+        // O custo escreve-se no artigo sem custo; no que já o tem, manda o custo médio. O título não pode ficar em branco.
+        await c.Gerente.Put($"/api/stock/inventarios/{inv.Id}/contagem", new GuardarContagem([], null, inv.RowVersion, "  ")).Esperar(HttpStatusCode.UnprocessableEntity);
+        inv = await (await c.Gerente.Put($"/api/stock/inventarios/{inv.Id}/contagem", new GuardarContagem(
+            [new ContagemLinha(Linha(guardanapo.Id).Id, 30, 12.5m), new ContagemLinha(Linha(arroz.Id).Id, 48, 999m)], null, inv.RowVersion, "Mensal Dez"))
+            .Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        Assert.Equal("Mensal Dez", inv.Titulo);
+        Assert.Equal(62.5m, Linha(arroz.Id).CustoUnitario);
+        Assert.Equal(new InventarioTotais(5275m, 4835m, 125m, 565m, 0), inv.Totais);
+        Assert.Equal(0m, (await c.Gerente.Obter<ArtigoDto>($"/api/stock/artigos/{guardanapo.Id}")).CustoMedio); // só muda ao confirmar
+
+        inv = await (await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/confirmar", new ComVersaoSimples(inv.RowVersion)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        Assert.Equal(12.5m, (await c.Gerente.Obter<ArtigoDto>($"/api/stock/artigos/{guardanapo.Id}")).CustoMedio);
+        await using (var db = app.CriarContexto())
+        {
+            Assert.Equal(12.5m, (await db.MovimentosStock.SingleAsync(m => m.ArtigoId == guardanapo.Id && m.Tipo == TipoMovimentoStock.Inventario)).CustoUnitario);
+            // O custo muda depois: o inventário confirmado fica com o valor da altura.
+            await db.Artigos.Where(a => a.Id == arroz.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.CustoMedio, 80m));
+        }
+        inv = await c.Gerente.Obter<InventarioDto>($"/api/stock/inventarios/{inv.Id}");
+        Assert.Equal(5275m, inv.Totais!.ValorContado);
+        Assert.All(inv.Linhas, l => Assert.False(l.CustoEditavel));
+        var resumo = (await c.Gerente.Obter<List<InventarioResumo>>("/api/stock/inventarios")).Single(i => i.Id == inv.Id);
+        Assert.Equal(("Mensal Dez", 5275m), (resumo.Titulo, resumo.ValorContado));
+
+        var documento = TextoDocumento.De(await c.Gerente.Obter<Application.Impressao.DocumentoImpressao>(url));
+        Assert.Contains("Mensal Dez", documento);
+        Assert.Contains($"{arroz.Codigo} | Frango inteiro | 50 kg | 48 kg | -2 | 62,50 | 3 000,00 | -125,00", documento.Replace('\u00a0', ' ').Replace('\u202f', ' '));
+        Assert.DoesNotContain("PROVISÓRIO", documento);
+        // Nos talões, duas linhas por artigo em vez das oito colunas do A4 (que sairiam cortadas).
+        var linhas = (await c.Gerente.Obter<Application.Impressao.DocumentoImpressao>(url)).Linhas;
+        Assert.All(linhas.Where(x => x.Celulas?.Count > 2), x => Assert.True(x.SoA4));
+        Assert.Contains(linhas, x => x.SoTalao && x.Celulas is { Count: 2 } && x.Celulas[0] == "48 kg × 62,50 · dif. -2" && x.Celulas[1] == "-125,00");
+        await c.Gerente.GetAsync("/api/relatorios/documento?tipo=Inventario").Esperar(HttpStatusCode.UnprocessableEntity);
+        await (await app.ClienteComPermissoesAsync(Permissoes.PosUsar)).GetAsync(url).Esperar(HttpStatusCode.Forbidden);
+
+        // Inventário de antes destes campos: sem título nem custo guardado, mostra-se sem valores.
+        await using (var db = app.CriarContexto())
+        {
+            await db.Inventarios.Where(i => i.Id == inv.Id).ExecuteUpdateAsync(s => s.SetProperty(i => i.Titulo, (string?)null));
+            await db.InventarioLinhas.Where(l => l.InventarioId == inv.Id).ExecuteUpdateAsync(s => s.SetProperty(l => l.CustoUnitario, (decimal?)null));
+        }
+        Assert.Null((await c.Gerente.Obter<InventarioDto>($"/api/stock/inventarios/{inv.Id}")).Totais);
+        Assert.Null((await c.Gerente.Obter<List<InventarioResumo>>("/api/stock/inventarios")).Single(i => i.Id == inv.Id).ValorContado);
+        Assert.Contains("anterior à valorização", TextoDocumento.De(await c.Gerente.Obter<Application.Impressao.DocumentoImpressao>(url)));
+    }
+
+    [Fact]
+    public async Task Inventario_aberto_sem_titulo_nao_se_confirma()
+    {
+        var c = await PrepararAsync();
+        var artigo = await CriarArtigoAsync(c);
+        var armazem = await (await c.Gerente.Post("/api/stock/armazens", new GuardarArmazem(Unico("Arm ", 14))).Esperar(HttpStatusCode.OK)).Ler<ArmazemDto>();
+        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Vazio: true, Titulo: "X")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/linhas", new AcrescentarLinhaInventario(artigo.Id, 5, inv.RowVersion)).Esperar(HttpStatusCode.OK);
+        // Aberto antes da actualização: ainda não tem título.
+        await using (var db = app.CriarContexto())
+            await db.Inventarios.Where(i => i.Id == inv.Id).ExecuteUpdateAsync(s => s.SetProperty(i => i.Titulo, (string?)null));
+        inv = await c.Gerente.Obter<InventarioDto>($"/api/stock/inventarios/{inv.Id}");
+        await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/confirmar", new ComVersaoSimples(inv.RowVersion)).Esperar(HttpStatusCode.UnprocessableEntity);
+        inv = await (await c.Gerente.Put($"/api/stock/inventarios/{inv.Id}/contagem", new GuardarContagem([], null, inv.RowVersion, "Agora com título")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        await c.Gerente.Post($"/api/stock/inventarios/{inv.Id}/confirmar", new ComVersaoSimples(inv.RowVersion)).Esperar(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -305,7 +402,7 @@ public class StockComprasTests(AplicacaoTeste app)
         // Armazém próprio, para não interferir com inventários de outros testes no armazém principal.
         var armazem = await (await c.Gerente.Post("/api/stock/armazens", new GuardarArmazem(Unico("Arm ", 14))).Esperar(HttpStatusCode.OK)).Ler<ArmazemDto>();
         await c.Gerente.Post("/api/stock/ajustes", new AjustarStock(artigo.Id, armazem.Id, TipoMovimentoStock.Ajuste, 7.5m, "Inicial")).Esperar(HttpStatusCode.OK);
-        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Titulo: "Contagem de teste")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
 
         var url = $"/api/relatorios/documento?tipo=FolhaContagem&inventarioId={inv.Id}";
         var cega = TextoDocumento.De(await c.Gerente.Obter<Application.Impressao.DocumentoImpressao>(url));
@@ -342,7 +439,7 @@ public class StockComprasTests(AplicacaoTeste app)
         var armazem = await (await c.Gerente.Post("/api/stock/armazens", new GuardarArmazem(Unico("Arm ", 14))).Esperar(HttpStatusCode.OK)).Ler<ArmazemDto>();
         foreach (var a in new[] { laranja, agua, frango })
             await c.Gerente.Post("/api/stock/ajustes", new AjustarStock(a.Id, armazem.Id, TipoMovimentoStock.Ajuste, 3, "Inicial")).Esperar(HttpStatusCode.OK);
-        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null)).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
+        var inv = await (await c.Gerente.Post("/api/stock/inventarios", new NovoInventario(armazem.Id, null, Titulo: "Contagem de teste")).Esperar(HttpStatusCode.OK)).Ler<InventarioDto>();
         var detalhe = await c.Gerente.Obter<InventarioDto>($"/api/stock/inventarios/{inv.Id}");
         var linhaLaranja = Assert.Single(detalhe.Linhas, l => l.ArtigoId == laranja.Id);
         Assert.Equal(bebidas.Nome, linhaLaranja.Categoria);
