@@ -77,6 +77,7 @@ public static class DependencyInjection
         services.AddSingleton<IGeradorPdf, GeradorPdf>();
         services.AddSingleton<Application.Catalogo.INavegadorPdf, NavegadorPdfEdge>();
         services.AddSingleton<Application.Catalogo.ILeitorFolhaExcel, Importacao.LeitorFolhaExcel>();
+        services.AddSingleton<Application.Catalogo.IEscritorModeloImportacao, Importacao.EscritorModeloImportacao>();
         services.AddSingleton<FilaImpressao>();
         services.AddSingleton<IFilaImpressao>(sp => sp.GetRequiredService<FilaImpressao>());
         services.AddHostedService(sp => sp.GetRequiredService<FilaImpressao>());

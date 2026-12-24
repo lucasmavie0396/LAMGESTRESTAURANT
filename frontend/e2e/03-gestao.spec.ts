@@ -132,22 +132,26 @@ test('importar produtos do Excel: erros linha a linha, correcção e produto no 
   test.setTimeout(180_000)
   await entrar(page)
   await expect(page.getByText('Ligado ao servidor')).toBeVisible()
-  const modelo = await page.request.get('/modelos/Modelo-Importacao-Produtos.xlsx')
-  expect(modelo.ok()).toBeTruthy()
 
   const titulos = ['Código', 'Código de barras', 'Nome', 'Descrição', 'Categoria', 'Subcategoria', 'Tipo', 'Preço de venda (MT)', 'Custo (MT)', 'Taxa de imposto', 'Vai à cozinha', 'Disponível', 'Controla stock', 'Stock inicial', 'Stock mínimo']
-  const ficheiro = (nome: string, tipo: string) => ({
+  const ficheiro = (nome: string, tipo: string, aMais: string[] = []) => ({
     name: nome,
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: Buffer.from(gerarXlsx(titulos, [['IMP-E2E', null, 'Sumo importado', null, 'Importados E2E', null, tipo, 75.5, 30, 'IVA 16%', 'Não', 'Sim', 'Sim', 12, 2]], 'Produtos')),
+    buffer: Buffer.from(gerarXlsx([...titulos, ...aMais], [['IMP-E2E', null, 'Sumo importado', null, 'Importados E2E', null, tipo, 75.5, 30, 'IVA 16%', 'Não', 'Sim', 'Sim', 12, 2]], 'Produtos')),
   })
 
   await page.goto('/produtos')
   await page.getByRole('button', { name: 'Importar Excel' }).click()
   const dialogo = page.getByRole('dialog')
-  await expect(dialogo.getByRole('link', { name: 'Descarregar modelo' })).toHaveAttribute('href', '/modelos/Modelo-Importacao-Produtos.xlsx')
+  const descarga = page.waitForEvent('download')
+  await dialogo.getByRole('link', { name: 'Descarregar modelo' }).click()
+  const modelo = await descarga
+  expect(modelo.suggestedFilename()).toBe('Modelo-Importacao-Produtos.xlsx')
+  await dialogo.getByLabel('Ficheiro Excel dos produtos').setInputFiles((await modelo.path())!) // vazio, mas o sistema lê-o
+  await expect(dialogo.getByText(/O ficheiro não tem produtos/)).toBeVisible({ timeout: 60_000 })
 
-  await dialogo.getByLabel('Ficheiro Excel dos produtos').setInputFiles(ficheiro('com-erro.xlsx', 'Cozinha'))
+  await dialogo.getByLabel('Ficheiro Excel dos produtos').setInputFiles(ficheiro('com-erro.xlsx', 'Cozinha', ['Preço Esplanda (MT)']))
+  await expect(dialogo.getByRole('listitem').filter({ hasText: 'Preço Esplanda (MT)' })).toBeVisible({ timeout: 60_000 })
   await expect(dialogo.getByText('1 de 1 linha(s) com erros')).toBeVisible({ timeout: 60_000 })
   await expect(dialogo.getByText('O tipo tem de ser Restaurante, Bar ou Outro.')).toBeVisible()
   await expect(dialogo.getByRole('button', { name: /^Importar/ })).toBeDisabled()

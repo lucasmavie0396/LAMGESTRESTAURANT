@@ -663,6 +663,7 @@
   "Todo o estabelecimento está reservado nesse horário ({0}).": "The whole venue is reserved at that time ({0}).",
   "{0} não movimenta o caixa.": "{0} does not move the cash register.",
   "Uma despesa não se paga com {0}.": "An expense cannot be paid with {0}.",
-  "Não se reembolsa com {0}: escolha outro método.": "Refunds cannot be made with {0}: choose another method."
+  "Não se reembolsa com {0}: escolha outro método.": "Refunds cannot be made with {0}: choose another method.",
+  "Código na balança repetido no ficheiro (linha {0}).": "Scale code repeated in the file (row {0})."
  }
 }

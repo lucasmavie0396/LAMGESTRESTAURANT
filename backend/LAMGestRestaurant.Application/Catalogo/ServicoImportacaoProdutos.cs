@@ -11,16 +11,19 @@ namespace LAMGestRestaurant.Application.Catalogo;
 /// <summary>Uma linha de dados da folha (número da linha no Excel e valor de cada coluna, como texto; números com ponto decimal).</summary>
 public sealed record LinhaFolha(int Numero, IReadOnlyDictionary<string, string> Valores);
 
+/// <summary>Folha lida. <paramref name="ColunasIgnoradas"/>: títulos que não são de nenhuma coluna conhecida (ou repetidos), com o que tiverem por baixo por ler.</summary>
+public sealed record FolhaLida(IReadOnlyList<LinhaFolha> Linhas, IReadOnlyList<string> ColunasIgnoradas);
+
 /// <summary>Leitura de uma folha de um ficheiro Excel (.xlsx).</summary>
 public interface ILeitorFolhaExcel
 {
     /// <summary>Linhas com dados. Ficheiro inválido, folha ou títulos em falta, ou linhas a mais: <see cref="RegraNegocioException"/>.</summary>
-    IReadOnlyList<LinhaFolha> Ler(Stream ficheiro, string folha, IReadOnlyList<string> titulos, IReadOnlyList<string> titulosOpcionais, int maximoLinhas);
+    FolhaLida Ler(Stream ficheiro, string folha, IReadOnlyList<string> titulos, IReadOnlyList<string> titulosOpcionais, int maximoLinhas);
 }
 
 public sealed record LinhaImportacao(int Linha, string Codigo, string Nome, string Categoria, string? Subcategoria, decimal? PrecoVenda, decimal? StockInicial, IReadOnlyList<string> Erros);
 
-public sealed record AnaliseImportacao(int Total, int ComErros, IReadOnlyList<string> CategoriasNovas, IReadOnlyList<LinhaImportacao> Linhas);
+public sealed record AnaliseImportacao(int Total, int ComErros, IReadOnlyList<string> CategoriasNovas, IReadOnlyList<LinhaImportacao> Linhas, IReadOnlyList<string> ColunasIgnoradas);
 
 public sealed record ResultadoImportacao(int Importados, IReadOnlyList<string> CategoriasCriadas);
 
@@ -29,23 +32,24 @@ public sealed record ResultadoImportacao(int Importados, IReadOnlyList<string> C
 /// houver nenhum, tudo numa transacção (ou entram todos os produtos, ou nenhum). Cada produto é criado pelo mesmo caminho do
 /// cadastro manual (artigo de stock, ficha técnica, stock inicial e auditoria). As categorias em falta são criadas.
 /// </summary>
-public sealed partial class ServicoImportacaoProdutos(IAppDbContext db, ServicoCatalogo catalogo, ILeitorFolhaExcel leitor, IUtilizadorActual actual, IAuditoria auditoria)
+public sealed partial class ServicoImportacaoProdutos(IAppDbContext db, ServicoCatalogo catalogo, ILeitorFolhaExcel leitor, IEscritorModeloImportacao escritor, IUtilizadorActual actual, IAuditoria auditoria)
 {
     public const long BytesMaximos = 10 * 1024 * 1024;
     public const int LinhasMaximas = 2000;
     private const string Folha = "Produtos";
-    private const decimal MaximoValor = 999_999_999m, MaximoQuantidade = 99_999_999m;
+    private const decimal MaximoValor = 999_999_999m, MaximoQuantidade = 99_999_999m, MaximoBalanca = 999_999m;
 
     private const string TCodigo = "Código", TBarras = "Código de barras", TNome = "Nome", TDescricao = "Descrição", TCategoria = "Categoria",
         TSubcategoria = "Subcategoria", TTipo = "Tipo", TPreco = "Preço de venda (MT)", TCusto = "Custo (MT)", TTaxa = "Taxa de imposto",
         TCozinha = "Vai à cozinha", TDisponivel = "Disponível", TControla = "Controla stock", TStock = "Stock inicial", TMinimo = "Stock mínimo",
-        TUnidade = "Unidade", TArmazem = "Armazém", TPedeQuantidade = "Pede quantidade", TImpressora = "Impressora dos pedidos";
+        TUnidade = "Unidade", TArmazem = "Armazém", TPedeQuantidade = "Pede quantidade", TImpressora = "Impressora dos pedidos",
+        TPedePreco = "Pede preço", TBalanca = "Código na balança";
 
     /// <summary>Na coluna do código de barras, gera um EAN-13 interno (como o botão «Gerar» do formulário).</summary>
     public const string GerarBarras = "GERAR";
 
     private static readonly string[] Titulos = [TCodigo, TBarras, TNome, TDescricao, TCategoria, TSubcategoria, TTipo, TPreco, TCusto, TTaxa, TCozinha, TDisponivel, TControla, TStock, TMinimo];
-    private static readonly string[] Opcionais = [TUnidade, TArmazem, TPedeQuantidade, TImpressora];
+    private static readonly string[] Opcionais = [TUnidade, TArmazem, TPedeQuantidade, TPedePreco, TBalanca, TImpressora];
 
     [GeneratedRegex("^[A-Za-z0-9._-]+$")] private static partial Regex RegexCodigo();
     [GeneratedRegex("^[0-9A-Za-z-]*$")] private static partial Regex RegexBarras();
@@ -56,13 +60,13 @@ public sealed partial class ServicoImportacaoProdutos(IAppDbContext db, ServicoC
 
     public async Task<AnaliseImportacao> AnalisarAsync(Stream ficheiro, CancellationToken ct)
     {
-        var (linhas, novas) = await ValidarAsync(ficheiro, ct);
-        return new AnaliseImportacao(linhas.Count, linhas.Count(l => l.Vista.Erros.Count > 0), novas, [.. linhas.Select(l => l.Vista)]);
+        var (linhas, novas, ignoradas) = await ValidarAsync(ficheiro, ct);
+        return new AnaliseImportacao(linhas.Count, linhas.Count(l => l.Vista.Erros.Count > 0), novas, [.. linhas.Select(l => l.Vista)], ignoradas);
     }
 
     public async Task<ResultadoImportacao> ImportarAsync(Stream ficheiro, CancellationToken ct)
     {
-        var (linhas, novas) = await ValidarAsync(ficheiro, ct);
+        var (linhas, novas, _) = await ValidarAsync(ficheiro, ct);
         if (linhas.Count == 0)
             throw new RegraNegocioException("O ficheiro não tem produtos: preencha a folha «Produtos» a partir da linha 2.");
         if (linhas.Count(l => l.Dados is null) is var comErros and > 0)
@@ -113,14 +117,15 @@ public sealed partial class ServicoImportacaoProdutos(IAppDbContext db, ServicoC
         return new ResultadoImportacao(produtos.Count, novas);
     }
 
-    private async Task<(IReadOnlyList<Analisada> Linhas, IReadOnlyList<string> CategoriasNovas)> ValidarAsync(Stream ficheiro, CancellationToken ct)
+    private async Task<(IReadOnlyList<Analisada> Linhas, IReadOnlyList<string> CategoriasNovas, IReadOnlyList<string> ColunasIgnoradas)> ValidarAsync(Stream ficheiro, CancellationToken ct)
     {
         // Colunas opcionais «Preço <tabela> (MT)», uma por tabela de preço activa (vazio = preço normal).
         var tabelasPreco = await db.TabelasPreco.AsNoTracking().Where(t => t.Activo).Select(t => new { t.Id, t.Nome }).ToListAsync(ct);
-        var folha = leitor.Ler(ficheiro, Folha, Titulos, [.. Opcionais, .. tabelasPreco.Select(t => TituloTabela(t.Nome))], LinhasMaximas);
+        var (folha, ignoradas) = leitor.Ler(ficheiro, Folha, Titulos, [.. Opcionais, .. tabelasPreco.Select(t => TituloTabela(t.Nome))], LinhasMaximas);
 
         var codigos = (await db.Produtos.AsNoTracking().Select(p => p.Codigo).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var barras = (await db.Produtos.AsNoTracking().Where(p => p.CodigoBarras != null).Select(p => p.CodigoBarras!).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var balancas = (await db.Produtos.AsNoTracking().Where(p => p.CodigoBalanca != null).Select(p => p.CodigoBalanca!.Value).ToListAsync(ct)).ToHashSet();
         var taxas = await db.TaxasImposto.AsNoTracking().Select(t => new { t.Id, t.Nome, t.Activo }).ToListAsync(ct);
         var categorias = await db.Categorias.AsNoTracking().Select(c => new CategoriaExistente(c.Id, c.Nome, c.CategoriaPaiId, c.Activo)).ToListAsync(ct);
         var unidades = await db.UnidadesMedida.AsNoTracking().Where(u => u.Activo).Select(u => new { u.Id, u.Codigo, u.Nome }).ToListAsync(ct);
@@ -132,6 +137,7 @@ public sealed partial class ServicoImportacaoProdutos(IAppDbContext db, ServicoC
 
         var codigosFicheiro = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var barrasFicheiro = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var balancasFicheiro = new Dictionary<int, int>();
         var novas = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var resultado = new List<Analisada>(folha.Count);
 
@@ -205,6 +211,17 @@ public sealed partial class ServicoImportacaoProdutos(IAppDbContext db, ServicoC
             var controla = SimNao(V(TControla), TControla, erros);
             var pedeQuantidade = V(TPedeQuantidade).Length > 0 && SimNao(V(TPedeQuantidade), TPedeQuantidade, erros);
 
+            var pedePreco = V(TPedePreco).Length > 0 && SimNao(V(TPedePreco), TPedePreco, erros);
+            int? codigoBalanca = null;
+            if (V(TBalanca) is { Length: > 0 } balanca)
+            {
+                if (!int.TryParse(balanca, NumberStyles.None, CultureInfo.InvariantCulture, out var plu) || plu < 1 || plu > MaximoBalanca)
+                    erros.Add("O código na balança é um número de 1 a 999999.");
+                else if (balancas.Contains(plu)) erros.Add($"Já existe um produto com o código na balança {plu}.");
+                else if (!balancasFicheiro.TryAdd(plu, linha.Numero)) erros.Add($"Código na balança repetido no ficheiro (linha {balancasFicheiro[plu]}).");
+                else codigoBalanca = plu;
+            }
+
             int? unidadeId = null;
             var nomeUnidade = V(TUnidade);
             if (nomeUnidade.Length > 0)
@@ -241,18 +258,18 @@ public sealed partial class ServicoImportacaoProdutos(IAppDbContext db, ServicoC
                     new GuardarProduto(codigo, codigoBarras.Length > 0 ? codigoBarras : null, nome, descricao.Length > 0 ? descricao : null, 0, tipo!.Value, preco!.Value, custo ?? 0,
                         taxaId, null, cozinha, disponivel, null, impressoraId,
                         temStock ? new StockInicialProduto(decimal.Round(stock ?? 0, 3, MidpointRounding.AwayFromZero), custo ?? 0, decimal.Round(minimo ?? 0, 3, MidpointRounding.AwayFromZero), null) : null,
-                        controla, unidadeId, armazemId, pedeQuantidade, Precos: precosTabela.Count > 0 ? precosTabela : null),
+                        controla, unidadeId, armazemId, pedeQuantidade, codigoBalanca, precosTabela.Count > 0 ? precosTabela : null, PedePreco: pedePreco),
                     categoria, subcategoria.Length > 0 ? subcategoria : null, gerarBarras);
             }
             resultado.Add(new Analisada(new LinhaImportacao(linha.Numero, codigo, nome, categoria, subcategoria.Length > 0 ? subcategoria : null, preco, stock, erros), dados));
         }
-        return (resultado, [.. novas]);
+        return (resultado, [.. novas], ignoradas);
     }
 
-    /// <summary>Número da folha: ponto ou vírgula decimal, nunca separadores de milhares (nem a cultura do servidor).</summary>
     /// <summary>Título da coluna do preço numa tabela de preço (modelo Excel e exportação).</summary>
     public static string TituloTabela(string tabela) => $"Preço {tabela} (MT)";
 
+    /// <summary>Número da folha: ponto ou vírgula decimal, nunca separadores de milhares (nem a cultura do servidor).</summary>
     private static decimal? Numero(string texto, string nome, decimal maximo, List<string> erros, bool obrigatorio = false)
     {
         if (texto.Length == 0)

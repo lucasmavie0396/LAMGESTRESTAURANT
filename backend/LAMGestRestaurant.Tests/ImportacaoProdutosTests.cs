@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
 using LAMGestRestaurant.Application.Catalogo;
 using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Application.Seguranca;
@@ -11,7 +14,7 @@ using static LAMGestRestaurant.Tests.Infraestrutura.ExtensoesHttp;
 
 namespace LAMGestRestaurant.Tests;
 
-/// <summary>Importação de produtos, sempre com o modelo publicado em frontend/public/modelos (preenchido em memória).</summary>
+/// <summary>Importação de produtos: o modelo gerado pelo sistema e o modelo antigo (Modelos/), que os clientes já têm preenchido.</summary>
 [Collection(ColeccaoBaseDados.Nome)]
 public class ImportacaoProdutosTests(AplicacaoTeste app)
 {
@@ -21,7 +24,7 @@ public class ImportacaoProdutosTests(AplicacaoTeste app)
     {
         for (var pasta = new DirectoryInfo(AppContext.BaseDirectory); pasta is not null; pasta = pasta.Parent)
         {
-            var ficheiro = Path.Combine(pasta.FullName, "frontend", "public", "modelos", "Modelo-Importacao-Produtos.xlsx");
+            var ficheiro = Path.Combine(pasta.FullName, "LAMGestRestaurant.Tests", "Modelos", "Modelo-Importacao-Produtos-antigo.xlsx");
             if (File.Exists(ficheiro))
                 return ficheiro;
         }
@@ -51,6 +54,89 @@ public class ImportacaoProdutosTests(AplicacaoTeste app)
         var conteudo = new ByteArrayContent(dados);
         conteudo.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         return new MultipartFormDataContent { { conteudo, "ficheiro", "produtos.xlsx" } };
+    }
+
+    private static async Task<XLWorkbook> ModeloGeradoAsync(HttpClient c)
+    {
+        var resposta = await c.GetAsync("/api/produtos/importacao/modelo").Esperar(HttpStatusCode.OK);
+        var dados = await resposta.Content.ReadAsByteArrayAsync();
+        // O Excel recusa (ou «repara») um ficheiro fora do formato, mesmo que o ClosedXML o leia.
+        using (var documento = SpreadsheetDocument.Open(new MemoryStream(dados), false))
+            Assert.Empty(new OpenXmlValidator(FileFormatVersions.Office2013).Validate(documento).Select(e => $"{e.Path?.XPath}: {e.Description}"));
+        if (Environment.GetEnvironmentVariable("MODELO_IMPORTACAO_COPIA") is { Length: > 0 } copia)
+            await File.WriteAllBytesAsync(copia, dados);
+        return new XLWorkbook(new MemoryStream(dados));
+    }
+
+    /// <summary>O modelo gerado com linhas preenchidas pelo título da coluna.</summary>
+    private static MultipartFormDataContent Preencher(XLWorkbook livro, params (string Titulo, object Valor)[][] linhas)
+    {
+        var folha = livro.Worksheet("Produtos");
+        var colunas = folha.Row(1).CellsUsed().ToDictionary(x => x.GetText(), x => x.Address.ColumnNumber);
+        for (var l = 0; l < linhas.Length; l++)
+            foreach (var (titulo, valor) in linhas[l])
+                folha.Cell(l + 2, colunas[titulo]).SetValue(XLCellValue.FromObject(valor));
+        using var m = new MemoryStream();
+        livro.SaveAs(m);
+        return Ficheiro(m.ToArray());
+    }
+
+    [Fact]
+    public async Task Modelo_gerado_traz_os_dados_do_sistema_e_importa_preco_livre_balanca_e_tabelas()
+    {
+        var (admin, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
+        var tabela = await (await admin.Post("/api/tabelas-preco", new { nome = Unico("Esplanada ", 40), descricao = (string?)null }).Esperar(HttpStatusCode.OK)).Ler<TabelaPrecoDto>();
+        try
+        {
+            var coluna = $"Preço {tabela.Nome} (MT)";
+            using var livro = await ModeloGeradoAsync(admin);
+            Assert.Equal(["Produtos", "Instruções", "Exemplos", "Listas"], livro.Worksheets.Select(w => w.Name));
+            var titulos = livro.Worksheet("Produtos").Row(1).CellsUsed().Select(x => x.GetText()).ToList();
+            foreach (var esperado in new[] { coluna, "Pede preço", "Código na balança", "Impressora dos pedidos" })
+                Assert.Contains(esperado, titulos);
+            var listas = livro.Worksheet("Listas").CellsUsed().Select(x => x.GetText()).ToList();
+            foreach (var esperado in new[] { "IVA 16%", "kg", "Sim", "Restaurante" })
+                Assert.Contains(esperado, listas);
+            var plu = Random.Shared.Next(100_000, 999_999);
+
+            // Os exemplos do próprio modelo são linhas válidas (com outro código na balança: o do exemplo pode já existir).
+            var exemplos = livro.Worksheet("Exemplos");
+            var folha = livro.Worksheet("Produtos");
+            for (var l = 2; l <= 5; l++)
+                for (var n = 1; n <= titulos.Count; n++)
+                    folha.Cell(l, n).SetValue(titulos[n - 1] == "Código na balança" && !exemplos.Cell(l, n).IsEmpty() ? plu : exemplos.Cell(l, n).Value);
+            var analise = await (await admin.PostAsync(Analisar, Preencher(livro)).Esperar(HttpStatusCode.OK)).Ler<AnaliseImportacao>();
+            Assert.Equal((4, 0, 0), (analise.Total, analise.ComErros, analise.ColunasIgnoradas.Count));
+
+            var codigo = Cod();
+            using var novo = await ModeloGeradoAsync(admin);
+            (string, object)[] Com(string cod, object balanca) => [("Código", cod), ("Nome", "Carne importada"), ("Categoria", "Importados"), ("Tipo", "Outro"), ("Preço de venda (MT)", 620.5),
+                (coluna, 700), ("Unidade", "kg"), ("Pede quantidade", "Sim"), ("Pede preço", "Sim"), ("Código na balança", balanca)];
+            await admin.PostAsync(Importar, Preencher(novo, Com(codigo, plu))).Esperar(HttpStatusCode.OK);
+            var p = (await ProdutoAsync(admin, codigo))!;
+            Assert.Equal((620.5m, "kg", true, true, plu), (p.PrecoVenda, p.Unidade, p.PedeQuantidade, p.PedePreco, p.CodigoBalanca!.Value));
+            await using (var db = app.CriarContexto())
+                Assert.Equal(700m, await db.PrecosProdutos.Where(x => x.ProdutoId == p.Id && x.TabelaPrecoId == tabela.Id).Select(x => x.Preco).SingleAsync());
+
+            // Balança: já usada, repetida no ficheiro e fora dos limites. Título desconhecido: avisa quais as colunas que não lê.
+            using var errado = await ModeloGeradoAsync(admin);
+            errado.Worksheet("Produtos").Cell(1, titulos.Count + 1).SetValue("Preço Esplanda (MT)");
+            var livre = plu == 999_998 ? 999_997 : 999_998;
+            var erros = await (await admin.PostAsync(Analisar, Preencher(errado, Com(Cod(), plu), Com(Cod(), livre), Com(Cod(), livre), Com(Cod(), 1_000_000), Com(Cod(), 1.5)))
+                .Esperar(HttpStatusCode.OK)).Ler<AnaliseImportacao>();
+            Assert.Equal(["Preço Esplanda (MT)"], erros.ColunasIgnoradas);
+            string Erro(int linha) => Assert.Single(erros.Linhas.Single(x => x.Linha == linha).Erros);
+            Assert.Contains($"código na balança {plu}", Erro(2));
+            Assert.Empty(erros.Linhas.Single(x => x.Linha == 3).Erros);
+            Assert.Contains("repetido no ficheiro (linha 3)", Erro(4));
+            Assert.Contains("1 a 999999", Erro(5));
+            Assert.Contains("1 a 999999", Erro(6));
+        }
+        finally
+        {
+            await using var db = app.CriarContexto();
+            await db.TabelasPreco.Where(t => t.Id == tabela.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.Activo, false));
+        }
     }
 
     private static object?[] Linha(string codigo, string nome = "Produto", object? preco = null, string? barras = null, string categoria = "Importados", string tipo = "Bar") =>
@@ -201,6 +287,7 @@ public class ImportacaoProdutosTests(AplicacaoTeste app)
     public async Task Exige_permissoes_e_recusa_ficheiros_invalidos()
     {
         var (garcom, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Garcom);
+        await garcom.GetAsync("/api/produtos/importacao/modelo").Esperar(HttpStatusCode.Forbidden);
         Assert.Equal(HttpStatusCode.Forbidden, (await garcom.PostAsync(Importar, Modelo(Linha(Cod())))).StatusCode);
 
         // Quem gere produtos mas não ajusta stock não lança stock inicial.

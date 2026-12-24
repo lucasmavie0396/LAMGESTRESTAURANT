@@ -154,7 +154,6 @@
   "Preço livre: o POS pede o preço (o da ficha fica como sugestão). Só quem tem a permissão «Indicar o preço ao lançar produtos de preço livre»; cada preço indicado fica na auditoria.": "Open price: the POS asks for the price (the product price is the suggestion). Only users with the permission «Enter the price of open-price products»; every price entered is audited.",
   "Preços diferentes para alguns produtos: associe a tabela a uma zona (Mesas → Gerir mesas e zonas) e as mesas dessa zona vendem com ela, ou escolha-a como «Retalho» do balcão (Configurações → Documentos e POS). O preço de cada produto escreve-se na ficha do produto; sem preço na tabela, vende ao preço normal.": "Different prices for some products: link the list to an area (Tables → Manage tables and areas) and that area's tables sell with it, or choose it as the counter \"Retail\" list (Settings → Documents and POS). Each product's price is set on the product form; without a price in the list, it sells at the normal price.",
   "Preços por tabela de preço (vazio = preço normal)": "Prices per price list (empty = normal price)",
-  "Preços por tabela: acrescente ao modelo as colunas": "Prices per list: add these columns to the template",
   "Preencha o modelo e carregue-o aqui. O sistema verifica todas as linhas antes de gravar: enquanto houver erros, nada é importado. As categorias que ainda não existam são criadas.": "Fill in the template and upload it here. The system checks all lines before saving: while there are errors, nothing is imported. Categories that do not exist yet are created.",
   "Procurar imagem na internet": "Search image on the internet",
   "Procurar na internet": "Search on the internet",
@@ -195,7 +194,10 @@
   "Todos os pratos da categoria pedem estes acompanhamentos, também os criados depois. Uma categoria principal inclui as subcategorias.": "All dishes in the category ask for these sides, including those created later. A main category includes its subcategories.",
   "Usado na baixa quando o centro de produção da categoria não define armazém.": "Used for the deduction when the category's production centre does not define a warehouse.",
   "Vendido a peso: unidade kg e «Pede a quantidade». Com balança no posto, o peso vem da balança.": "Sold by weight: unit kg and «Asks for the quantity». With a scale at the station, the weight comes from the scale.",
-  "Vinhos": "Wines"
+  "Vinhos": "Wines",
+  "O modelo já traz as categorias, taxas, unidades, armazéns, impressoras e tabelas de preço deste sistema. Se mudar alguma, descarregue-o de novo; os ficheiros já preenchidos continuam a servir.": "The template already includes the categories, taxes, units, warehouses, printers and price lists of this system. If you change any, download it again; files already filled in still work.",
+  "Há colunas que não vão ser lidas": "Some columns will not be read",
+  "Corrija o título se a coluna devia contar: tem de ser igual ao do modelo (ex.: «Preço Esplanada (MT)»).": "Correct the title if the column should count: it must match the template (e.g. «Preço Esplanada (MT)»)."
  },
  "modelos": {
   "{0} demasiado alto.": "{0} too high.",

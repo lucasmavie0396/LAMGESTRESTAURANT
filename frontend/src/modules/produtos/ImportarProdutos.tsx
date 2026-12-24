@@ -4,17 +4,17 @@ import { api } from '../../api/cliente'
 import { Alerta, Etiqueta, Modal } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
-import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { AnaliseImportacaoProdutos, ResultadoImportacaoProdutos, TabelaPreco } from '../../types/api'
+import { mensagemErro } from '../../hooks/useDados'
+import type { AnaliseImportacaoProdutos, ResultadoImportacaoProdutos } from '../../types/api'
 import { formatarMoeda } from '../../utils/formatar'
 
-const MODELO = '/modelos/Modelo-Importacao-Produtos.xlsx'
+/** Gerado no servidor: traz as tabelas de preço e as listas (categorias, taxas, unidades…) deste sistema. */
+const MODELO = '/api/produtos/importacao/modelo'
 
 /** Importação de produtos: carregar o modelo Excel, rever os erros linha a linha e só então gravar (tudo ou nada). */
 export function ImportarProdutos({ aoFechar, aoImportar }: { aoFechar: () => void; aoImportar: () => void }) {
   const { podeGravar } = useLigacao()
   const avisos = useAvisos()
-  const tabelas = useDados(() => api.get<TabelaPreco[]>('/api/tabelas-preco'), [])
   const entrada = useRef<HTMLInputElement>(null)
   const [ficheiro, setFicheiro] = useState<File | null>(null)
   const [analise, setAnalise] = useState<AnaliseImportacaoProdutos | null>(null)
@@ -77,13 +77,9 @@ export function ImportarProdutos({ aoFechar, aoImportar }: { aoFechar: () => voi
           Preencha o modelo e carregue-o aqui. O sistema verifica todas as linhas antes de gravar: enquanto houver erros, nada é importado.
           As categorias que ainda não existam são criadas.
         </p>
-        {!!tabelas.dados?.length && (
-          <p className="text-sm text-slate-600">
-            Preços por tabela: acrescente ao modelo as colunas{' '}
-            {tabelas.dados.map((t) => <code key={t.id} className="mr-1 rounded bg-slate-100 px-1">Preço {t.nome} (MT)</code>)}
-            (vazio = preço normal).
-          </p>
-        )}
+        <p className="text-sm text-slate-600">
+          O modelo já traz as categorias, taxas, unidades, armazéns, impressoras e tabelas de preço deste sistema. Se mudar alguma, descarregue-o de novo; os ficheiros já preenchidos continuam a servir.
+        </p>
         <div className="flex flex-wrap gap-2">
           <a href={MODELO} download className="btn-secundario"><Download className="h-4 w-4" aria-hidden /> Descarregar modelo</a>
           <button type="button" className="btn-primario" disabled={!podeGravar || !!aProcessar} onClick={() => entrada.current?.click()}>
@@ -97,6 +93,12 @@ export function ImportarProdutos({ aoFechar, aoImportar }: { aoFechar: () => voi
         {ficheiro && <p className="flex items-center gap-2 text-sm text-slate-700"><FileSpreadsheet className="h-4 w-4 text-green-700" aria-hidden /> {ficheiro.name}</p>}
         {erro && <Alerta tipo="erro">{erro}</Alerta>}
 
+        {!!analise?.colunasIgnoradas.length && (
+          <Alerta tipo="aviso" titulo="Há colunas que não vão ser lidas">
+            <ul className="list-disc pl-5">{analise.colunasIgnoradas.map((c, i) => <li key={i} translate="no">{c}</li>)}</ul>
+            Corrija o título se a coluna devia contar: tem de ser igual ao do modelo (ex.: «Preço Esplanada (MT)»).
+          </Alerta>
+        )}
         {analise && analise.total === 0 && <Alerta tipo="aviso">O ficheiro não tem produtos: preencha a folha «Produtos» a partir da linha 2.</Alerta>}
         {analise && analise.total > 0 && (
           <>

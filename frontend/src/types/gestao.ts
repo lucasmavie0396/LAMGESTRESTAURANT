@@ -101,7 +101,7 @@ export interface LinhaImportacaoProduto {
   stockInicial: number | null
   erros: string[]
 }
-export interface AnaliseImportacaoProdutos { total: number; comErros: number; categoriasNovas: string[]; linhas: LinhaImportacaoProduto[] }
+export interface AnaliseImportacaoProdutos { total: number; comErros: number; categoriasNovas: string[]; linhas: LinhaImportacaoProduto[]; colunasIgnoradas: string[] }
 export interface ResultadoImportacaoProdutos { importados: number; categoriasCriadas: string[] }
 
 /** `mostrarStock`: stock nos botões dos produtos. `sugestoes`: comentários rápidos dos produtos. `enviarAoSair`: enviar o que está por enviar ao sair do pedido.

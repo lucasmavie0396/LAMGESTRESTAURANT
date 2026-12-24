@@ -76,6 +76,13 @@ public class ProdutosController(ServicoCatalogo servico) : ControllerBase
     [ExigePermissao(Permissoes.ProdutosGerir)]
     public async Task<object> GerarCodigoBarras(CancellationToken ct) => new { codigoBarras = await servico.GerarCodigoBarrasAsync(ct) };
 
+    /// <summary>Modelo Excel para importar produtos, com as tabelas de preço e as listas deste sistema.</summary>
+    [HttpGet("importacao/modelo")]
+    [ExigePermissao(Permissoes.ProdutosGerir)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<FileContentResult> ModeloImportacao([FromServices] ServicoImportacaoProdutos importacao, CancellationToken ct) =>
+        File(await importacao.ModeloAsync(ct), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Modelo-Importacao-Produtos.xlsx");
+
     /// <summary>Verifica o modelo Excel linha a linha, sem gravar nada.</summary>
     [HttpPost("importacao/analisar")]
     [ExigePermissao(Permissoes.ProdutosGerir)]

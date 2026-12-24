@@ -265,7 +265,7 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Testes: 198 xUnit (1 novo: parcial mantém, total finaliza, Take Away pronto; 2 ajustados à regra nova)
 
 ## Importação de produtos por Excel
-- [x] Modelo `frontend/public/modelos/Modelo-Importacao-Produtos.xlsx` (folhas Produtos, Instruções e Exemplos; listas e validações), descarregável no próprio ecrã
+- [x] Modelo `Modelo-Importacao-Produtos.xlsx` (hoje gerado pelo servidor) (folhas Produtos, Instruções e Exemplos; listas e validações), descarregável no próprio ecrã
 - [x] Produtos → Importar Excel: analisa o ficheiro e mostra os erros linha a linha sem gravar; só importa quando não há erros, tudo numa transacção (entram todos ou nenhum); até 2000 produtos por ficheiro (mil demoram cerca de 30 s)
 - [x] Cada produto segue o caminho do cadastro manual (artigo, ficha técnica, stock inicial, auditoria); categorias e subcategorias em falta são criadas; códigos que já existam são recusados (reimportar não duplica nem actualiza)
 - [x] Permissões: produtos.gerir para importar; stock.ajustar para lançar stock inicial
@@ -1193,3 +1193,11 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Migração `ReservasZonaSinal` (só acrescenta cinco colunas e uma tabela); as reservas existentes ficam como de mesa
 - [x] Testes: `ReservasZonaSinalTests`, `FormReserva.test.tsx`, `ModalPagamento.test.tsx` e E2E `08-reservas.spec.ts`; traduções inglesas
 - [ ] Confirmar com o contabilista se o sinal obriga a emitir factura com IVA quando é recebido
+
+## Modelo Excel de importação de produtos gerado pelo sistema (24/12/2026)
+- [x] «Descarregar modelo» gera o ficheiro no servidor (`GET /api/produtos/importacao/modelo`): uma coluna por tabela de preço activa e listas com as categorias, taxas, unidades, armazéns e impressoras do cliente; 2000 linhas; instruções e exemplos actualizados
+- [x] Colunas novas «Pede preço» e «Código na balança» (1 a 999999, sem repetir no sistema nem no ficheiro)
+- [x] A análise avisa quais as colunas que não reconhece (ex.: título de tabela de preço mal escrito); antes eram ignoradas sem aviso
+- [x] Os ficheiros feitos com o modelo antigo continuam a servir (o modelo antigo ficou em `LAMGestRestaurant.Tests/Modelos` para os testes). Sem migração
+- [x] Testes: `ImportacaoProdutosTests` (com o validador do formato Office) e E2E em `03-gestao.spec.ts`; traduções inglesas
+- [ ] Abrir o modelo no Excel (este computador não o tem)
