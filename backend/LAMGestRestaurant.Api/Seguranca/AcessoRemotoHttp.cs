@@ -24,7 +24,7 @@ public static class AcessoRemotoHttp
     ];
 
     /// <summary>Pedidos que não são GET mas não gravam nada do negócio: continuam possíveis em «só consulta».</summary>
-    private static readonly PathString[] ConsultasPorPost = ["/api/auth", "/api/menus/pre-visualizar", "/api/sistema/erros-cliente"];
+    private static readonly PathString[] ConsultasPorPost = ["/api/auth", "/api/menus/pre-visualizar", "/api/impressao/pdf", "/api/sistema/erros-cliente"];
 
     public static bool Bloqueado(PathString caminho) => SoNoRestaurante.Any(p => caminho.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
 

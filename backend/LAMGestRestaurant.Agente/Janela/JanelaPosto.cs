@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
+using LAMGestRestaurant.Application.Impressao;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -234,12 +235,39 @@ internal sealed class JanelaPosto : Form
         var definicoes = ambiente.CreatePrintSettings();
         definicoes.ShouldPrintHeaderAndFooter = false;
         definicoes.ShouldPrintBackgrounds = true;
+        definicoes.PageWidth = OpcoesJanela.LarguraPagina(larguraMm);
+        definicoes.PageHeight = 297 / 25.4;
         var margem = OpcoesJanela.Margem(larguraMm);
         definicoes.MarginTop = definicoes.MarginBottom = definicoes.MarginLeft = definicoes.MarginRight = margem;
+        if (ImpressoraVirtual.GravaEmFicheiro(new System.Drawing.Printing.PrinterSettings().PrinterName))
+            return await GravarPdfAsync(w, definicoes);
         var estado = await w.PrintAsync(definicoes);
         if (estado != CoreWebView2PrintStatus.Succeeded)
             Program.Registar($"Impressão directa: {estado}");
         return estado;
+    }
+
+    /// <summary>
+    /// A impressora predefinida é a XPS ou a «Print to PDF»: em vez de um OXPS, grava um PDF em Documentos\LAMGest e abre-o.
+    /// </summary>
+    private static async Task<CoreWebView2PrintStatus> GravarPdfAsync(CoreWebView2 w, CoreWebView2PrintSettings definicoes)
+    {
+        var ficheiro = OpcoesJanela.FicheiroPdf(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), w.DocumentTitle, DateTime.Now);
+        Directory.CreateDirectory(Path.GetDirectoryName(ficheiro)!);
+        if (!await w.PrintToPdfAsync(ficheiro, definicoes))
+        {
+            Program.Registar("Não foi possível gravar o PDF " + ficheiro);
+            return CoreWebView2PrintStatus.OtherError;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(ficheiro) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Program.Registar("O PDF ficou gravado mas não abriu (" + ficheiro + "): " + ex.Message);
+        }
+        return CoreWebView2PrintStatus.Succeeded;
     }
 
     private void EcraInteiro(bool activo)

@@ -30,7 +30,7 @@
   "Escreva o valor pago.": "Type the amount paid.",
   "Esta factura deu baixa do stock. Desligue se os produtos não voltaram.": "This invoice deducted stock. Turn off if the products did not come back.",
   "Este cliente não tem facturas em dívida.": "This customer has no outstanding invoices.",
-  "Este computador (janela de impressão; também PDF)": "This computer (print window; also PDF)",
+  "Impressora deste computador": "This computer's printer",
   "Ex.: devolução de 2 caixas": "E.g.: return of 2 boxes",
   "Factura a pagar": "Invoice to pay",
   "Factura liquidada": "Invoice settled",

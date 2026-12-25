@@ -48,6 +48,16 @@ public sealed record OpcoesJanela(Uri Endereco, bool EcraInteiro, bool Impressao
         $"--app={Endereco}" + (EcraInteiro ? " --start-fullscreen" : "")
         + (ImpressaoDirecta && PastaPerfil is { } p ? $" --kiosk-printing --user-data-dir=\"{p}\"" : ImpressaoDirecta ? " --kiosk-printing" : "");
 
+    /// <summary>Largura da página (polegadas) quando se grava em PDF.</summary>
+    public static double LarguraPagina(int larguraPapelMm) => larguraPapelMm / 25.4;
+
+    /// <summary>Onde fica o PDF: Documentos\LAMGest\«título» «data e hora».pdf.</summary>
+    public static string FicheiroPdf(string documentos, string? titulo, DateTime agora)
+    {
+        var nome = string.Concat((titulo ?? "").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)).Trim(' ', '.');
+        return Path.Combine(documentos, "LAMGest", $"{(nome.Length == 0 ? "Documento" : nome[..Math.Min(nome.Length, 80)])} {agora:yyyy-MM-dd HHmmss}.pdf");
+    }
+
     /// <summary>Margens da impressão directa (polegadas): as mesmas do @page do documento (talão 2 mm, A4 15 mm).</summary>
     public static double Margem(int larguraPapelMm) => (larguraPapelMm >= 200 ? 15 : 2) / 25.4;
 }

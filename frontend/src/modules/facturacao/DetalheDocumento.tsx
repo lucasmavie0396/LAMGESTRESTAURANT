@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Ban, FileCheck2, HandCoins, Loader2, Monitor, Printer, Undo2 } from 'lucide-react'
+import { Ban, FileCheck2, FileText, HandCoins, Loader2, Monitor, Printer, Undo2 } from 'lucide-react'
 import { api, novaChaveIdempotencia } from '../../api/cliente'
 import { Alerta, Carregando, Modal } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -9,6 +9,7 @@ import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { Cliente, ConfiguracoesPublicas, DocumentoComercial, DocumentoImpressao, ImpressoraRelatorio } from '../../types/api'
 import { dataCurta, hojeIso, somarDias } from '../../utils/datas'
 import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
+import { abrirEmPdf, destinoLocal, guardarDestinoLocal } from '../../utils/pdfDocumento'
 import { COPIAS_DOCUMENTO, imprimirNoNavegador, PAPEIS, type LarguraPapel } from '../../utils/impressaoDocumento'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { DialogoMotivo } from '../pos/Dialogos'
@@ -208,7 +209,7 @@ function DialogoImprimirDocumento({ documento, aoFechar }: { documento: Document
   const impressoras = useDados(() => api.get<ImpressoraRelatorio[]>('/api/relatorios/impressoras'), [])
   const publicas = useDados(() => api.get<ConfiguracoesPublicas>('/api/configuracoes/publicas'), [])
   const [papel, setPapel] = useState<LarguraPapel>(documento.tipo === 'VendaDinheiro' ? 80 : 210)
-  const [destino, setDestino] = useState<'navegador' | number>('navegador')
+  const [destino, setDestino] = useState<'pdf' | 'navegador' | number>(() => destinoLocal('facturas', 'navegador'))
   const [aImprimir, setAImprimir] = useState(false)
   // Impressora e papel escolhidos para este documento (Configurações → Documentos e POS): já vêm marcados.
   const configurado = publicas.dados?.destinos?.[COPIAS_DOCUMENTO[documento.tipo]]
@@ -223,8 +224,11 @@ function DialogoImprimirDocumento({ documento, aoFechar }: { documento: Document
   const imprimir = async () => {
     setAImprimir(true)
     try {
-      if (destino === 'navegador') {
-        imprimirNoNavegador(await api.get<DocumentoImpressao>(`/api/documentos/${documento.id}/impressao`), papel, publicas.dados, COPIAS_DOCUMENTO[documento.tipo])
+      if (typeof destino !== 'number') {
+        guardarDestinoLocal('facturas', destino)
+        const impresso = await api.get<DocumentoImpressao>(`/api/documentos/${documento.id}/impressao`)
+        if (destino === 'pdf') await abrirEmPdf(impresso, papel)
+        else imprimirNoNavegador(impresso, papel, publicas.dados, COPIAS_DOCUMENTO[documento.tipo])
       } else {
         const r = await api.post<{ impressora: string; pdf: boolean }>(`/api/documentos/${documento.id}/imprimir`, {
           impressoraId: destino, terminalId: lerTerminalLocal(), larguraPapelMm: destino === configurado?.impressoraId ? configurado.papel : null,
@@ -250,10 +254,14 @@ function DialogoImprimirDocumento({ documento, aoFechar }: { documento: Document
       <fieldset className="space-y-2">
         <legend className="rotulo">Onde</legend>
         <label className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3">
-          <input type="radio" name="destino" checked={destino === 'navegador'} onChange={() => setDestino('navegador')} />
-          <Monitor className="h-4 w-4 text-slate-500" aria-hidden /> Este computador (janela de impressão; também PDF)
+          <input type="radio" name="destino" checked={destino === 'pdf'} onChange={() => setDestino('pdf')} />
+          <FileText className="h-4 w-4 text-slate-500" aria-hidden /> Ficheiro PDF
         </label>
-        {destino === 'navegador' && (
+        <label className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3">
+          <input type="radio" name="destino" checked={destino === 'navegador'} onChange={() => setDestino('navegador')} />
+          <Monitor className="h-4 w-4 text-slate-500" aria-hidden /> Impressora deste computador
+        </label>
+        {typeof destino !== 'number' && (
           <div className="flex gap-2 pl-8">
             {PAPEIS.map((p) => (
               <label key={p.valor} className="flex items-center gap-1 text-sm">

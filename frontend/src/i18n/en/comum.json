@@ -43,7 +43,7 @@
   "Aberto": "Open",
   "Aberto por": "Opened by",
   "Abertura": "Opening",
-  "Abre a janela de impressão do Windows (também permite guardar em PDF).": "Opens the Windows print window (also lets you save as PDF).",
+  "Usa a impressão do Windows.": "Uses Windows printing.",
   "Abre o pagamento desta parte; o resto fica na mesa": "Opens the payment for this part; the rest stays on table",
   "Abrir": "Open",
   "Abrir definições do NFC": "Open NFC settings",
@@ -850,7 +850,7 @@
   "Unidade": "Unit",
   "Unidades": "Units",
   "Use apenas letras, algarismos e . _ - @ (sem espaços).": "Use only letters, digits and . _ - @ (no spaces).",
-  "Use o botão de impressão do visualizador para imprimir, ou o de transferência para guardar o PDF.": "Use the viewer's print button to print, or the download one to save the PDF.",
+  "Use o botão de impressão do visualizador para imprimir, ou «Guardar PDF» para ficar com o ficheiro.": "Use the viewer’s print button to print, or “Save PDF” to keep the file.",
   "Use o menu à esquerda para aceder às áreas do seu perfil.": "Use the menu on the left to access your profile's areas.",
   "Utilizador": "User",
   "Utilizadores": "Users",
@@ -898,7 +898,10 @@
   "A conta fica desbloqueada e as sessões abertas deste utilizador terminam em 1 minuto. A recuperação fica na auditoria e os administradores são avisados.": "The account is unlocked and this user's open sessions end within 1 minute. The recovery is recorded in the audit log and administrators are notified.",
   "Não foi possível verificar o código.": "The code could not be checked.",
   "Não foi possível recuperar o administrador.": "The administrator could not be recovered.",
-  "Ver auditoria": "View audit log"
+  "Ver auditoria": "View audit log",
+  "Ficheiro PDF": "PDF file",
+  "Abre aqui, para ver, guardar ou imprimir.": "Opens here, to view, save or print.",
+  "Guardar PDF": "Save PDF"
  },
  "modelos": {
   "— {0}": "— {0}",

@@ -1201,3 +1201,24 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Os ficheiros feitos com o modelo antigo continuam a servir (o modelo antigo ficou em `LAMGestRestaurant.Tests/Modelos` para os testes). Sem migração
 - [x] Testes: `ImportacaoProdutosTests` (com o validador do formato Office) e E2E em `03-gestao.spec.ts`; traduções inglesas
 - [ ] Abrir o modelo no Excel (este computador não o tem)
+
+## Relatório Periódico (25/12/2026)
+- [x] Relatórios → «Relatório Periódico»: os documentos emitidos dia a dia, com quantidade, numeração, valor sem IVA, IVA e total; no fim, a soma de todos os dias. «Detalhado» mostra documento a documento
+- [x] Facturação = vendas a dinheiro + facturas − notas de crédito, cada uma no dia em que foi emitida. Recibos, cotações e recibos de reserva aparecem com o valor mas não somam; os anulados só se contam à parte
+- [x] Conta a data do documento (meia-noite a meia-noite), mesmo com outra hora de fim do dia comercial; por isso, e pelas notas de crédito, pode diferir de «IVA e descontos»
+- [x] Imprime em 58 mm, 80 mm e A4 e exporta em CSV e Excel; permissão dos relatórios de vendas. Sem migração
+- [x] Testes: `RelatorioPeriodicoTests`, `RelatorioPeriodicoVista.test.tsx` e E2E em `02-vendas.spec.ts`; traduções inglesas
+
+## Vendas por posto e por zona (25/12/2026)
+- [x] Relatórios → «Vendas por posto» (caixa onde a conta foi paga) e «Vendas por zona» (zona da mesa; «Sem mesa» para balcão, take away e delivery): vendas, média, descontos, IVA, total e percentagem de cada um
+- [x] Por cada posto ou zona: formas de pagamento, zonas ou postos, produtos e vendas de cada dia. Os totais batem com o resumo de vendas
+- [x] Imprimem em 58 mm, 80 mm e A4 e exportam em CSV e Excel; permissão dos relatórios de vendas. Sem migração
+- [x] Testes: `RelatorioVendasGrupoTests`, `VendasGrupoVista.test.tsx` e E2E em `02-vendas.spec.ts`; traduções inglesas
+
+## Relatórios em PDF, nunca em OXPS (25/12/2026)
+- [x] Causa: a janela de impressão usa a impressora predefinida do Windows; quando é a «Microsoft XPS Document Writer», o ficheiro sai em OXPS
+- [x] Ao imprimir um relatório, «Ficheiro PDF» é a escolha normal (A4): o servidor gera o PDF e abre-o na aplicação, com «Guardar PDF». Uma impressora configurada em Documentos e POS continua à frente; o fecho de caixa e do dia continuam na impressora do posto. O posto lembra a última escolha
+- [x] O PDF das listas («Exportar») também é gerado no servidor; as facturas ganham a opção «Ficheiro PDF»
+- [x] Impressora do servidor ou do posto ligada à XPS ou à «Print to PDF»: entrega o PDF a quem pediu
+- [x] Programa do posto com impressão directa e uma dessas como predefinida: grava o PDF em Documentos\LAMGest e abre-o (precisa do programa do posto actualizado; não verificado numa máquina real)
+- [x] Testes: `RelatoriosPdfTests`, `DialogoImprimir.test.tsx` e E2E da folha de contagem em `03-gestao.spec.ts`

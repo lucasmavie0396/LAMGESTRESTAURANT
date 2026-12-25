@@ -202,13 +202,13 @@ try
         }
         await next();
     });
-    // Licença expirada, inexistente ou inválida: só consultas (GET). Entrar, sair e activar a licença continuam possíveis.
+    // Licença expirada, inexistente ou inválida: só consultas (GET e os relatórios em PDF). Entrar, sair e activar a licença continuam possíveis.
     app.Use(async (ctx, next) =>
     {
         var caminho = ctx.Request.Path;
         if (caminho.StartsWithSegments("/api")
             && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) && !HttpMethods.IsOptions(ctx.Request.Method)
-            && !caminho.StartsWithSegments("/api/auth") && !caminho.StartsWithSegments("/api/licenca") && !caminho.StartsWithSegments("/api/agente")
+            && !caminho.StartsWithSegments("/api/auth") && !caminho.StartsWithSegments("/api/licenca") && !caminho.StartsWithSegments("/api/agente") && !caminho.StartsWithSegments("/api/impressao/pdf")
             && await ctx.RequestServices.GetRequiredService<ServicoLicenca>().EstadoAsync(ctx.RequestAborted) is { Bloqueada: true } estado)
         {
             await Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Licença", type: "licenca-bloqueada", detail: estado.Mensagem).ExecuteAsync(ctx);

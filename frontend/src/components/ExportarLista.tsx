@@ -7,13 +7,13 @@ import { mensagemErro } from '../hooks/useDados'
 import type { ConfiguracoesPublicas } from '../types/api'
 import { descarregarCsv } from '../utils/csv'
 import { documentoLista, MAXIMO_LINHAS_EXPORTACAO, type ListaExportada } from '../utils/exportarLista'
-import { imprimirNoNavegador } from '../utils/impressaoDocumento'
+import { abrirEmPdf } from '../utils/pdfDocumento'
 import { descarregarXlsx } from '../utils/xlsx'
 
 type Formato = 'xlsx' | 'csv' | 'pdf'
 
 /**
- * Botão «Exportar» das listas: Excel, CSV ou PDF (A4, pela janela de impressão: «Guardar como PDF»), sempre com os filtros
+ * Botão «Exportar» das listas: Excel, CSV ou PDF (A4, gerado no servidor), sempre com os filtros
  * do ecrã e todas as páginas (até 20 000 linhas). Cada exportação fica na auditoria.
  */
 export function ExportarLista({ obter, desactivado }: { obter: () => Promise<ListaExportada>; desactivado?: boolean }) {
@@ -42,7 +42,7 @@ export function ExportarLista({ obter, desactivado }: { obter: () => Promise<Lis
       else if (formato === 'xlsx') descarregarXlsx(lista.nome, lista.cabecalho, lista.linhas, lista.titulo)
       else {
         const publicas = await api.get<ConfiguracoesPublicas>('/api/configuracoes/publicas').catch(() => null)
-        imprimirNoNavegador(documentoLista(lista, publicas?.nomeEstabelecimento || 'LAMGest Restaurant', utilizador?.nomeCompleto ?? null), 210, publicas, 'relatorios')
+        await abrirEmPdf(documentoLista(lista, publicas?.nomeEstabelecimento || 'LAMGest Restaurant', utilizador?.nomeCompleto ?? null), 210)
       }
       if (lista.cortada) avisos.erro(`Saíram só as primeiras ${MAXIMO_LINHAS_EXPORTACAO.toLocaleString('pt-MZ')} linhas. Use filtros para exportar o resto.`)
     } catch (e) {
@@ -52,7 +52,7 @@ export function ExportarLista({ obter, desactivado }: { obter: () => Promise<Lis
     }
   }
 
-  const opcoes: [Formato, string, typeof FileText][] = [['xlsx', 'Excel (.xlsx)', FileSpreadsheet], ['csv', 'CSV', FileText], ['pdf', 'PDF / imprimir (A4)', Printer]]
+  const opcoes: [Formato, string, typeof FileText][] = [['xlsx', 'Excel (.xlsx)', FileSpreadsheet], ['csv', 'CSV', FileText], ['pdf', 'PDF (A4)', Printer]]
   return (
     <div ref={caixa} className="relative print:hidden">
       <button type="button" className="btn-secundario" aria-haspopup="menu" aria-expanded={aberto} disabled={desactivado || aTrabalhar !== null}

@@ -74,7 +74,8 @@ public sealed class FilaImpressao(
             {
                 try
                 {
-                    if (t.Modo == ModoImpressora.Pdf)
+                    // A XPS e a «Print to PDF» do Windows pedem um nome de ficheiro numa janela (e a XPS grava OXPS): entrega-se antes o PDF.
+                    if (t.Modo == ModoImpressora.Pdf || ImpressoraVirtual.GravaEmFicheiro(t.NomeWindows))
                     {
                         await EntregarPdfAsync(t, utilizadorId);
                         estados.Registar(t.ImpressoraId, null);

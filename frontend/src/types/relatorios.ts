@@ -317,6 +317,31 @@ export interface RelatorioSinais {
   linhas: { dataUtc: string; tipo: TipoMovimentoSinal; reservaId: number; cliente: string; local: string; numero: string | null; metodo: string | null; pedido: string | null; motivo: string | null; operador: string; valor: number }[]
 }
 
+// ---------- Relatório Periódico (documentos emitidos dia a dia) ----------
+
+/** VD, FT e NC contam na facturação (soma); RC, CT e RR (recibo de reserva) só aparecem. */
+export type SeriePeriodica = 'VD' | 'FT' | 'NC' | 'RC' | 'CT' | 'RR'
+export interface TotalPeriodico { documentos: number; semIva: number; iva: number; total: number }
+export interface LinhaPeriodica {
+  serie: SeriePeriodica; soma: boolean; quantidade: number; anulados: number; primeiro: string; ultimo: string; semIva: number; iva: number; total: number
+}
+export interface DocumentoPeriodico {
+  dataUtc: string; serie: SeriePeriodica; numero: string; cliente: string; referencia: string | null; soma: boolean; anulado: boolean; semIva: number; iva: number; total: number
+}
+export interface DiaPeriodico { dia: string; total: TotalPeriodico; linhas: LinhaPeriodica[]; documentos: DocumentoPeriodico[] }
+export interface RelatorioPeriodico { desde: string; ate: string; detalhado: boolean; total: TotalPeriodico; dias: DiaPeriodico[]; cortado: boolean }
+
+// ---------- Vendas por posto e por zona ----------
+
+export type AgrupamentoVendas = 'Posto' | 'Zona'
+export interface TotaisGrupo { vendas: number; total: number; semIva: number; iva: number; descontos: number; media: number }
+/** cruzado: as zonas vendidas no posto ou, por zona, os postos onde se pagou. */
+export interface GrupoVendas {
+  nome: string; totais: TotaisGrupo; metodos: { rotulo: string; valor: number; quantidade: number }[]; cruzado: { rotulo: string; valor: number; quantidade: number }[]
+  dias: { dia: string; total: number; pedidos: number }[]; produtos: { codigo: string; produto: string; unidade: string; quantidade: number; total: number }[]
+}
+export interface RelatorioVendasGrupo { desde: string; ate: string; agrupamento: AgrupamentoVendas; totais: TotaisGrupo; grupos: GrupoVendas[] }
+
 // ---------- Análise: engenharia do menu, comparação de períodos, custo teórico × real ----------
 
 export type ClasseMenu = 'Estrela' | 'CavaloBatalha' | 'QuebraCabeca' | 'Cao' | 'SemCusto'

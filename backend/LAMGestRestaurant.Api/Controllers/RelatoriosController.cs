@@ -121,6 +121,18 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     public Task<RelatorioImpostos> Impostos(DateOnly desde, DateOnly ate, string? agrupar, [FromServices] ServicoRelatoriosDetalhe detalhe, CancellationToken ct) =>
         detalhe.ImpostosAsync(desde, ate, agrupar, ct);
 
+    /// <summary>Relatório Periódico: documentos emitidos dia a dia, com o IVA e a soma do período.</summary>
+    [HttpGet("relatorios/periodico")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<RelatorioPeriodico> Periodico(DateOnly desde, DateOnly ate, bool detalhado, [FromServices] ServicoRelatorioPeriodico servico, CancellationToken ct) =>
+        servico.ObterAsync(desde, ate, detalhado, ct);
+
+    /// <summary>Vendas por posto (caixa onde a conta foi paga) ou por zona da mesa.</summary>
+    [HttpGet("relatorios/vendas-grupo")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<RelatorioVendasGrupo> VendasGrupo(DateOnly desde, DateOnly ate, AgrupamentoVendas agrupamento, [FromServices] ServicoRelatorioVendasGrupo servico, CancellationToken ct) =>
+        servico.ObterAsync(desde, ate, agrupamento, ct);
+
     /// <summary>Pedidos cancelados, estornos, itens cancelados após envio e pagamentos anulados.</summary>
     [HttpGet("relatorios/anulacoes")]
     [ExigePermissao(Permissoes.RelatoriosVendas)]

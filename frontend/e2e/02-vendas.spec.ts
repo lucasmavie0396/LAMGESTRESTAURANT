@@ -72,6 +72,32 @@ test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', asy
   const folha = strFromU8(ficheiros['xl/worksheets/sheet1.xml'])
   expect(folha).toContain('Dinheiro, Cartão')
   expect(folha).toContain('<v>450.5</v>')
+
+  // Relatório Periódico: a venda a dinheiro no quadro do dia, a soma dos dias e, no detalhado, o próprio documento.
+  await page.goto('/relatorios?tipo=periodico')
+  await expect(page.getByRole('heading', { name: 'Relatório Periódico', exact: true })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'Vendas a dinheiro' })).toContainText('450,50')
+  await expect(page.getByRole('row').filter({ hasText: 'Total do período' })).toContainText('450,50')
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/per-1-resumido.png`, fullPage: true })
+  await page.getByRole('radio', { name: 'Detalhado' }).click()
+  await expect(page.getByRole('row').filter({ hasText: /VD-\d{4}-\d{6}/ })).toContainText('Consumidor final')
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/per-2-detalhado.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Imprimir documento' }).click()
+  await expect(page.getByRole('dialog').locator('select').first()).toHaveValue('RelatorioPeriodicoDetalhado')
+  await page.keyboard.press('Escape')
+
+  // Vendas por posto e por zona: a mesma venda, no seu posto e na zona da mesa.
+  for (const [separador, documento] of [['Vendas por posto', 'VendasPorPosto'], ['Vendas por zona', 'VendasPorZona']]) {
+    await page.getByRole('tab', { name: separador }).click()
+    await expect(page.getByRole('heading', { name: `Relatório — ${separador}` })).toBeVisible()
+    await expect(page.getByRole('row', { name: /^Total 1 / })).toContainText('450,50')
+    await expect(page.getByText('Produtos mais vendidos')).toBeVisible()
+    if (process.env.POS_CAPTURAS) await page.setViewportSize({ width: 1366, height: 1500 })
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/${documento}.png` })
+    await page.getByRole('button', { name: 'Imprimir documento' }).click()
+    await expect(page.getByRole('dialog').locator('select').first()).toHaveValue(documento)
+    await page.keyboard.press('Escape')
+  }
 })
 
 test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Delivery', async ({ page }) => {

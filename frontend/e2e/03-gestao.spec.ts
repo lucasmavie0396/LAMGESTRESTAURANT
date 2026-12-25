@@ -356,6 +356,14 @@ test('inventário: folha de contagem para imprimir, cega por omissão, com a ord
   await imprimir.getByRole('button', { name: 'Imprimir' }).click()
   expect((await pedido).url()).toMatch(/ordem=Localizacao.*paginaPorGrupo=true/)
   await expect(imprimir).toBeHidden()
+  // Abre em PDF na aplicação, sem passar pelas impressoras do Windows.
+  const guardar = page.getByRole('link', { name: 'Guardar PDF' })
+  await expect(guardar).toHaveAttribute('download', /\.pdf$/)
+  const pdf = await page.request.get((await guardar.getAttribute('href'))!)
+  expect(pdf.headers()['content-type']).toContain('application/pdf')
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/pdf.png` })
+  await page.getByRole('dialog').filter({ has: guardar }).getByRole('button', { name: 'Fechar' }).last().click()
+  await expect(guardar).toBeHidden()
 
   const folha = await (await page.request.get(`/api/relatorios/documento?tipo=FolhaContagem&inventarioId=${id}`)).json() as { linhas: { texto: string; celulas?: string[] | null }[] }
   expect(folha.linhas.map((l) => l.texto)).toEqual(expect.arrayContaining(['FOLHA DE CONTAGEM']))

@@ -22,13 +22,15 @@ import { ExtratoVista, FacturasCreditoVista, HistoricoClienteVista } from './Rel
 import { RelatorioFinanceiroVista } from './RelatorioFinanceiroVista'
 import { RelatorioImpostosVista } from './RelatorioImpostosVista'
 import { RelatorioListaVendasVista } from './RelatorioListaVendasVista'
+import { RelatorioPeriodicoVista } from './RelatorioPeriodicoVista'
 import { RelatorioStockVista } from './RelatorioStockVista'
 import { RelatorioVendasVista } from './RelatorioVendasVista'
+import { VendasGrupoVista } from './VendasGrupoVista'
 import { BASES_COMPARACAO } from './analise'
 import { ComparacaoVista, CustoRealVista, EngenhariaMenuVista } from './RelatoriosAnaliseVista'
 import { intervalo, type Periodo } from './formato'
 
-type Tipo = 'vendas' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'descontos' | 'anulacoes' | 'gorjetas' | 'consumo' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'sinais' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
+type Tipo = 'vendas' | 'periodico' | 'vendasPosto' | 'vendasZona' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'descontos' | 'anulacoes' | 'gorjetas' | 'consumo' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'sinais' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
   | 'engenharia' | 'comparacao' | 'custoReal'
 /** Separadores com o filtro de armazém. */
 const COM_ARMAZEM: Tipo[] = ['stock', 'existencias', 'transferencias', 'custoReal']
@@ -55,6 +57,9 @@ const VISTAS_OPERACAO: { vista: VistaOperacao; titulo: string; documento: TipoDo
 
 const TIPOS: { tipo: Tipo; titulo: string; permissoes: string[]; nota: string }[] = [
   { tipo: 'vendas', titulo: 'Vendas', permissoes: VENDAS, nota: 'Vendas = pedidos pagos; estornos à parte.' },
+  { tipo: 'periodico', titulo: 'Relatório Periódico', permissoes: VENDAS, nota: 'Documentos emitidos dia a dia, pela data do documento (da meia-noite à meia-noite).' },
+  { tipo: 'vendasPosto', titulo: 'Vendas por posto', permissoes: VENDAS, nota: 'Contas pagas, pelo posto do caixa onde foram pagas.' },
+  { tipo: 'vendasZona', titulo: 'Vendas por zona', permissoes: VENDAS, nota: 'Contas pagas, pela zona da mesa.' },
   { tipo: 'acompanhamentos', titulo: 'Acompanhamentos', permissoes: VENDAS, nota: 'Acompanhamentos escolhidos nos pratos pagos.' },
   { tipo: 'comparacao', titulo: 'Comparação', permissoes: VENDAS, nota: 'Vendas deste período contra o anterior ou o mesmo do ano passado.' },
   { tipo: 'engenharia', titulo: 'Engenharia do menu', permissoes: VENDAS, nota: 'Cada prato pela popularidade e pela margem, dentro da sua categoria.' },
@@ -83,6 +88,8 @@ const TIPOS: { tipo: Tipo; titulo: string; permissoes: string[]; nota: string }[
 /** Documentos imprimíveis (talão 80/58 mm ou A4) de cada separador. */
 const DOCUMENTOS: [Tipo, TipoDocumentoRelatorio, string[]][] = [
   ['vendas', 'Vendas', VENDAS], ['vendas', 'Pagamentos', VENDAS], ['vendas', 'Produtos', VENDAS],
+  ['periodico', 'RelatorioPeriodico', VENDAS], ['periodico', 'RelatorioPeriodicoDetalhado', VENDAS],
+  ['vendasPosto', 'VendasPorPosto', VENDAS], ['vendasZona', 'VendasPorZona', VENDAS],
   ['lista', 'ListaVendas', VENDAS], ['clientes', 'Clientes', VENDAS],
   ['contas', 'FacturasCredito', CONTAS], ['contas', 'HistoricoCliente', CONTAS], ['contas', 'ExtratoCliente', CONTAS],
   ['impostos', 'Impostos', VENDAS], ['descontos', 'Descontos', VENDAS], ['anulacoes', 'Anulacoes', VENDAS], ['gorjetas', 'Gorjetas', VENDAS], ['consumo', 'ConsumoInterno', VENDAS],
@@ -139,7 +146,9 @@ export function PaginaRelatorios() {
     .map(([, d]) => d)
   const vistaOperacao = VISTAS_OPERACAO.find((v) => v.vista === parametros.get('vista'))?.vista ?? 'horas'
   const baseComparacao: BaseComparacao = BASES_COMPARACAO.find((b) => b.base === parametros.get('base'))?.base ?? 'PeriodoAnterior'
-  const tipoInicial = actual?.tipo === 'contas' ? DOCUMENTO_DA_VISTA[vista]
+  const detalhado = parametros.get('vista') === 'detalhado'
+  const tipoInicial = actual?.tipo === 'periodico' ? (detalhado ? 'RelatorioPeriodicoDetalhado' : 'RelatorioPeriodico')
+    : actual?.tipo === 'contas' ? DOCUMENTO_DA_VISTA[vista]
     : actual?.tipo === 'operacao' ? VISTAS_OPERACAO.find((v) => v.vista === vistaOperacao)!.documento
     : actual?.tipo === 'adiantamentos' ? (cliente ? 'ExtratoAdiantamentos' : 'Adiantamentos')
     : actual?.tipo === 'comparacao' ? (baseComparacao === 'AnoAnterior' ? 'ComparacaoAno' : 'ComparacaoPeriodo') : undefined
@@ -154,7 +163,7 @@ export function PaginaRelatorios() {
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Relatório {actual ? `— ${actual.titulo}` : ''}</h1>
+        <h1 className="text-2xl font-semibold">{actual?.tipo === 'periodico' ? actual.titulo : <>Relatório {actual ? `— ${actual.titulo}` : ''}</>}</h1>
         <div className="flex gap-2 print:hidden">
           {documentos.length > 0 && (
             <button type="button" className="btn-primario" onClick={() => setImprimir(true)}>
@@ -162,7 +171,7 @@ export function PaginaRelatorios() {
             </button>
           )}
           <button type="button" className="btn-secundario" onClick={() => window.print()} title="Imprime este ecrã com os gráficos (A4)">
-            <FileDown className="h-4 w-4" aria-hidden /> Ecrã / PDF
+            <FileDown className="h-4 w-4" aria-hidden /> Imprimir ecrã
           </button>
         </div>
       </div>
@@ -249,10 +258,15 @@ export function PaginaRelatorios() {
         </div>
       )}
       <p className="text-sm text-slate-600">
-        Período: {desde === ate ? desde : <>{desde}{' a '}{ate}</>} (hora de Maputo{fimDia > 0 ? `; cada dia vai das 0${fimDia}:00 às 0${fimDia}:00 do dia seguinte` : ''}). {actual?.nota}
+        Período: {desde === ate ? desde : <>{desde}{' a '}{ate}</>} (hora de Maputo{fimDia > 0 && actual?.tipo !== 'periodico' ? `; cada dia vai das 0${fimDia}:00 às 0${fimDia}:00 do dia seguinte` : ''}). {actual?.nota}
       </p>
 
       {actual?.tipo === 'vendas' && <RelatorioVendasVista desde={desde} ate={ate} />}
+      {actual?.tipo === 'periodico' && (
+        <RelatorioPeriodicoVista desde={desde} ate={ate} detalhado={detalhado} aoMudarDetalhado={(sim) => mudarParametros({ vista: sim ? 'detalhado' : null })} />
+      )}
+      {actual?.tipo === 'vendasPosto' && <VendasGrupoVista desde={desde} ate={ate} agrupamento="Posto" />}
+      {actual?.tipo === 'vendasZona' && <VendasGrupoVista desde={desde} ate={ate} agrupamento="Zona" />}
       {actual?.tipo === 'lista' && <RelatorioListaVendasVista desde={desde} ate={ate} />}
       {actual?.tipo === 'clientes' && <RelatorioClientesVista desde={desde} ate={ate} />}
       {actual?.tipo === 'contas' && vista === 'facturas' && <FacturasCreditoVista desde={desde} ate={ate} clienteId={cliente?.id} />}

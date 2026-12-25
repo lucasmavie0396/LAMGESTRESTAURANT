@@ -35,6 +35,13 @@ export function intervalo(p: Periodo, personalizado: { desde: string; ate: strin
   }
 }
 
+/** «VD-2026-000001 a 000038»; com séries ou anos diferentes, os dois números completos. */
+export function numeracao(primeiro: string, ultimo: string) {
+  if (primeiro === ultimo) return primeiro
+  const corte = primeiro.lastIndexOf('-') + 1
+  return `${primeiro} a ${ultimo.startsWith(primeiro.slice(0, corte)) ? ultimo.slice(corte) : ultimo}`
+}
+
 /** Cor do valor: negativo a vermelho (perdas, faltas, resultado negativo). */
 export function corSinal(valor: number) {
   return valor < 0 ? 'text-red-700' : ''

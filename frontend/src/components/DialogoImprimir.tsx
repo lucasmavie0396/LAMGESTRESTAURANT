@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Monitor, Printer } from 'lucide-react'
+import { FileText, Loader2, Monitor, Printer } from 'lucide-react'
 import { api, query } from '../api/cliente'
 import { useAvisos } from '../contexts/AvisosContext'
 import { mensagemErro, useDados } from '../hooks/useDados'
 import type { Categoria, ConfiguracoesPublicas, DocumentoImpressao, ImpressoraRelatorio, TipoDocumentoRelatorio } from '../types/api'
 import { DOCUMENTOS_DE_CLIENTE, imprimirNoNavegador, NOMES_DOCUMENTO, PAPEIS, type LarguraPapel } from '../utils/impressaoDocumento'
+import { abrirEmPdf, destinoLocal, guardarDestinoLocal } from '../utils/pdfDocumento'
 import { Alerta, Modal } from './ui'
 import { ORDENS, type OrdemFolhaContagem } from '../utils/folhaContagem'
+
+type Destino = 'pdf' | 'navegador' | number
 
 const nomePapel = (mm: number) => (mm >= 210 ? 'A4' : `talão de ${mm} mm`)
 
@@ -22,7 +25,8 @@ function ordemGuardada(): OrdemFolhaContagem {
 }
 
 /**
- * Impressão de relatórios em 80 mm, 58 mm ou A4, escolhendo sempre o papel: pela janela de impressão deste computador
+ * Impressão de relatórios em 80 mm, 58 mm ou A4, escolhendo sempre o papel: em PDF (gerado no servidor e aberto na aplicação;
+ * é o normal nos relatórios), pela janela de impressão deste computador
  * ou directamente numa impressora do servidor (por omissão, o papel configurado nessa impressora).
  */
 export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clienteId, clienteNome, diaId, inventarioId, armazemId, aoFechar }: {
@@ -46,8 +50,9 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
   const impressoras = useDados(() => api.get<ImpressoraRelatorio[]>('/api/relatorios/impressoras'), [])
   const publicas = useDados(() => api.get<ConfiguracoesPublicas>('/api/configuracoes/publicas'), [])
   const [tipo, setTipo] = useState<TipoDocumentoRelatorio>(tipoInicial ?? tipos[0])
-  const [papel, setPapel] = useState<LarguraPapel>(80)
-  const [destino, setDestino] = useState<'navegador' | number>('navegador')
+  const grupo = tipo === 'FechoCaixa' || tipo === 'FechoDia' ? 'fecho' : 'relatorios'
+  const [destino, setDestino] = useState<Destino>(() => destinoLocal(grupo, grupo === 'fecho' ? 'navegador' : 'pdf'))
+  const [papel, setPapel] = useState<LarguraPapel>(grupo === 'fecho' ? 80 : 210)
   const [aImprimir, setAImprimir] = useState(false)
   // Folha de contagem: cega por omissão (sem o saldo do sistema); ordem, só algumas categorias, página por grupo, sem os de saldo zero.
   const [comSaldo, setComSaldo] = useState(false)
@@ -71,13 +76,13 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
   useEffect(() => {
     if (marcado || !publicas.dados || !impressoras.dados) return
     setMarcado(true)
-    const configurado = publicas.dados.destinos?.[tipo === 'FechoCaixa' || tipo === 'FechoDia' ? 'fecho' : 'relatorios']
+    const configurado = publicas.dados.destinos?.[grupo]
     const impressora = impressoras.dados.find((i) => i.id === configurado?.impressoraId)
     if (impressora) setDestino(impressora.id)
     const papelDela = impressora && PAPEIS.some((p) => p.valor === impressora.larguraPapelMm) ? (impressora.larguraPapelMm as LarguraPapel) : undefined
     const escolhido = configurado?.papel ?? papelDela
     if (escolhido) setPapel(escolhido)
-  }, [marcado, publicas.dados, impressoras.dados, tipo])
+  }, [marcado, publicas.dados, impressoras.dados, grupo])
 
   const impressoraEscolhida = typeof destino === 'number' ? impressoras.dados?.find((i) => i.id === destino) : undefined
   const porCaixa = (tipo === 'CartoesEvento' || tipo === 'DescargasCartoes') && sessaoId !== undefined
@@ -85,7 +90,7 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
   const deCliente = DOCUMENTOS_DE_CLIENTE.includes(tipo)
 
   /** Ao escolher uma impressora do servidor, o papel passa a ser o dela (pode-se mudar a seguir). */
-  const escolherDestino = (d: 'navegador' | number) => {
+  const escolherDestino = (d: Destino) => {
     setDestino(d)
     const i = typeof d === 'number' ? impressoras.dados?.find((x) => x.id === d) : undefined
     if (i && PAPEIS.some((p) => p.valor === i.larguraPapelMm)) setPapel(i.larguraPapelMm as LarguraPapel)
@@ -94,10 +99,12 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
   const imprimir = async () => {
     setAImprimir(true)
     try {
-      if (destino === 'navegador') {
+      if (typeof destino !== 'number') {
+        guardarDestinoLocal(grupo, destino)
         const cats = folha ? soCategorias.map((c) => `&categorias=${c}`).join('') : ''
         const documento = await api.get<DocumentoImpressao>('/api/relatorios/documento' + query({ tipo, desde, ate, sessaoId, clienteId, diaId, inventarioId, armazemId, ...opcoesFolha }) + cats)
-        imprimirNoNavegador(documento, papel, publicas.dados, tipo === 'FechoCaixa' || tipo === 'FechoDia' ? 'fecho' : 'relatorios')
+        if (destino === 'pdf') await abrirEmPdf(documento, papel)
+        else imprimirNoNavegador(documento, papel, publicas.dados, grupo)
       } else {
         const r = await api.post<{ impressora: string; pdf: boolean }>('/api/relatorios/documento/imprimir', {
           tipo, desde: desde ?? null, ate: ate ?? null, sessaoId: sessaoId ?? null, impressoraId: destino, clienteId: clienteId ?? null, diaId: diaId ?? null, inventarioId: inventarioId ?? null, armazemId: armazemId ?? null, ...opcoesFolha, categorias: folha && soCategorias.length ? soCategorias : null, larguraPapelMm: papel,
@@ -189,10 +196,15 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
         <fieldset>
           <legend className="rotulo">Onde imprimir</legend>
           <div className="space-y-2">
+            <label className={`flex cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-2 text-sm ${destino === 'pdf' ? 'border-primaria-600 bg-primaria-50' : 'border-slate-200'}`}>
+              <input type="radio" name="destino" className="h-4 w-4" checked={destino === 'pdf'} onChange={() => escolherDestino('pdf')} />
+              <FileText className="h-4 w-4 text-slate-500" aria-hidden />
+              <span><span className="font-medium">Ficheiro PDF</span><span className="block text-xs text-slate-500">Abre aqui, para ver, guardar ou imprimir.</span></span>
+            </label>
             <label className={`flex cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-2 text-sm ${destino === 'navegador' ? 'border-primaria-600 bg-primaria-50' : 'border-slate-200'}`}>
               <input type="radio" name="destino" className="h-4 w-4" checked={destino === 'navegador'} onChange={() => escolherDestino('navegador')} />
               <Monitor className="h-4 w-4 text-slate-500" aria-hidden />
-              <span><span className="font-medium">Este computador</span><span className="block text-xs text-slate-500">Abre a janela de impressão do Windows (também permite guardar em PDF).</span></span>
+              <span><span className="font-medium">Impressora deste computador</span><span className="block text-xs text-slate-500">Usa a impressão do Windows.</span></span>
             </label>
             {impressoras.dados?.map((i) => (
               <label key={i.id} className={`flex cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-2 text-sm ${destino === i.id ? 'border-primaria-600 bg-primaria-50' : 'border-slate-200'}`}>
@@ -215,7 +227,7 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
               </label>
             ))}
           </div>
-          {destino === 'navegador' && publicas.dados?.logotipo && <p className="mt-2 text-xs text-slate-500">O logótipo do estabelecimento sai nos documentos A4 e nos recibos de 80 mm.</p>}
+          {typeof destino !== 'number' && publicas.dados?.logotipo && <p className="mt-2 text-xs text-slate-500">O logótipo do estabelecimento sai nos documentos A4 e nos recibos de 80 mm.</p>}
         </fieldset>
 
         {impressoraEscolhida && (
