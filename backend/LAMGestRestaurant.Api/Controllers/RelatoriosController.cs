@@ -12,7 +12,7 @@ namespace LAMGestRestaurant.Api.Controllers;
 /// <summary><see cref="LarguraPapelMm"/>: 58, 80 ou 210 (A4); null = o papel configurado na impressora.</summary>
 public record ImprimirRelatorio(TipoDocumentoRelatorio Tipo, DateOnly? Desde, DateOnly? Ate, int? SessaoId, int ImpressoraId,
     int? ClienteId = null, int? LarguraPapelMm = null, int? DiaId = null, int? InventarioId = null, bool ComSaldo = false,
-    OrdemFolhaContagem Ordem = OrdemFolhaContagem.Alfabetica, int[]? Categorias = null, bool PaginaPorGrupo = false, bool EsconderZero = false, int? ArmazemId = null)
+    OrdemFolhaContagem Ordem = OrdemFolhaContagem.Alfabetica, int[]? Categorias = null, bool PaginaPorGrupo = false, bool EsconderZero = false, int? ArmazemId = null, string? Grupos = null)
 {
     public OpcoesFolhaContagem Folha => new(Ordem, ComSaldo, Categorias, PaginaPorGrupo, EsconderZero);
 }
@@ -38,10 +38,10 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     /// </summary>
     [HttpGet("relatorios/documento")]
     public Task<DocumentoImpressao> Documento(TipoDocumentoRelatorio tipo, DateOnly? desde, DateOnly? ate, int? sessaoId, int? clienteId, int? diaId, int? inventarioId, int? armazemId, bool comSaldo,
-        OrdemFolhaContagem? ordem, [FromQuery] int[]? categorias, bool paginaPorGrupo, bool esconderZero,
+        OrdemFolhaContagem? ordem, [FromQuery] int[]? categorias, bool paginaPorGrupo, bool esconderZero, string? grupos,
         [FromServices] ServicoDocumentosRelatorio documentos, CancellationToken ct) =>
         documentos.GerarAsync(tipo, desde ?? Hoje(), ate ?? desde ?? Hoje(), sessaoId, ct, clienteId, diaId, inventarioId,
-            new OpcoesFolhaContagem(ordem ?? OrdemFolhaContagem.Alfabetica, comSaldo, categorias, paginaPorGrupo, esconderZero), armazemId);
+            new OpcoesFolhaContagem(ordem ?? OrdemFolhaContagem.Alfabetica, comSaldo, categorias, paginaPorGrupo, esconderZero), armazemId, grupos);
 
     /// <summary>Imprime o relatório numa impressora do servidor, no papel escolhido (ou no dessa impressora), em segundo plano.</summary>
     [HttpPost("relatorios/documento/imprimir")]
@@ -52,7 +52,7 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
             throw new RegraNegocioException("Papel inválido: escolha 58 mm, 80 mm ou A4.");
         var impressora = await db.Impressoras.AsNoTracking().FirstOrDefaultAsync(i => i.Id == dados.ImpressoraId && i.Activo, ct)
             ?? throw new RegraNegocioException("Impressora inexistente ou inactiva.");
-        var documento = await documentos.GerarAsync(dados.Tipo, dados.Desde ?? Hoje(), dados.Ate ?? dados.Desde ?? Hoje(), dados.SessaoId, ct, dados.ClienteId, dados.DiaId, dados.InventarioId, dados.Folha, dados.ArmazemId);
+        var documento = await documentos.GerarAsync(dados.Tipo, dados.Desde ?? Hoje(), dados.Ate ?? dados.Desde ?? Hoje(), dados.SessaoId, ct, dados.ClienteId, dados.DiaId, dados.InventarioId, dados.Folha, dados.ArmazemId, dados.Grupos);
         fila.Enfileirar(new Application.Impressao.ImprimirDocumento(impressora.Id, documento,
             dados.Tipo is TipoDocumentoRelatorio.FechoCaixa or TipoDocumentoRelatorio.FechoDia ? Domain.Sistema.ChavesConfiguracao.CopiasFecho : Domain.Sistema.ChavesConfiguracao.CopiasRelatorios,
             dados.LarguraPapelMm));
@@ -127,11 +127,11 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     public Task<RelatorioPeriodico> Periodico(DateOnly desde, DateOnly ate, bool detalhado, [FromServices] ServicoRelatorioPeriodico servico, CancellationToken ct) =>
         servico.ObterAsync(desde, ate, detalhado, ct);
 
-    /// <summary>Vendas por posto (caixa onde a conta foi paga) ou por zona da mesa.</summary>
+    /// <summary>Vendas por posto (caixa onde a conta foi paga) ou por zona da mesa; <paramref name="grupos"/>: só estes ids, separados por vírgulas (0 = sem mesa).</summary>
     [HttpGet("relatorios/vendas-grupo")]
     [ExigePermissao(Permissoes.RelatoriosVendas)]
-    public Task<RelatorioVendasGrupo> VendasGrupo(DateOnly desde, DateOnly ate, AgrupamentoVendas agrupamento, [FromServices] ServicoRelatorioVendasGrupo servico, CancellationToken ct) =>
-        servico.ObterAsync(desde, ate, agrupamento, ct);
+    public Task<RelatorioVendasGrupo> VendasGrupo(DateOnly desde, DateOnly ate, AgrupamentoVendas agrupamento, string? grupos, [FromServices] ServicoRelatorioVendasGrupo servico, CancellationToken ct) =>
+        servico.ObterAsync(desde, ate, agrupamento, ServicoRelatorioVendasGrupo.LerIds(grupos), ct);
 
     /// <summary>Pedidos cancelados, estornos, itens cancelados após envio e pagamentos anulados.</summary>
     [HttpGet("relatorios/anulacoes")]

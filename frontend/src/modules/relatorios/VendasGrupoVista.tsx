@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { api, query } from '../../api/cliente'
 import { BarrasHorizontais } from '../../components/Graficos'
 import { Alerta, Carregando, Vazio } from '../../components/ui'
@@ -27,8 +28,13 @@ function Produtos({ g }: { g: GrupoVendas }) {
 }
 
 /** Vendas por posto (o do caixa onde a conta foi paga) ou por zona da mesa: comparação, dias e o detalhe de cada um. */
-export function VendasGrupoVista({ desde, ate, agrupamento }: { desde: string; ate: string; agrupamento: AgrupamentoVendas }) {
-  const rel = useDados(() => api.get<RelatorioVendasGrupo>('/api/relatorios/vendas-grupo' + query({ desde, ate, agrupamento })), [desde, ate, agrupamento])
+export function VendasGrupoVista({ desde, ate, agrupamento, escolhidos, aoEscolher }: {
+  desde: string; ate: string; agrupamento: AgrupamentoVendas
+  /** Ids separados por vírgulas; null = todos. */
+  escolhidos: string | null
+  aoEscolher: (ids: string | null) => void
+}) {
+  const rel = useDados(() => api.get<RelatorioVendasGrupo>('/api/relatorios/vendas-grupo' + query({ desde, ate, agrupamento, grupos: escolhidos })), [desde, ate, agrupamento, escolhidos])
   const r = rel.dados
   if (rel.erro) return <Alerta tipo="erro">{rel.erro}</Alerta>
   if (!r || r.agrupamento !== agrupamento) return <Carregando />
@@ -38,12 +44,34 @@ export function VendasGrupoVista({ desde, ate, agrupamento }: { desde: string; a
   const nome = zona ? 'zona' : 'posto'
   const sufixo = `${desde}_${ate}`
   const t = r.totais
+  // Os botões seguem logo o toque, sem esperar pela resposta.
+  const pedidos = new Set((escolhidos ?? '').split(','))
+  const marcados = r.opcoes.filter((o) => pedidos.has(String(o.id))).map((o) => o.id)
+  const alternar = (id: number) => {
+    const novos = r.opcoes.filter((o) => (o.id === id ? !marcados.includes(id) : marcados.includes(o.id))).map((o) => o.id)
+    aoEscolher(novos.length === 0 || novos.length === r.opcoes.length ? null : novos.join(','))
+  }
+  const totalDe = !r.filtrado ? 'Total' : zona ? 'Total das escolhidas' : 'Total dos escolhidos'
+  const quantos = r.filtrado ? ` (${r.grupos.length} de ${r.opcoes.length})` : ''
+  const comVendas = r.grupos.filter((g) => g.totais.vendas > 0)
   const dias = r.grupos.flatMap((g) => g.dias.map((d) => ({ ...d, nome: g.nome }))).sort((a, b) => a.dia.localeCompare(b.dia))
   const barras = (linhas: GrupoVendas['metodos'], total: number) =>
     <BarrasHorizontais linhas={linhas.map((m) => ({ rotulo: m.rotulo, valor: m.valor, extra: `(${m.quantidade}) · ${percentagem(m.valor, total)}` }))} />
 
   return (
     <div className={`space-y-4 ${rel.aCarregar ? 'opacity-60' : ''}`}>
+      {r.opcoes.length > 1 && (
+        <div role="group" aria-label={zona ? 'Zonas a ver' : 'Postos a ver'} className="flex flex-wrap items-center gap-2 print:hidden">
+          <span className="text-sm text-slate-600">{zona ? 'Zonas' : 'Postos'}</span>
+          <Escolha activo={marcados.length === 0} aoTocar={() => aoEscolher(null)}>{zona ? 'Todas' : 'Todos'}</Escolha>
+          {r.opcoes.map((o) => (
+            <Escolha key={o.id} activo={marcados.includes(o.id)} aoTocar={() => alternar(o.id)}>
+              {o.id === 0 ? o.nome : <span translate="no">{o.nome}</span>}
+            </Escolha>
+          ))}
+        </div>
+      )}
+      {r.filtrado && <p className="hidden text-sm font-medium print:block">{r.opcoes.filter((o) => o.escolhido).map((o) => o.nome).join(', ')}</p>}
       <Indicadores itens={[
         ['Total de vendas', formatarMoeda(t.total), 'Contas pagas no período'],
         ['Vendas', String(t.vendas), 'Contas pagas'],
@@ -52,10 +80,10 @@ export function VendasGrupoVista({ desde, ate, agrupamento }: { desde: string; a
       ]} />
       {r.grupos.length === 0 ? <Vazio texto="Sem vendas no período." /> : (
         <>
-          <Seccao titulo={zona ? 'Vendas por zona' : 'Vendas por posto'}
+          <Seccao titulo={(zona ? 'Vendas por zona' : 'Vendas por posto') + quantos}
             exportar={() => tabela(`vendas-por-${nome}_${sufixo}`, [um, 'Vendas', 'Média (MT)', 'Descontos (MT)', 'Sem IVA (MT)', 'IVA (MT)', 'Total (MT)', '%'],
               [...r.grupos.map((g) => [g.nome, g.totais.vendas, g.totais.media, g.totais.descontos, g.totais.semIva, g.totais.iva, g.totais.total, percentagem(g.totais.total, t.total)]),
-                ['TOTAL', t.vendas, t.media, t.descontos, t.semIva, t.iva, t.total, percentagem(t.total, t.total)]])}>
+                [totalDe, t.vendas, t.media, t.descontos, t.semIva, t.iva, t.total, percentagem(t.total, t.total)]])}>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[44rem] text-left text-sm">
                 <thead className="text-slate-600">
@@ -65,15 +93,20 @@ export function VendasGrupoVista({ desde, ate, agrupamento }: { desde: string; a
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 tabular-nums">
-                  {r.grupos.map((g) => <LinhaTotais key={g.nome} nome={g.nome} t={g.totais} total={t.total} />)}
+                  {r.grupos.map((g) => <LinhaTotais key={g.id} nome={g.nome} t={g.totais} total={t.total} />)}
                 </tbody>
-                <tfoot className="border-t-2 border-slate-300 font-semibold tabular-nums"><LinhaTotais nome="Total" t={t} total={t.total} /></tfoot>
+                <tfoot className="border-t-2 border-slate-300 font-semibold tabular-nums"><LinhaTotais nome={totalDe} t={t} total={t.total} /></tfoot>
               </table>
             </div>
+            {r.filtrado && r.totalGeral > 0 && (
+              <p className="mt-3 text-sm text-slate-600">{zona
+                ? `As zonas escolhidas são ${percentagem(t.total, r.totalGeral)} das vendas do restaurante (${formatarMoeda(r.totalGeral)}).`
+                : `Os postos escolhidos são ${percentagem(t.total, r.totalGeral)} das vendas do restaurante (${formatarMoeda(r.totalGeral)}).`}</p>
+            )}
           </Seccao>
 
-          {r.grupos.map((g) => (
-            <Seccao key={g.nome} titulo={`${g.nome} · ${formatarMoeda(g.totais.total)}`}
+          {comVendas.map((g) => (
+            <Seccao key={g.id} titulo={`${g.nome} · ${formatarMoeda(g.totais.total)}`}
               exportar={() => tabela(`produtos-${nome}_${sufixo}`, [um, 'Código', 'Produto', 'Quantidade', 'Unidade', 'Total (MT)'],
                 g.produtos.map((p) => [g.nome, p.codigo, p.produto, p.quantidade, p.unidade, p.total]))}>
               <div className="grid gap-6 lg:grid-cols-3">
@@ -84,7 +117,7 @@ export function VendasGrupoVista({ desde, ate, agrupamento }: { desde: string; a
             </Seccao>
           ))}
 
-          {desde !== ate && (
+          {desde !== ate && dias.length > 0 && (
             <Seccao titulo="Por dia" exportar={() => tabela(`vendas-por-dia-e-${nome}_${sufixo}`, ['Dia', um, 'Vendas', 'Total (MT)'], dias.map((d) => [d.dia, d.nome, d.pedidos, d.total]))}>
               <div className="max-h-96 overflow-auto print:max-h-none">
                 <table className="w-full text-left text-sm">
@@ -113,6 +146,13 @@ export function VendasGrupoVista({ desde, ate, agrupamento }: { desde: string; a
         <span>Os valores dos produtos são antes do desconto dado à conta. A exportação de cada quadro traz todos os produtos.</span>
       </Metodologia>
     </div>
+  )
+}
+
+function Escolha({ activo, aoTocar, children }: { activo: boolean; aoTocar: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={activo} onClick={aoTocar}
+      className={`min-h-11 rounded-full px-4 text-sm font-medium ${activo ? 'bg-primaria-600 text-white' : 'bg-superficie ring-1 ring-slate-300'}`}>{children}</button>
   )
 }
 

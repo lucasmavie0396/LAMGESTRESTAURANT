@@ -337,10 +337,14 @@ export type AgrupamentoVendas = 'Posto' | 'Zona'
 export interface TotaisGrupo { vendas: number; total: number; semIva: number; iva: number; descontos: number; media: number }
 /** cruzado: as zonas vendidas no posto ou, por zona, os postos onde se pagou. */
 export interface GrupoVendas {
-  nome: string; totais: TotaisGrupo; metodos: { rotulo: string; valor: number; quantidade: number }[]; cruzado: { rotulo: string; valor: number; quantidade: number }[]
+  id: number; nome: string; totais: TotaisGrupo; metodos: { rotulo: string; valor: number; quantidade: number }[]; cruzado: { rotulo: string; valor: number; quantidade: number }[]
   dias: { dia: string; total: number; pedidos: number }[]; produtos: { codigo: string; produto: string; unidade: string; quantidade: number; total: number }[]
 }
-export interface RelatorioVendasGrupo { desde: string; ate: string; agrupamento: AgrupamentoVendas; totais: TotaisGrupo; grupos: GrupoVendas[] }
+/** opcoes: os postos ou zonas que se podem escolher (id 0 = sem mesa); totalGeral: as vendas de todos. */
+export interface RelatorioVendasGrupo {
+  desde: string; ate: string; agrupamento: AgrupamentoVendas; totais: TotaisGrupo; grupos: GrupoVendas[]
+  opcoes: { id: number; nome: string; escolhido: boolean }[]; filtrado: boolean; totalGeral: number
+}
 
 // ---------- Análise: engenharia do menu, comparação de períodos, custo teórico × real ----------
 

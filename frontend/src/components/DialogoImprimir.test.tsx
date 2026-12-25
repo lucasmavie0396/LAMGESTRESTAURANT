@@ -40,6 +40,20 @@ describe('imprimir relatórios', () => {
     expect(document.querySelector('iframe')).toBeNull()
   })
 
+  it('vendas por zona: leva só as zonas escolhidas e avisa', async () => {
+    const { pedidos } = preparar()
+    const aoFechar = vi.fn()
+    desenhar(<AvisosProvider><DialogoImprimir tipos={['VendasPorZona', 'VendasPorPosto']} desde="2026-12-01" ate="2026-12-02" grupos={{ tipo: 'VendasPorZona', ids: '3,0' }} aoFechar={aoFechar} /></AvisosProvider>)
+    expect(screen.getByText('Só as zonas escolhidas no relatório.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }))
+    await waitFor(() => expect(aoFechar).toHaveBeenCalled())
+    const url = pedidos.find((p) => p.url.startsWith('/api/relatorios/documento?'))!.url
+    expect(new URLSearchParams(url.split('?')[1]).get('grupos')).toBe('3,0')
+    // Outro documento: o filtro não se aplica.
+    fireEvent.change(screen.getByLabelText('Documento'), { target: { value: 'VendasPorPosto' } })
+    expect(screen.queryByText(/escolhidas no relatório/)).not.toBeInTheDocument()
+  })
+
   it('respeita a impressora configurada para os relatórios', async () => {
     preparar({ relatorios: { impressoraId: 7, papel: null } })
     abrir('Vendas')

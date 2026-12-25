@@ -83,6 +83,34 @@ public class RelatorioVendasGrupoTests(AplicacaoTeste app)
                     await File.WriteAllBytesAsync(Path.Combine(pasta, $"{tipo}-{largura}.pdf"), new Infrastructure.Impressao.GeradorPdf().Gerar(largura, folha));
         }
 
+        // Escolher zonas: só essas, com o total de todas para comparar; a escolhida sem vendas aparece a zeros.
+        var semVendas = await (await a.Gerente.Post("/api/zonas", new Application.Sala.GuardarZona(ExtensoesHttp.Unico("Vazia "), 0)).Esperar(HttpStatusCode.Created)).Ler<Application.Sala.ZonaDto>();
+        var grupos = $"{b.Mesa1.ZonaId},0,{semVendas.Id},999999999,x";
+        var algumas = await a.Gerente.Obter<RelatorioVendasGrupo>($"/api/relatorios/vendas-grupo?agrupamento=Zona&{periodo}&grupos={grupos}");
+        Assert.Equal([(ServicoRelatorios.SemZona, 120m), (b.Mesa1.ZonaNome, 60m), (semVendas.Nome, 0m)], algumas.Grupos.Select(g => (g.Nome, g.Totais.Total)));
+        Assert.Equal((true, 2, 180m, 1321m), (algumas.Filtrado, algumas.Totais.Vendas, algumas.Totais.Total, algumas.TotalGeral));
+        Assert.Equal(3, algumas.Opcoes.Count(o => o.Escolhido));
+        Assert.Equal(0, algumas.Opcoes[^1].Id);
+        Assert.Equal((false, 1321m, 1321m), (zonas.Filtrado, zonas.Totais.Total, zonas.TotalGeral));
+        var umPosto = await a.Gerente.Obter<RelatorioVendasGrupo>($"/api/relatorios/vendas-grupo?agrupamento=Posto&{periodo}&grupos={a.Sessao.TerminalId}");
+        Assert.Equal((a.Sessao.Terminal, 1081m), (Assert.Single(umPosto.Grupos).Nome, umPosto.Totais.Total));
+        // Só ids que não existem: todos, sem dizer que está filtrado.
+        Assert.False((await a.Gerente.Obter<RelatorioVendasGrupo>($"/api/relatorios/vendas-grupo?agrupamento=Zona&{periodo}&grupos=999999999")).Filtrado);
+        // Uma zona desactivada continua a poder escolher-se quando tem vendas no período.
+        await using (var db = app.CriarContexto())
+            await db.Zonas.Where(z => z.Id == b.Mesa1.ZonaId).ExecuteUpdateAsync(s => s.SetProperty(z => z.Activo, false));
+        Assert.Contains((await Obter("Zona")).Opcoes, o => o.Id == b.Mesa1.ZonaId);
+
+        var parcial = await a.Gerente.Obter<DocumentoImpressao>($"/api/relatorios/documento?tipo=VendasPorZona&{periodo}&grupos={grupos}");
+        var textoParcial = TextoDocumento.De(parcial).Replace('\u00a0', ' ');
+        Assert.Contains("Zonas: ", textoParcial);
+        Assert.Contains("TOTAL DAS ESCOLHIDAS", textoParcial);
+        Assert.Contains("13,6% das vendas do restaurante no período (1 321,00 MT).", textoParcial);
+        Assert.DoesNotContain(a.Mesa1.ZonaNome, textoParcial);
+        if (Environment.GetEnvironmentVariable("PERIODICO_COPIA") is { Length: > 0 } copia)
+            foreach (var largura in new[] { 210, 58 })
+                await File.WriteAllBytesAsync(Path.Combine(copia, $"escolhidas-{largura}.pdf"), new Infrastructure.Impressao.GeradorPdf().Gerar(largura, parcial));
+
         // Sem vendas: relatório vazio. E só com permissão de relatórios de vendas.
         Assert.Empty((await a.Gerente.Obter<RelatorioVendasGrupo>("/api/relatorios/vendas-grupo?agrupamento=Zona&desde=2018-01-01&ate=2018-01-31")).Grupos);
         var pos = await app.ClienteComPermissoesAsync(Permissoes.PosUsar);

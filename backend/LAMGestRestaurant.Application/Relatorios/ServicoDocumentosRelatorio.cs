@@ -106,7 +106,7 @@ public partial class ServicoDocumentosRelatorio(
     private static bool DeCliente(TipoDocumentoRelatorio tipo) => tipo is TipoDocumentoRelatorio.HistoricoCliente or TipoDocumentoRelatorio.ExtratoCliente or TipoDocumentoRelatorio.ExtratoAdiantamentos;
 
     public async Task<DocumentoImpressao> GerarAsync(TipoDocumentoRelatorio tipo, DateOnly desde, DateOnly ate, int? sessaoId, CancellationToken ct = default,
-        int? clienteId = null, int? diaId = null, int? inventarioId = null, OpcoesFolhaContagem? folha = null, int? armazemId = null)
+        int? clienteId = null, int? diaId = null, int? inventarioId = null, OpcoesFolhaContagem? folha = null, int? armazemId = null, string? grupos = null)
     {
         var autorizado = tipo switch
         {
@@ -171,8 +171,8 @@ public partial class ServicoDocumentosRelatorio(
             TipoDocumentoRelatorio.AgendaReservas => await AgendaReservasAsync(desde, ate, ct),
             TipoDocumentoRelatorio.RelatorioPeriodico => await RelatorioPeriodicoAsync(desde, ate, false, ct),
             TipoDocumentoRelatorio.RelatorioPeriodicoDetalhado => await RelatorioPeriodicoAsync(desde, ate, true, ct),
-            TipoDocumentoRelatorio.VendasPorPosto => await VendasGrupoAsync(desde, ate, AgrupamentoVendas.Posto, ct),
-            TipoDocumentoRelatorio.VendasPorZona => await VendasGrupoAsync(desde, ate, AgrupamentoVendas.Zona, ct),
+            TipoDocumentoRelatorio.VendasPorPosto => await VendasGrupoAsync(desde, ate, AgrupamentoVendas.Posto, ServicoRelatorioVendasGrupo.LerIds(grupos), ct),
+            TipoDocumentoRelatorio.VendasPorZona => await VendasGrupoAsync(desde, ate, AgrupamentoVendas.Zona, ServicoRelatorioVendasGrupo.LerIds(grupos), ct),
             TipoDocumentoRelatorio.Marcacoes => await MarcacoesAsync(desde, ate, ct),
             TipoDocumentoRelatorio.ExtratoAdiantamentos => await ExtratoAdiantamentosAsync(clienteId!.Value, desde, ate, ct),
             TipoDocumentoRelatorio.FechoDia => await FechoDiaAsync(diaId ?? throw new RegraNegocioException("Indique o dia."), ct),

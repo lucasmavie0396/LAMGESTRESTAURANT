@@ -155,6 +155,8 @@ export function PaginaRelatorios() {
   const precisaCliente = actual?.tipo === 'contas' && VISTAS_CONTAS.some((v) => v.vista === vista && v.precisaCliente)
   // Relatório dos Cartões Evento só de um caixa (?caixa=ID); o documento impresso segue o mesmo filtro.
   const caixaCartoes = actual?.tipo === 'cartoes' ? Number(parametros.get('caixa')) || null : null
+  // Vendas só dos postos (?postos=1,2) ou das zonas (?zonas=3,0) escolhidos; o documento impresso segue o mesmo filtro.
+  const grupos = actual?.tipo === 'vendasPosto' ? parametros.get('postos') : actual?.tipo === 'vendasZona' ? parametros.get('zonas') : null
   // Relatórios de stock só de um armazém (?armazem=ID); o documento impresso segue o mesmo filtro.
   const comArmazem = !!actual && COM_ARMAZEM.includes(actual.tipo)
   const armazemId = comArmazem ? Number(parametros.get('armazem')) || null : null
@@ -177,7 +179,8 @@ export function PaginaRelatorios() {
       </div>
       {imprimir && (
         <DialogoImprimir tipos={[...documentos]} tipoInicial={tipoInicial} desde={desde} ate={ate}
-          sessaoId={caixaCartoes ?? undefined} clienteId={cliente?.id} clienteNome={cliente?.nome} armazemId={armazemId ?? undefined} aoFechar={() => setImprimir(false)} />
+          sessaoId={caixaCartoes ?? undefined} clienteId={cliente?.id} clienteNome={cliente?.nome} armazemId={armazemId ?? undefined}
+          grupos={grupos ? { tipo: actual?.tipo === 'vendasPosto' ? 'VendasPorPosto' : 'VendasPorZona', ids: grupos } : undefined} aoFechar={() => setImprimir(false)} />
       )}
 
       {disponiveis.length > 1 && (
@@ -265,8 +268,8 @@ export function PaginaRelatorios() {
       {actual?.tipo === 'periodico' && (
         <RelatorioPeriodicoVista desde={desde} ate={ate} detalhado={detalhado} aoMudarDetalhado={(sim) => mudarParametros({ vista: sim ? 'detalhado' : null })} />
       )}
-      {actual?.tipo === 'vendasPosto' && <VendasGrupoVista desde={desde} ate={ate} agrupamento="Posto" />}
-      {actual?.tipo === 'vendasZona' && <VendasGrupoVista desde={desde} ate={ate} agrupamento="Zona" />}
+      {actual?.tipo === 'vendasPosto' && <VendasGrupoVista desde={desde} ate={ate} agrupamento="Posto" escolhidos={grupos} aoEscolher={(ids) => mudarParametros({ postos: ids })} />}
+      {actual?.tipo === 'vendasZona' && <VendasGrupoVista desde={desde} ate={ate} agrupamento="Zona" escolhidos={grupos} aoEscolher={(ids) => mudarParametros({ zonas: ids })} />}
       {actual?.tipo === 'lista' && <RelatorioListaVendasVista desde={desde} ate={ate} />}
       {actual?.tipo === 'clientes' && <RelatorioClientesVista desde={desde} ate={ate} />}
       {actual?.tipo === 'contas' && vista === 'facturas' && <FacturasCreditoVista desde={desde} ate={ate} clienteId={cliente?.id} />}

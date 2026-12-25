@@ -363,9 +363,9 @@
   "Os que contam na facturação": "Those that count towards invoicing",
   "Sem documentos emitidos neste período.": "No documents issued in this period.",
   "Soma de todos os dias": "Sum of all days",
-  "Vendas por posto": "Sales by workstation",
+  "Vendas por posto": "Sales by station",
   "Vendas por zona": "Sales by area",
-  "Contas pagas, pelo posto do caixa onde foram pagas.": "Paid bills, by the workstation where they were paid.",
+  "Contas pagas, pelo posto do caixa onde foram pagas.": "Paid bills, by the station where they were paid.",
   "Contas pagas, pela zona da mesa.": "Paid bills, by table area.",
   "Contas pagas no período": "Bills paid in the period",
   "Contas pagas": "Paid bills",
@@ -377,8 +377,14 @@
   "Sem caixa": "No till",
   "Produtos mais vendidos": "Best-selling products",
   "Zona da mesa onde se fez o pedido; balcão, take away e delivery ficam em «Sem mesa».": "Area of the table where the order was placed; counter, take away and delivery are under “No table”.",
-  "Posto do caixa onde a conta foi paga.": "Workstation of the till where the bill was paid.",
-  "Os valores dos produtos são antes do desconto dado à conta. A exportação de cada quadro traz todos os produtos.": "Product amounts are before the discount given on the bill. Exporting each panel includes all its products."
+  "Posto do caixa onde a conta foi paga.": "Station of the till where the bill was paid.",
+  "Os valores dos produtos são antes do desconto dado à conta. A exportação de cada quadro traz todos os produtos.": "Product amounts are before the discount given on the bill. Exporting each panel includes all its products.",
+  "Zonas a ver": "Areas to show",
+  "Postos a ver": "Stations to show",
+  "Total das escolhidas": "Total for the selected",
+  "Total dos escolhidos": "Total for the selected",
+  "Só as zonas escolhidas no relatório.": "Only the areas selected in the report.",
+  "Só os postos escolhidos no relatório.": "Only the stations selected in the report."
  },
  "modelos": {
   "{0} anulações e estornos": "{0} voids and reversals",
@@ -403,6 +409,10 @@
   "Saldo em {0}": "Balance on {0}",
   "Subtotal antes de descontos: {0}": "Subtotal before discounts: {0}",
   "Taxas de entrega: {0}": "Delivery fees: {0}",
-  "n.º {0}": "no. {0}"
+  "n.º {0}": "no. {0}",
+  "Vendas por zona ({0} de {1})": "Sales by area ({0} of {1})",
+  "Vendas por posto ({0} de {1})": "Sales by station ({0} of {1})",
+  "As zonas escolhidas são {0} das vendas do restaurante ({1}).": "The selected areas are {0} of the restaurant’s sales ({1}).",
+  "Os postos escolhidos são {0} das vendas do restaurante ({1}).": "The selected stations are {0} of the restaurant’s sales ({1})."
  }
 }

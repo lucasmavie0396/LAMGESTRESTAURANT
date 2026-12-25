@@ -92,6 +92,16 @@ test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', asy
     await expect(page.getByRole('heading', { name: `Relatório — ${separador}` })).toBeVisible()
     await expect(page.getByRole('row', { name: /^Total 1 / })).toContainText('450,50')
     await expect(page.getByText('Produtos mais vendidos')).toBeVisible()
+    // Escolher só alguns: o endereço, a tabela e o documento seguem a escolha; «Todos» volta ao início.
+    const escolha = page.getByRole('group', { name: /a ver$/ })
+    if (await escolha.count()) {
+      await escolha.getByRole('button').nth(1).click()
+      await expect(page).toHaveURL(/(postos|zonas)=\d+/)
+      await expect(page.getByRole('cell', { name: /^Total d.s escolhid.s$/ })).toBeVisible()
+      if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/${documento}-escolha.png` })
+      await escolha.getByRole('button').first().click()
+      await expect(page.getByRole('row', { name: /^Total 1 / })).toContainText('450,50')
+    }
     if (process.env.POS_CAPTURAS) await page.setViewportSize({ width: 1366, height: 1500 })
     if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/${documento}.png` })
     await page.getByRole('button', { name: 'Imprimir documento' }).click()

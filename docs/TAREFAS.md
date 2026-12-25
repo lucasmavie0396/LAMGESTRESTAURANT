@@ -1222,3 +1222,8 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Impressora do servidor ou do posto ligada à XPS ou à «Print to PDF»: entrega o PDF a quem pediu
 - [x] Programa do posto com impressão directa e uma dessas como predefinida: grava o PDF em Documentos\LAMGest e abre-o (precisa do programa do posto actualizado; não verificado numa máquina real)
 - [x] Testes: `RelatoriosPdfTests`, `DialogoImprimir.test.tsx` e E2E da folha de contagem em `03-gestao.spec.ts`
+
+## Escolher os postos e as zonas a ver (25/12/2026)
+- [x] «Vendas por posto» e «Vendas por zona»: botões por baixo do período para escolher um ou vários; abre sempre em «Todos»/«Todas» e o endereço guarda a escolha
+- [x] Totais, tabela, pagamentos, produtos, dias, documento impresso, PDF e exportações seguem a escolha; o papel diz quais são, «Total das escolhidas» e a percentagem nas vendas do restaurante
+- [x] Pode escolher-se o que está activo, o desactivado com vendas no período e «Sem mesa»; o escolhido sem vendas aparece a zeros. Sem migração
