@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<Vendas.ServicoStockPos>();
         services.AddScoped<ServicoPostos>();
         services.AddScoped<ServicoAparelhos>();
+        services.AddScoped<ServicoActualizacaoApp>();
         services.AddScoped<ServicoPostoServidor>();
         services.AddScoped<ServicoVisor>();
         services.AddSingleton<EstadoVisores>();

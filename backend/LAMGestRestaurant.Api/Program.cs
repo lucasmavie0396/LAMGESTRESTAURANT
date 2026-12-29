@@ -60,6 +60,7 @@ try
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<IUtilizadorActual, UtilizadorActual>();
     builder.Services.AddScoped<IAparelhoActual, AparelhoActual>();
+    builder.Services.AddSingleton<LAMGestRestaurant.Application.Caixa.IAppVenda, LAMGestRestaurant.Api.Controllers.LeitorAppVenda>();
     builder.Services.AddInfraestrutura(builder.Configuration);
     builder.Services.AddAplicacao();
     // Testes automáticos (E2E e integração): chave pública de teste. Em produção vale sempre a chave do fabricante embutida.

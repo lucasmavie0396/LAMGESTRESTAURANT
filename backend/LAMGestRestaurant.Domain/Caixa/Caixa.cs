@@ -265,6 +265,12 @@ public class Aparelho : Entidade
     public DateTime? BloqueadoEmUtc { get; set; }
     public int? BloqueadoPorId { get; set; }
     public string? MotivoBloqueio { get; set; }
+    /// <summary>App assinada com a chave fixa: pode actualizar-se a partir do servidor.</summary>
+    public bool AppActualizavel { get; set; }
+    /// <summary>Actualização da app pedida pela gestão e ainda por fazer no tablet.</summary>
+    public DateTime? ActualizarPedidoEmUtc { get; set; }
+    /// <summary>Porque falhou a última tentativa de actualizar, dito pelo tablet.</summary>
+    public string? ActualizarErro { get; set; }
     /// <summary>Zonas de mesas deste aparelho (ids separados por vírgula); vazio = as do posto.</summary>
     public string? Zonas { get; set; }
 }

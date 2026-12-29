@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { CREDENCIAIS, PASTA_CREDENCIAIS, PORTA_API } from './comum.mjs'
+import { CREDENCIAIS, FICHEIRO_APP_VENDA, PASTA_CREDENCIAIS, PORTA_API } from './comum.mjs'
 import { BASE_E2E as BASE, SERVIDOR_SQL as servidorSql, sqlE2E } from './sql.mjs'
 
 if (!BASE.endsWith('_E2E')) throw new Error('A base dos testes E2E tem de terminar em _E2E.')
@@ -29,7 +29,8 @@ function licenca(validaAte, nome = 'Restaurante E2E') {
 const codigoInstalacao = randomBytes(9).toString('base64url')
 
 // Ambiente próprio: sem user-secrets de desenvolvimento, logo sem hipótese de usar a connection string da base principal.
-const ambiente = { ...process.env, ASPNETCORE_ENVIRONMENT: 'E2E', Seguranca__EntradasPorMinuto: '100000', ConnectionStrings__Default: ligacao, Licenciamento__ChavePublicaTeste: chavePublica, Seguranca__CodigoInstalacaoTeste: codigoInstalacao }
+const ambiente = { ...process.env, ASPNETCORE_ENVIRONMENT: 'E2E', Seguranca__EntradasPorMinuto: '100000', ConnectionStrings__Default: ligacao, Licenciamento__ChavePublicaTeste: chavePublica, Seguranca__CodigoInstalacaoTeste: codigoInstalacao,
+  AppVenda__Ficheiro: FICHEIRO_APP_VENDA }
 
 function correr(comando, args, opcoes = {}) {
   const r = spawnSync(comando, args, { stdio: ['pipe', 'inherit', 'inherit'], env: ambiente, ...opcoes })

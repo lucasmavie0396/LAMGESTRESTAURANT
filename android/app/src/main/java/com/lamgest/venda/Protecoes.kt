@@ -64,12 +64,12 @@ object Protecoes {
 }
 
 /**
- * Tablet ligado (ex.: depois de um corte de energia): abre a venda sozinha, se o aparelho estiver emparelhado.
+ * Tablet ligado (ex.: depois de um corte de energia) ou app acabada de actualizar: abre a venda sozinha, se o aparelho estiver emparelhado.
  * No Android 10+ só funciona com «Mostrar sobre outras apps» (ver [Protecoes]).
  */
 class ArranqueAparelho : BroadcastReceiver() {
     override fun onReceive(contexto: Context, intencao: Intent) {
-        if (intencao.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intencao.action != Intent.ACTION_BOOT_COMPLETED && intencao.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (!Config(contexto).emparelhado) return
         runCatching {
             contexto.startActivity(Intent(contexto, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

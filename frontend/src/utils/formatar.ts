@@ -28,6 +28,11 @@ export function formatarDataHora(isoUtc: string, opcoes: OpcoesRegionais = REGIO
   }).format(new Date(isoUtc))
 }
 
+/** Só a hora (HH:mm) de uma data UTC, no fuso configurado. */
+export function formatarHora(isoUtc: string, opcoes: OpcoesRegionais = REGIONAL_PADRAO): string {
+  return new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: opcoes.fusoHorario }).format(new Date(isoUtc))
+}
+
 /** Documento do pedido pago: venda a dinheiro (VD-…) ou, em pedidos antigos, o recibo interno (REC-…). */
 export function documentoVenda(numero: string | null | undefined): string {
   if (!numero) return 'recibo'

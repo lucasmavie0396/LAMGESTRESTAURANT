@@ -124,6 +124,7 @@ public class ServicoProducao(IAppDbContext db, IAuditoria auditoria, TimeProvide
         await db.Pagamentos.ExecuteDeleteAsync(ct);
         await db.Recibos.ExecuteDeleteAsync(ct);
         await db.HistoricoPedidos.ExecuteDeleteAsync(ct);
+        await db.LancamentosEspera.ExecuteDeleteAsync(ct);
         await db.TransferenciasMesa.ExecuteDeleteAsync(ct);
         await db.PedidoItensAcompanhamentos.ExecuteDeleteAsync(ct);
         await db.PedidoItens.ExecuteDeleteAsync(ct);

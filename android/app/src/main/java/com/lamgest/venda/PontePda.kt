@@ -13,7 +13,15 @@ class PontePda(
     private val mudarDeLoja: (String) -> Unit,
     private val nfc: LeitorNfc,
     private val bloqueado: (String) -> Unit = {},
+    private val versaoInstalada: () -> String = { "" },
+    private val actualizar: (String) -> Unit = {},
 ) {
+    /** Versão da app instalada: { versao, codigo, chaveFixa }. */
+    @JavascriptInterface fun versaoApp(): String = versaoInstalada()
+
+    /** Instala a app que o servidor tem ([pedido]: a resposta do servidor); o andamento chega à página no evento `lamgest-actualizacao`. */
+    @JavascriptInterface fun actualizarApp(pedido: String) = actualizar(pedido)
+
     /** O servidor recusou este aparelho (bloqueado ou retirado em Configurações → Postos): mostra o motivo. */
     @JavascriptInterface fun aparelhoBloqueado(mensagem: String) = bloqueado(mensagem)
 
@@ -44,6 +52,10 @@ class PontePda(
 
     /** Abre as definições do Android para ligar o NFC. */
     @JavascriptInterface fun definicoesNfc() = nfc.abrirDefinicoes()
+
+    /** Armazenamento da página para esta loja (pedidos em espera): sobrevive a fechar a app, desligar o aparelho ou mudar o endereço do servidor. */
+    @JavascriptInterface fun guardar(chave: String, texto: String): Boolean = config.guardarTexto(chave, texto)
+    @JavascriptInterface fun ler(chave: String): String = config.lerTexto(chave)
 
     /** Lojas guardadas neste aparelho, para o seletor do ecrã de entrada: [{ id, nome, actual }]. */
     @JavascriptInterface fun lojas(): String {

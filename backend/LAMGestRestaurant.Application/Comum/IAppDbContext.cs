@@ -53,6 +53,7 @@ public interface IAppDbContext
     DbSet<PedidoItem> PedidoItens { get; }
     DbSet<PedidoItemAcompanhamento> PedidoItensAcompanhamentos { get; }
     DbSet<PedidoHistorico> HistoricoPedidos { get; }
+    DbSet<LancamentoEspera> LancamentosEspera { get; }
     DbSet<TransferenciaMesa> TransferenciasMesa { get; }
 
     DbSet<Terminal> Terminais { get; }

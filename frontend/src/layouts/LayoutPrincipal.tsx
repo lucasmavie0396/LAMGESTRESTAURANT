@@ -21,6 +21,10 @@ import { EVENTO_APARELHOS_REMOTOS, URL_APARELHOS_REMOTOS, type AparelhoRemoto } 
 import { lerLoginTactil, lerPostoLocal } from '../utils/terminalLocal'
 import { VisualizadorPdf } from '../components/VisualizadorPdf'
 import { SeletorLoja } from '../components/SeletorLoja'
+import { AvisoActualizarApp } from '../components/AvisoActualizarApp'
+import { PainelSemServidor } from '../modules/semservidor/PainelSemServidor'
+import { useCopiaMesas } from '../modules/semservidor/useCopiaMesas'
+import { usePedidosEspera } from '../utils/pedidosEspera'
 import { SinoNotificacoes, type Notificacao } from '../components/SinoNotificacoes'
 import { P } from '../utils/permissoes'
 import { guardarModoTeclado, lerModoTeclado, NOMES_MODO_TECLADO, type ModoTeclado } from '../utils/teclado'
@@ -107,6 +111,20 @@ export function LayoutPrincipal() {
   usePresencaPosto(!!utilizador)
   // App Android: os mesmos menus do computador, conforme as permissões de quem entra; mais as opções do aparelho.
   const noPda = emPda()
+  // Tablets: cópia das mesas para consultar se o servidor for abaixo, e pedidos anotados entretanto.
+  const comCopia = noPda && !!utilizador && !utilizador.deveAlterarPalavraPasse && !utilizador.soConsulta && tem(P.posUsar)
+  const copia = useCopiaMesas(comCopia, utilizador?.id)
+  const semServidor = estado === 'sem-servidor' || estado === 'sem-base-dados'
+  const guardados = usePedidosEspera()
+  const veOutros = tem('pos.mesas-outros')
+  const espera = comCopia ? guardados.filter((p) => veOutros || p.utilizadorId === utilizador.id) : []
+  const esperaDeOutros = comCopia ? guardados.filter((p) => !espera.includes(p)) : []
+  const [painelEspera, setPainelEspera] = useState(false)
+  const mostrarPainel = painelEspera && comCopia && (semServidor || estado === 'ligado')
+  const terminarSessao = () => {
+    if (comCopia && semServidor && !window.confirm('Sem servidor não se pode voltar a entrar até ele voltar, e deixa de ver as mesas neste tablet. Os pedidos em espera ficam guardados. Terminar a sessão?')) return
+    void sair()
+  }
   // Modo de testes (antes de iniciar a produção): faixa de aviso para todos.
   const producao = useDados(() => (utilizador ? api.get<EstadoProducao>('/api/sistema/producao') : Promise.resolve(null)), [utilizador?.id])
   // Cópias de segurança e espaço: avisos só para quem gere as configurações (revistos a cada 30 minutos).
@@ -293,11 +311,11 @@ export function LayoutPrincipal() {
             </NavLink>
             {tactil ? (
               // Posto com ecrã táctil: sair leva de volta aos botões dos utilizadores (o próximo entra com o seu código).
-              <button type="button" className="btn-secundario min-h-11" onClick={() => void sair()} title="Terminar sessão e escolher outro utilizador">
+              <button type="button" className="btn-secundario min-h-11" onClick={terminarSessao} title="Terminar sessão e escolher outro utilizador">
                 <UsersRound className="h-5 w-5" aria-hidden /> <span className="hidden sm:inline">Trocar utilizador</span>
               </button>
             ) : (
-              <button type="button" className="btn-icone" onClick={() => void sair()} title="Terminar sessão" aria-label="Terminar sessão">
+              <button type="button" className="btn-icone" onClick={terminarSessao} title="Terminar sessão" aria-label="Terminar sessão">
                 <LogOut className="h-5 w-5" />
               </button>
             )}
@@ -307,8 +325,23 @@ export function LayoutPrincipal() {
         {estado !== 'ligado' && estado !== 'a-verificar' && (
           <div role="alert" className="bg-red-600 px-4 py-2 text-center text-sm font-medium text-white">
             {DESCRICAO_LIGACAO[estado]}. As operações que gravam dados estão bloqueadas até a ligação ser restabelecida.
+            {comCopia && semServidor && !mostrarPainel && (
+              <button type="button" className="mx-auto mt-2 block min-h-11 rounded-lg bg-white px-4 font-semibold text-red-700" onClick={() => setPainelEspera(true)}>Ver mesas e anotar pedidos</button>
+            )}
           </div>
         )}
+        {estado === 'ligado' && espera.length > 0 && !mostrarPainel && (
+          <div role="alert" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-900">
+            <span>{espera.length === 1 ? 'Há 1 pedido em espera por enviar.' : `Há ${espera.length} pedidos em espera por enviar.`}</span>
+            <button type="button" className="btn-primario min-h-11" onClick={() => setPainelEspera(true)}>Rever e enviar</button>
+          </div>
+        )}
+        {estado === 'ligado' && esperaDeOutros.length > 0 && (
+          <div role="status" className="bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-900">
+            Este tablet tem pedidos em espera de <span translate="no">{[...new Set(esperaDeOutros.map((p) => p.utilizador))].join(', ')}</span>. Quem os anotou, ou um gerente, tem de entrar aqui para os enviar.
+          </div>
+        )}
+        <AvisoActualizarApp />
         {/* Licença bloqueada ou em tolerância: continua em faixa (impede ou vai impedir de gravar). Os outros avisos estão no sino. */}
         {licencaBloqueia && (
           <div role="alert" className="flex flex-wrap items-center justify-center gap-x-3 bg-red-600 px-4 py-2 text-center text-sm font-medium text-white">
@@ -319,7 +352,12 @@ export function LayoutPrincipal() {
           </div>
         )}
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+        {mostrarPainel && (
+          <PainelSemServidor ligado={!semServidor} mesas={copia.mesas} menu={copia.menu} actual={copia.actual} espera={espera} utilizador={utilizador} veOutros={veOutros}
+            aoActualizar={copia.actualizar} aoFechar={() => setPainelEspera(false)} />
+        )}
+        {/* O ecrã de trás fica montado: o pedido aberto no POS continua lá ao voltar. */}
+        <main className={mostrarPainel ? 'hidden' : 'flex-1 overflow-y-auto p-4 lg:p-6'}>
           {/* Um erro num ecrã não deixa a aplicação em branco; mudar de página limpa-o. */}
           <ProteccaoErros key={pathname} origem="página">
             <Suspense fallback={<Carregando />}>

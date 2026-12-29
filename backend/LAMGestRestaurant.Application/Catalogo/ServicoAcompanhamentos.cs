@@ -38,6 +38,7 @@ public record GuardarGrupoAcompanhamentos(
 /// <summary>Grupo de acompanhamentos de um prato, como o POS o mostra (só opções activas).</summary>
 public record GrupoPos(int Id, string Nome, int Minimo, int Maximo, IReadOnlyList<OpcaoPos> Opcoes);
 public record OpcaoPos(int Id, string Nome);
+public record GruposProduto(int ProdutoId, IReadOnlyList<GrupoPos> Grupos);
 
 /// <summary>
 /// Acompanhamentos dos pratos (ex.: arroz, batata, salada): escolhidos no POS ao lançar o prato, saem no talão,
@@ -117,6 +118,13 @@ public class ServicoAcompanhamentos(IAppDbContext db, IAuditoria auditoria)
     /// <summary>Grupos activos do prato, pela ordem do nome, com as opções activas (o que o POS mostra ao lançar o prato).</summary>
     public async Task<IReadOnlyList<GrupoPos>> DoProdutoAsync(int produtoId, CancellationToken ct) =>
         await GruposPosQuery([produtoId]).Select(x => x.Grupo).ToListAsync(ct);
+
+    /// <summary>Grupos de todos os pratos activos que pedem acompanhamentos (cópia do tablet para anotar pedidos sem servidor).</summary>
+    public async Task<IReadOnlyList<GruposProduto>> DeTodosAsync(CancellationToken ct)
+    {
+        var ids = await db.Produtos.AsNoTracking().Where(p => p.Activo).Select(p => p.Id).ToListAsync(ct);
+        return [.. (await DosProdutosAsync(ids)).Select(x => new GruposProduto(x.Key, x.Value))];
+    }
 
     /// <summary>Grupos activos (com opções activas) por produto.</summary>
     internal async Task<Dictionary<int, List<GrupoPos>>> DosProdutosAsync(IReadOnlyCollection<int> produtoIds) =>

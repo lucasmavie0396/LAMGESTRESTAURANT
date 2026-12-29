@@ -1,4 +1,5 @@
 import { SeletorLoja } from '../components/SeletorLoja'
+import { AvisoActualizarApp } from '../components/AvisoActualizarApp'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -51,6 +52,8 @@ export function Login() {
           {licenca.mensagem}{licenca.bloqueada && ' Pode entrar para consultar; o administrador activa a licença em Configurações → Licença.'}
         </div>
       )}
+      {/* Tablet sem ninguém dentro: a melhor altura para actualizar a app. */}
+      <div className="w-full max-w-4xl overflow-hidden rounded-xl"><AvisoActualizarApp /></div>
       <div className="fixed right-4 top-4"><SeletorIdioma variante="entrada" /></div>
       <SeletorLoja variante="entrada" />
       {tactil

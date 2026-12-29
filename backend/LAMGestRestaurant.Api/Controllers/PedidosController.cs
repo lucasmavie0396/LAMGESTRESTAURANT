@@ -40,6 +40,12 @@ public class PedidosController(ServicoPedidos pedidos, ServicoPagamentos pagamen
         return criado ? CreatedAtAction(nameof(Obter), new { id = pedido.Id }, pedido) : Ok(pedido);
     }
 
+    /// <summary>Lança um pedido anotado no tablet sem servidor. Reenvios com o mesmo Idempotency-Key não lançam outra vez.</summary>
+    [HttpPost("espera")]
+    [ExigePermissao(Permissoes.PosUsar)]
+    public Task<EsperaLancada> LancarEspera(LancarEspera dados, [FromHeader(Name = CabecalhoIdempotencia)] string? chave) =>
+        pedidos.LancarEsperaAsync(dados, chave);
+
     [HttpPost("{id:int}/itens")]
     [ExigePermissao(Permissoes.PosUsar)]
     public Task<PedidoDto> AdicionarItens(int id, AdicionarItens dados) => pedidos.AdicionarItensAsync(id, dados);
@@ -289,6 +295,19 @@ public class CozinhaController(ServicoCozinha cozinha) : ControllerBase
         await cozinha.AlterarEstadoPedidoAsync(pedidoId, dados);
         return NoContent();
     }
+}
+
+/// <summary>Cópia que o tablet guarda para consultar as mesas e anotar pedidos se o servidor for abaixo.</summary>
+[ApiController]
+[Route("api/pos/copia")]
+[ExigePermissao(Permissoes.PosUsar)]
+public class CopiaPosController(ServicoPedidos pedidos, Application.Catalogo.ServicoAcompanhamentos acompanhamentos) : ControllerBase
+{
+    [HttpGet]
+    public Task<CopiaPos> Contas(CancellationToken ct) => pedidos.CopiaAsync(ct);
+
+    [HttpGet("acompanhamentos")]
+    public Task<IReadOnlyList<Application.Catalogo.GruposProduto>> Acompanhamentos(CancellationToken ct) => acompanhamentos.DeTodosAsync(ct);
 }
 
 /// <summary>Stock dos produtos para os botões do POS (Configurações → Documentos e POS → «Mostrar o stock»).</summary>

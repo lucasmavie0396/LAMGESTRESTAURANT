@@ -67,6 +67,7 @@ public class AppDbContext(
     public DbSet<PedidoItem> PedidoItens => Set<PedidoItem>();
     public DbSet<PedidoItemAcompanhamento> PedidoItensAcompanhamentos => Set<PedidoItemAcompanhamento>();
     public DbSet<PedidoHistorico> HistoricoPedidos => Set<PedidoHistorico>();
+    public DbSet<LancamentoEspera> LancamentosEspera => Set<LancamentoEspera>();
     public DbSet<TransferenciaMesa> TransferenciasMesa => Set<TransferenciaMesa>();
 
     // Caixa e pagamentos
@@ -253,7 +254,7 @@ public class AppDbContext(
         foreach (var entrada in ChangeTracker.Entries())
         {
             // Registos imutáveis: só inserção.
-            if ((entrada.Entity is RegistoAuditoria or MovimentoStock or PedidoHistorico or MovimentoPontos or DocumentoLinha or LiquidacaoFactura)
+            if ((entrada.Entity is RegistoAuditoria or MovimentoStock or PedidoHistorico or LancamentoEspera or MovimentoPontos or DocumentoLinha or LiquidacaoFactura)
                 && (entrada.State is EntityState.Modified or EntityState.Deleted))
                 throw new InvalidOperationException($"{entrada.Entity.GetType().Name} não pode ser alterado nem eliminado.");
 

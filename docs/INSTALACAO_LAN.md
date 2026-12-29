@@ -65,6 +65,15 @@ O próprio servidor já é o posto 1 (criado pelo Setup do servidor, abre por `l
 3. A barra superior mostra «Ligado ao servidor» e «Posto N · nome». Se o servidor ou a base falharem, as gravações ficam bloqueadas e aparece uma faixa vermelha (não há modo offline).
 4. **Telemóveis e tablets (app LAMGest Venda).** A APK vem no Setup e o servidor serve-a na rede local: em **Configurações → Postos → Instalar a app de venda** aparece um QR com `http://IP-DO-SERVIDOR:8080/api/app-venda/LAMGest-Venda.apk`. No Wi-Fi do restaurante (sem internet), leia o QR com a câmara ou escreva o endereço no Chrome, descarregue e abra a app pela notificação ou em «Os meus ficheiros» → Transferências; permita «Instalar apps desconhecidas». Se o Chrome disser que a descarga não é segura (é HTTP), escolha «Manter». **Não envie a APK pelo WhatsApp:** ao abri-la lá, o Android costuma dar «Erro de análise do pacote». Depois emparelhe a app com o QR do posto (mesma página).
 
+### Actualizar a app dos tablets
+Os ecrãs de venda vêm do servidor: actualizar o servidor basta. A própria app (câmara, impressora, NFC, ligação) actualiza-se assim, pela rede local e sem internet:
+1. Corra o Setup novo no servidor: leva a app nova.
+2. Em **Configurações → Postos → Tablets emparelhados**, toque em «Actualizar todos» ou no botão de cada tablet marcado «App desactualizada».
+3. No tablet aparece «Actualizar agora» (no minuto seguinte), só sem venda aberta no ecrã e sem pedidos em espera. Na primeira vez, o Android pede para autorizar a app a instalar actualizações; depois pode pedir para confirmar «Instalar».
+4. A lista passa a mostrar a versão nova; se falhar, mostra porquê e pode tentar-se de novo.
+
+«Troque-a à mão»: a app desse tablet é de antes da chave fixa. Desinstale-a, instale a nova pelo QR code e emparelhe de novo (uma só vez).
+
 ### Duas redes: postos por cabo e tablets por Wi-Fi
 O servidor pode estar em duas redes com gamas diferentes (ex.: cabo `192.168.1.x` e Wi-Fi `192.168.50.x`) e responde nas duas. Se o Wi-Fi falhar, só param os tablets.
 1. **Ligue o servidor às duas redes** (uma placa em cada), com **IP fixo** nas duas e **gateway só numa** (a que tem internet). Se o servidor só tiver o cabo, veja «Wi-Fi atrás de outro router», abaixo.

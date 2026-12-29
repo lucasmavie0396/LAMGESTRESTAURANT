@@ -579,7 +579,35 @@
   "Condições no recibo de reserva": "Terms on the reservation receipt",
   "Saem no fim do recibo e do comprovativo de reserva; deixe vazio para não imprimir.": "Printed at the end of the reservation receipt and confirmation; leave empty not to print.",
   "O sinal não é devolvido em cancelamentos com menos de 48 horas.": "The deposit is not refunded for cancellations with less than 48 hours' notice.",
-  "Recibo de reserva": "Reservation receipt"
+  "Recibo de reserva": "Reservation receipt",
+  "App neste servidor:": "App on this server:",
+  "À espera do tablet": "Waiting for the tablet",
+  "App desactualizada": "App out of date",
+  "Troque-a à mão, pelo QR code.": "Replace it by hand, using the QR code.",
+  "Não actualizou:": "Did not update:",
+  "Actualizar a app": "Update the app",
+  "Actualização cancelada.": "Update cancelled.",
+  "Actualização pedida. Aparece nos tablets quando não tiverem venda aberta.": "Update requested. It appears on the tablets when they have no open sale.",
+  "Actualização da app": "App update",
+  "Há uma versão nova da app deste tablet.": "There is a new version of the app for this tablet.",
+  "Actualizar agora": "Update now",
+  "A descarregar…": "Downloading…",
+  "Confirme «Instalar» no Android, se ele perguntar. A app fecha e volta a abrir.": "Confirm “Install” on Android if it asks. The app closes and opens again.",
+  "A instalação foi cancelada.": "The installation was cancelled.",
+  "Autorize a app a instalar actualizações, volte aqui e toque de novo em «Actualizar agora».": "Allow the app to install updates, come back here and tap “Update now” again.",
+  "O ficheiro chegou incompleto. Tente de novo.": "The file arrived incomplete. Try again.",
+  "A descarga falhou. Verifique a rede e o espaço livre no aparelho.": "The download failed. Check the network and the free space on the device.",
+  "Não foi possível instalar a actualização.": "The update could not be installed.",
+  "O ficheiro do servidor não é a app de venda.": "The file on the server is not the sales app.",
+  "Este aparelho já tem a versão do servidor ou uma mais recente.": "This device already has the server version or a newer one.",
+  "A app do servidor tem outra assinatura. Desinstale esta app e instale a nova pelo QR code de Configurações → Postos.": "The app on the server has a different signature. Uninstall this app and install the new one using the QR code in Settings → Stations.",
+  "O Android não abriu a confirmação da instalação.": "Android did not open the installation prompt.",
+  "Sem espaço livre no aparelho.": "No free space on the device.",
+  "O Android recusou a app nova por ser incompatível com a instalada.": "Android refused the new app because it is incompatible with the installed one.",
+  "O Android não instalou a actualização.": "Android did not install the update.",
+  "Este servidor ainda não tem uma app de venda que se possa enviar aos tablets. Actualize-o com o LAMGest-Setup.exe mais recente.": "This server does not have a sales app that can be sent to the tablets yet. Update it with the latest LAMGest-Setup.exe.",
+  "A app deste servidor está assinada com uma chave provisória: o Android não a instala por cima da anterior. Instale-a à mão, pelo QR code.": "The app on this server is signed with a temporary key: Android will not install it over the previous one. Install it by hand, using the QR code.",
+  "Nenhum destes tablets se pode actualizar daqui: já têm a versão nova ou ainda têm uma app antiga, que se troca à mão pelo QR code.": "None of these tablets can be updated from here: they already have the new version or still have an old app, which is replaced by hand using the QR code."
  },
  "modelos": {
   " Caracteres por linha: 32 = 48 mm impressos, 42 = 63 mm, 48 = 72 mm; se o fim das linhas sair cortado, diminua.": " Characters per line: 32 = 48 mm printed, 42 = 63 mm, 48 = 72 mm; if the end of the lines is cut off, lower it.",
@@ -624,6 +652,10 @@
   "Primeira entrada {0} · última {1}": "First sign-in {0} · last {1}",
   "Não reconhece este aparelho? As sessões abertas de {0} terminam em todo o lado (no prazo de 1 minuto). A seguir, reponha a palavra-passe em Utilizadores: quem a souber ainda pode tentar entrar.": "Do you not recognise this device? The open sessions of {0} end everywhere (within 1 minute). Then reset the password in Users: anyone who knows it can still try to sign in.",
   "Retirada {0}": "Removed {0}",
-  "Sem {0}": "Without {0}"
+  "Sem {0}": "Without {0}",
+  "Actualizar todos ({0})": "Update all ({0})",
+  "Actualizar a app de {0}": "Update the app on {0}",
+  "Cancelar a actualização de {0}": "Cancel the update of {0}",
+  "O servidor não entregou a app ({0}).": "The server did not deliver the app ({0})."
  }
 }

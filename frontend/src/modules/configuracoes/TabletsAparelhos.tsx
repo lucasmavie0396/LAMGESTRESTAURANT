@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Ban, Loader2, LockOpen, Pencil, ShieldAlert, Tablet, Trash2 } from 'lucide-react'
+import { Ban, Download, Loader2, LockOpen, Pencil, ShieldAlert, Tablet, Trash2 } from 'lucide-react'
 import { api } from '../../api/cliente'
 import { Alerta, Carregando, Etiqueta, Modal } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
 import { useLigacao } from '../../contexts/LigacaoContext'
 import { mensagemErro, useDados } from '../../hooks/useDados'
-import type { Aparelho, PostoEstado, Zona } from '../../types/api'
+import type { Aparelho, AppVendaServidor, PostoEstado, Zona } from '../../types/api'
 import { formatarDataHora, haQuanto } from '../../utils/formatar'
+import { versaoAnterior } from '../../utils/versoes'
 
 /** Uma linha por posto que aceita tablets: activos, máximo próprio e «Bloquear todos». */
 function LimitePosto({ posto, podeGravar, aoGuardar, aoBloquearTodos }: {
@@ -46,6 +47,7 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
   const avisos = useAvisos()
   const aparelhos = useDados(() => api.get<Aparelho[]>('/api/configuracoes/postos/aparelhos'), [])
   const zonas = useDados(() => api.get<Zona[]>('/api/zonas?incluirInactivas=true'), [])
+  const app = useDados(() => api.get<AppVendaServidor>('/api/configuracoes/postos/app-venda'), [])
   const [editar, setEditar] = useState<Aparelho | null>(null)
   const postosTablets = postos.filter((p) => p.ligacaoTablets)
 
@@ -78,6 +80,13 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
     void executar(() => api.post(`/api/configuracoes/postos/${p.id}/tablets/bloquear-todos`, { motivo }), 'Tablets do posto bloqueados.')
   }
 
+  const versao = app.dados?.versao ?? null
+  const desactualizado = (a: Aparelho) => a.estado === 'Activo' && versaoAnterior(a.versaoApp, versao)
+  const actualizaDaqui = (a: Aparelho) => !!app.dados?.chaveFixa && !!a.appActualizavel && desactualizado(a)
+  const porPedir = (aparelhos.dados ?? []).filter((a) => actualizaDaqui(a) && !a.actualizarPedidoEmUtc)
+  const pedirActualizacao = (ids: number[]) => executar(() => api.post('/api/configuracoes/postos/aparelhos/actualizar-app', { ids }),
+    'Actualização pedida. Aparece nos tablets quando não tiverem venda aberta.')
+
   const nomesZonas = (ids: number[]) =>
     ids.length === 0 ? 'As do posto' : ids.map((id) => zonas.dados?.find((z) => z.id === id)?.nome ?? `#${id}`).join(', ')
 
@@ -86,6 +95,12 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
       <div className="flex flex-wrap items-center gap-2">
         <Tablet className="h-5 w-5 text-slate-600" aria-hidden />
         <h3 className="font-semibold">Tablets emparelhados</h3>
+        {versao && <span className="text-sm text-slate-600">App neste servidor: {versao}</span>}
+        {porPedir.length > 1 && (
+          <button type="button" className="btn-secundario ml-auto" disabled={!podeGravar} onClick={() => void pedirActualizacao(porPedir.map((a) => a.id))}>
+            <Download className="h-4 w-4" aria-hidden /> {`Actualizar todos (${porPedir.length})`}
+          </button>
+        )}
       </div>
 
       {postosTablets.map((p) => (
@@ -119,6 +134,17 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
                     <span className="block text-xs text-slate-500">
                       {[a.modelo, a.versaoApp && `app ${a.versaoApp}`, `posto ${a.posto}`].filter(Boolean).join(' · ')}
                     </span>
+                    {desactualizado(a) && (
+                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                        {a.actualizarPedidoEmUtc ? <>
+                          <Etiqueta cor="azul">À espera do tablet</Etiqueta>
+                          <button type="button" className="underline" aria-label={`Cancelar a actualização de ${a.nome}`} disabled={!podeGravar}
+                            onClick={() => void executar(() => api.post(`/api/configuracoes/postos/aparelhos/${a.id}/cancelar-actualizacao`), 'Actualização cancelada.')}>Cancelar</button>
+                        </> : <Etiqueta cor="amarelo">App desactualizada</Etiqueta>}
+                        {!actualizaDaqui(a) && <span className="text-slate-500">Troque-a à mão, pelo QR code.</span>}
+                        {a.actualizarErro && <span className="basis-full text-red-700">Não actualizou: {a.actualizarErro}</span>}
+                      </span>
+                    )}
                   </td>
                   <td className="py-2 pr-3">
                     {a.estado === 'Bloqueado'
@@ -135,6 +161,11 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
                   <td className="py-2 pr-3 text-slate-600">{nomesZonas(a.zonas)}</td>
                   <td className="py-2 text-right">
                     <div className="flex justify-end gap-1">
+                      {actualizaDaqui(a) && !a.actualizarPedidoEmUtc && (
+                        <button type="button" className="btn-icone" title="Actualizar a app" aria-label={`Actualizar a app de ${a.nome}`} disabled={!podeGravar} onClick={() => void pedirActualizacao([a.id])}>
+                          <Download className="h-4 w-4" />
+                        </button>
+                      )}
                       <button type="button" className="btn-icone" title="Nome e zonas" aria-label={`Editar ${a.nome}`} disabled={!podeGravar} onClick={() => setEditar(a)}>
                         <Pencil className="h-4 w-4" />
                       </button>

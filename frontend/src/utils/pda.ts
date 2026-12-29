@@ -31,6 +31,13 @@ export interface PontePda {
   lojas?(): string
   /** Muda para outra loja guardada no aparelho (a app volta a ligar-se). */
   mudarLoja?(id: string): void
+  /** Armazenamento da app para esta loja (não depende do endereço do servidor). guardar: false = não ficou gravado. */
+  guardar?(chave: string, texto: string): boolean
+  ler?(chave: string): string
+  /** Versão da app instalada (JSON: { versao, codigo, chaveFixa }). Só nas versões que se actualizam a partir do servidor. */
+  versaoApp?(): string
+  /** Descarrega e instala a app do servidor (JSON com a resposta dele); o andamento chega no evento «lamgest-actualizacao». */
+  actualizarApp?(pedido: string): void
   /** O servidor recusou este aparelho (bloqueado/retirado): a app mostra o motivo e volta ao emparelhamento. */
   aparelhoBloqueado?(mensagem: string): void
 }

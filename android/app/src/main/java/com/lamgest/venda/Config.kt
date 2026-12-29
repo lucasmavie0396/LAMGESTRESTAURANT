@@ -83,6 +83,20 @@ class Config(contexto: Context) {
 
     val servidor: String get() = lojaActual?.servidor ?: ""
 
+    /**
+     * Textos guardados pela página de venda para a loja actual (ex.: pedidos em espera). Ficam aqui, e não no armazenamento da
+     * página, porque esse muda quando o servidor muda de endereço (outro IP, HTTPS, VPN). Grava logo no disco; falso = não gravou.
+     */
+    fun guardarTexto(chave: String, texto: String): Boolean {
+        val loja = lojaActual ?: return false
+        return prefs.edit().putString("pagina:${loja.id}:$chave", texto).commit()
+    }
+
+    fun lerTexto(chave: String): String = lojaActual?.let { prefs.getString("pagina:${it.id}:$chave", "") } ?: ""
+
+    /** Pedidos anotados sem servidor, ainda por enviar. */
+    val pedidosEmEspera: Int get() = runCatching { JSONArray(lerTexto("lamgest.pedidos-espera")).length() }.getOrDefault(0)
+
     /** Endereço da loja actual fora do restaurante (VPN), recebido do servidor. Vazio = só rede local. */
     var servidorExterno: String
         get() = lojaActual?.servidorExterno ?: ""

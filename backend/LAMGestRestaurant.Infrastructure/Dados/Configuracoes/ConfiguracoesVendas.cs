@@ -306,6 +306,17 @@ public class PedidoItemConfig : IEntityTypeConfiguration<PedidoItem>
     }
 }
 
+public class LancamentoEsperaConfig : IEntityTypeConfiguration<LancamentoEspera>
+{
+    public void Configure(EntityTypeBuilder<LancamentoEspera> e)
+    {
+        e.ToTable("LancamentosEspera");
+        e.Property(l => l.Chave).HasMaxLength(64).IsRequired();
+        e.HasIndex(l => l.Chave).IsUnique();
+        e.HasOne(l => l.Pedido).WithMany().HasForeignKey(l => l.PedidoId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public class PedidoHistoricoConfig : IEntityTypeConfiguration<PedidoHistorico>
 {
     public void Configure(EntityTypeBuilder<PedidoHistorico> e)
@@ -367,6 +378,7 @@ public class AparelhoConfig : IEntityTypeConfiguration<Aparelho>
         e.Property(x => x.Nome).HasMaxLength(60);
         e.Property(x => x.Modelo).HasMaxLength(100);
         e.Property(x => x.VersaoApp).HasMaxLength(30);
+        e.Property(x => x.ActualizarErro).HasMaxLength(200);
         e.Property(x => x.TokenHash).HasMaxLength(64);
         e.HasIndex(x => x.TokenHash).IsUnique();
         e.Property(x => x.VistoEndereco).HasMaxLength(64);

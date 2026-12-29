@@ -7,13 +7,15 @@ import type { GrupoPos } from '../../types/api'
 import { alternarOpcao, gruposEmFalta } from './acompanhamentos'
 
 /** Escolha dos acompanhamentos ao lançar um prato (ex.: Arroz, Batata, Salada fria). */
-export function DialogoAcompanhamentos({ produtoId, produto, aoConfirmar, aoFechar }: {
+export function DialogoAcompanhamentos({ produtoId, produto, guardados, aoConfirmar, aoFechar }: {
   produtoId: number
   produto: string
+  /** Grupos já conhecidos (tablet sem servidor): não se pedem à API. */
+  guardados?: GrupoPos[]
   aoConfirmar: (opcoes: number[]) => void
   aoFechar: () => void
 }) {
-  const { dados: grupos, erro } = useDados(() => api.get<GrupoPos[]>(`/api/acompanhamentos/produto/${produtoId}`), [produtoId])
+  const { dados: grupos, erro } = useDados(() => (guardados ? Promise.resolve(guardados) : api.get<GrupoPos[]>(`/api/acompanhamentos/produto/${produtoId}`)), [produtoId])
   const [escolhidas, setEscolhidas] = useState<number[]>([])
   const emFalta = grupos ? gruposEmFalta(grupos, escolhidas) : []
   const pronto = !!grupos && emFalta.length === 0

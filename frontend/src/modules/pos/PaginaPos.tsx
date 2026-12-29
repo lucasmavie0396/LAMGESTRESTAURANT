@@ -35,6 +35,7 @@ import { useLeitorCodigos } from './useLeitorCodigos'
 import { lerTerminalLocal } from '../../utils/terminalLocal'
 import { useVisorCliente } from '../../hooks/useVisorCliente'
 import { registarSaidaPedido } from '../../utils/saidaPedido'
+import { definirVendaEmCurso } from '../../utils/vendaEmCurso'
 
 export function PaginaPos() {
   const { tem, utilizador } = useSessao()
@@ -46,6 +47,12 @@ export function PaginaPos() {
   const [rascunho, setRascunho] = useState<Rascunho | null>(null)
   const [aGravar, setAGravar] = useState(false)
   const [dialogo, setDialogo] = useState<Dialogo>(null)
+  // A actualização da app do tablet espera que não haja venda aberta.
+  const vendaEmCurso = pedido !== null || rascunho !== null || dialogo !== null
+  useEffect(() => {
+    definirVendaEmCurso(vendaEmCurso)
+    return () => definirVendaEmCurso(false)
+  }, [vendaEmCurso])
   // Ecrãs pequenos (PDA, telemóvel): produtos e pedido em vistas alternadas.
   const [vistaMovel, setVistaMovel] = useState<'produtos' | 'pedido'>('produtos')
   // undefined = nenhuma categoria escolhida (a grelha abre vazia); null = «Todas».

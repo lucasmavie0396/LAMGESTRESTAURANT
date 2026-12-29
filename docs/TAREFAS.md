@@ -1227,3 +1227,22 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] «Vendas por posto» e «Vendas por zona»: botões por baixo do período para escolher um ou vários; abre sempre em «Todos»/«Todas» e o endereço guarda a escolha
 - [x] Totais, tabela, pagamentos, produtos, dias, documento impresso, PDF e exportações seguem a escolha; o papel diz quais são, «Total das escolhidas» e a percentagem nas vendas do restaurante
 - [x] Pode escolher-se o que está activo, o desactivado com vendas no período e «Sem mesa»; o escolhido sem vendas aparece a zeros. Sem migração
+
+## Tablet sem servidor: consultar mesas e anotar pedidos (29/12/2026)
+- [x] App dos tablets: enquanto há servidor, copia as mesas, as contas com os produtos e o menu (a cada alteração e de minuto a minuto). Se ele cair, «Ver mesas e anotar pedidos» mostra a última cópia com a hora; pagar, anular, transferir e fechar continuam bloqueados
+- [x] A cópia só vive na app aberta: sair, trocar de utilizador ou fechar a app apaga-a. Quem não pode ver mesas de outros também não as vê na cópia
+- [x] Pedidos em espera: cada toque fica gravado no aparelho (sobrevive a desligar o tablet e à mudança de endereço do servidor). Com o servidor de volta, «Rever e enviar» lança-os e manda-os para a cozinha
+- [x] `POST /api/pedidos/espera` com Idempotency-Key: nunca entra duas vezes, mesmo que a ligação caia a meio. Conta fechada ou mesa entretanto aberta: o empregado escolhe, nada se junta sozinho. Auditoria `pedido.espera`
+- [x] Migração só aditiva `LancamentosEspera` (tabela nova)
+- [x] Testes: `PedidosEsperaTests`, `PainelSemServidor.test.tsx` e E2E `09-sem-servidor.spec.ts`; traduções inglesas
+- [ ] Experimentar num tablet real com a app nova (APK compilado no GitHub)
+
+## Actualizar a app dos tablets a partir do servidor (29/12/2026)
+- [x] A APK leva a sua versão e se tem chave fixa (`assets/lamgest-app.json`); o servidor lê-a e mostra em Configurações → Postos que tablets estão desactualizados
+- [x] «Actualizar» e «Actualizar todos»; o tablet mostra «Actualizar agora» só sem venda aberta e sem pedidos em espera. O pedido acaba quando o tablet aparece com a versão nova; uma falha mostra o motivo. Auditoria `aparelho.actualizar-app`, `aparelho.cancelar-actualizacao`, `aparelho.versao-app`
+- [x] App Android: descarrega do servidor da loja, confirma SHA-256, pacote, versão e assinatura, e entrega ao instalador do Android; volta a abrir sozinha (escrito, por compilar no GitHub)
+- [x] Migração só aditiva `ActualizacaoAppTablets` (três colunas em Aparelhos)
+- [x] `criar-chave-apk.ps1` funciona sem Java, com o openssl do Git
+- [x] Testes: `ActualizacaoAppTests`, `AvisoActualizarApp.test.tsx`, `TabletsAparelhos.test.tsx` e E2E `10-actualizar-tablets.spec.ts`
+- [ ] Criar a chave fixa e pô-la nos segredos do GitHub (utilizador)
+- [ ] Actualizar um tablet real a partir do servidor

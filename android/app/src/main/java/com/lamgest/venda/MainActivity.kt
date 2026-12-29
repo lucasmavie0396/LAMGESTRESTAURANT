@@ -78,6 +78,13 @@ class MainActivity : ComponentActivity() {
     // Leitura do chip dos cartões sem contacto (NFC) pedida pela página; o número volta no evento «lamgest-nfc».
     private val nfc by lazy { LeitorNfc(this) { uid -> enviar("lamgest-nfc", uid) } }
 
+    // Actualização da app pedida no servidor; o andamento volta à página no evento «lamgest-actualizacao».
+    private val actualizador by lazy {
+        ActualizadorApp(applicationContext) { estado, mensagem ->
+            runOnUiThread { enviar("lamgest-actualizacao", JSONObject().put("estado", estado).put("mensagem", mensagem).toString()) }
+        }
+    }
+
     // Com a venda à frente, o Wi-Fi não adormece (o Android corta-o para poupar bateria e a ligação ao servidor cai).
     private val wifiAcordado by lazy {
         val gestor = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -158,7 +165,12 @@ class MainActivity : ComponentActivity() {
                         (if (semBaseDados) "O servidor$loja está ligado, mas a base de dados ainda não está pronta (por exemplo, a arrancar depois de um corte de energia)."
                         else if (config.servidorExterno.isEmpty()) "Não foi possível ligar ao servidor$loja ${config.servidor}. Verifique a rede Wi-Fi e se o servidor está ligado."
                         else "Não foi possível ligar ao servidor$loja, nem pela rede da loja nem pela VPN. Verifique o Wi-Fi ou os dados móveis e a VPN.") +
-                            "\n\nA app volta a tentar sozinha de ${REPETIR_MS / 1000} em ${REPETIR_MS / 1000} segundos.",
+                            "\n\nA app volta a tentar sozinha de ${REPETIR_MS / 1000} em ${REPETIR_MS / 1000} segundos." +
+                            when (val n = config.pedidosEmEspera) {
+                                0 -> ""
+                                1 -> "\n\nHá 1 pedido em espera guardado neste aparelho. Poderá enviá-lo quando o servidor voltar."
+                                else -> "\n\nHá $n pedidos em espera guardados neste aparelho. Poderá enviá-los quando o servidor voltar."
+                            },
                     )
                     repetirMaisTarde()
                 } else {
@@ -339,7 +351,8 @@ class MainActivity : ComponentActivity() {
         cookieAparelho(base)
         vista.removeJavascriptInterface("LamgestPDA")
         vista.addJavascriptInterface(PontePda(config, impressora, { runOnUiThread { abrirEmparelhamento() } }, { runOnUiThread { lerComCamara() } },
-            { runOnUiThread { arrancar() } }, nfc, { motivo -> runOnUiThread { mostrarMensagem(motivo.ifEmpty { "Este aparelho foi bloqueado. Fale com o gerente." }) } }),
+            { runOnUiThread { arrancar() } }, nfc, { motivo -> runOnUiThread { mostrarMensagem(motivo.ifEmpty { "Este aparelho foi bloqueado. Fale com o gerente." }) } },
+            { actualizador.versao() }, { pedido -> actualizador.actualizar(base, config.certificado, pedido) }),
             "LamgestPDA")
         vista.webViewClient = object : WebViewClient() {
             // A ponte da impressora só fica ao alcance das páginas do próprio servidor.

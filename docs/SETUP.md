@@ -15,7 +15,7 @@ $env:LAMGEST_ASSINATURA_PFX = 'D:\Chaves\lamgest-codigo.pfx'; $env:LAMGEST_ASSIN
 .\scripts\criar-setup.ps1
 ```
 
-**App Android com chave própria.** Uma vez: `.\scripts\criar-chave-apk.ps1` (precisa do JDK 17) cria a chave fora do repositório e mostra como a pôr nos segredos do GitHub (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_SENHA`, `ANDROID_KEYSTORE_ALIAS`). A partir daí cada APK instala-se por cima do anterior. Guarde a chave fora do computador: sem ela, as versões seguintes obrigam a desinstalar a app em todos os PDA. A primeira versão assinada com a chave nova obriga a desinstalar uma vez a app antiga.
+**App Android com chave própria.** Uma vez: `.\scripts\criar-chave-apk.ps1` (usa o Java ou o openssl do Git para Windows) cria a chave fora do repositório e mostra como a pôr nos segredos do GitHub (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_SENHA`, `ANDROID_KEYSTORE_ALIAS`). A partir daí cada APK instala-se por cima do anterior. Guarde a chave fora do computador: sem ela, as versões seguintes obrigam a desinstalar a app em todos os PDA. A primeira versão assinada com a chave nova obriga a desinstalar uma vez a app antiga (os pedidos em espera e o emparelhamento perdem-se: envie-os antes e emparelhe de novo). Depois, os tablets actualizam-se a partir do servidor: ver «Actualizar a app dos tablets» em `INSTALACAO_LAN.md`.
 
 ## 1. Servidor central
 Execute `LAMGest-Setup.exe` como administrador e escolha **Servidor central**.

@@ -136,6 +136,36 @@ export interface ResultadoSeparacao {
   destino: Pedido
 }
 
+/** Contas de mesa abertas, copiadas para o tablet as poder consultar sem servidor. */
+export interface ItemContaCopia {
+  nomeProduto: string
+  quantidade: number
+  total: number
+  observacoes: string | null
+  acompanhamentos: string | null
+  enviado: boolean
+}
+export interface ContaCopia {
+  id: number
+  numero: string
+  mesaId: number
+  mesaNome: string
+  contaMesa: number
+  nomeEntrega: string | null
+  total: number
+  emDivida: number
+  itens: ItemContaCopia[]
+}
+export interface CopiaPos {
+  geradaEmUtc: string
+  contas: ContaCopia[]
+}
+/** Pedido em espera lançado; aviso = lançado, mas não seguiu para a cozinha/bar. */
+export interface EsperaLancada {
+  pedido: Pedido
+  aviso: string | null
+}
+
 export interface ReciboLinha {
   produto: string
   quantidade: number

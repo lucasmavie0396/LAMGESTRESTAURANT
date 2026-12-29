@@ -26,7 +26,11 @@ export interface CodigoTablets { terminalId: number; codigo: string; geradoEmUtc
 export interface RedeServidor { enderecos: string[]; porta: number; enderecosVpn?: string[]; redes?: RedeLocalServidor[]; redeTablets?: string | null; /** A rede escolhida fica atrás de um router (enderecos tem então todos). */ porRouter?: boolean }
 export interface RedeLocalServidor { rede: string; nome: string; endereco: string; semFios: boolean }
 /** APK da app de venda servida pelo servidor; enderecos = endereços completos de descarga (HTTP). */
-export interface AppVendaServidor { disponivel: boolean; tamanho: number | null; actualizadaEmUtc: string | null; enderecos: string[]; redeTablets?: string | null; redes?: RedeLocalServidor[] }
+export interface AppVendaServidor { disponivel: boolean; tamanho: number | null; actualizadaEmUtc: string | null; enderecos: string[]; redeTablets?: string | null; redes?: RedeLocalServidor[]
+  /** Versão da app (null nas antigas) e se está assinada com a chave fixa: só essa se instala por cima da anterior. */
+  versao?: string | null; chaveFixa?: boolean }
+/** App que o servidor tem para os tablets, tal como a app Android a recebe para se actualizar. */
+export interface VersaoAppVenda { versao: string; codigo: number; chaveFixa: boolean; tamanho: number; sha256: string }
 
 // ---------- Modo de testes / produção ----------
 
@@ -137,6 +141,9 @@ export interface Aparelho {
   id: number; terminalId: number; posto: string; nome: string; modelo: string | null; versaoApp: string | null; estado: EstadoAparelho
   emparelhadoEmUtc: string; online: boolean; vistoEmUtc: string | null; vistoEndereco: string | null; vistoPor: string | null
   bloqueadoEmUtc: string | null; bloqueadoPor: string | null; motivoBloqueio: string | null
+  /** App com a chave fixa: pode actualizar-se a partir do servidor. */
+  appActualizavel?: boolean
+  actualizarPedidoEmUtc?: string | null; actualizarErro?: string | null
   /** Zonas de mesas próprias (vazio = as do posto). */
   zonas: number[]
 }

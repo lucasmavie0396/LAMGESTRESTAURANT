@@ -168,6 +168,16 @@ public class PedidoHistorico : Entidade
     public DateTime DataUtc { get; set; }
 }
 
+/// <summary>Pedido anotado num tablet sem servidor e já junto a uma conta: a chave única impede que entre duas vezes. Só por inserção.</summary>
+public class LancamentoEspera : Entidade
+{
+    public string Chave { get; set; } = string.Empty;
+    public int PedidoId { get; set; }
+    public Pedido Pedido { get; set; } = null!;
+    public int? UtilizadorId { get; set; }
+    public DateTime DataUtc { get; set; }
+}
+
 public class TransferenciaMesa : Entidade
 {
     public int PedidoId { get; set; }

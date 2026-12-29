@@ -42,6 +42,29 @@ describe('tablets emparelhados', () => {
     expect(pedidos.find((p) => p.url.endsWith('/bloquear'))!.corpo).toEqual({ motivo: 'Perdido' })
   })
 
+  it('app dos tablets: actualiza daqui os que podem e diz quais se trocam à mão', async () => {
+    const { pedidos } = servidorFalso({
+      'GET /api/configuracoes/postos/aparelhos': [
+        { ...tablet, appActualizavel: true }, { ...tablet, id: 10, nome: 'Tablet Bar', appActualizavel: true },
+        { ...tablet, id: 11, nome: 'Antigo' }, { ...tablet, id: 12, nome: 'Em dia', versaoApp: '1.0.81', appActualizavel: true },
+        { ...tablet, id: 13, nome: 'Pedido', appActualizavel: true, actualizarPedidoEmUtc: '2026-12-29T10:00:00Z', actualizarErro: 'Sem espaço.' },
+      ],
+      'GET /api/configuracoes/postos/app-venda': { disponivel: true, tamanho: 1, actualizadaEmUtc: null, enderecos: [], versao: '1.0.81', chaveFixa: true },
+      'GET /api/zonas': [],
+      'POST /api/configuracoes/postos/aparelhos/actualizar-app': 2,
+    })
+    desenhar(<AvisosProvider><TabletsAparelhos postos={[posto]} aoMudar={() => {}} /></AvisosProvider>)
+    const todos = await screen.findByRole('button', { name: 'Actualizar todos (2)' })
+    expect(screen.queryByRole('button', { name: 'Actualizar a app de Antigo' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Actualizar a app de Em dia' })).toBeNull()
+    expect(screen.getByText('Troque-a à mão, pelo QR code.')).toBeInTheDocument()
+    expect(screen.getByText('Não actualizou: Sem espaço.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancelar a actualização de Pedido' })).toBeInTheDocument()
+    await waitFor(() => expect(todos).toBeEnabled())
+    fireEvent.click(todos)
+    await waitFor(() => expect(pedidos.find((p) => p.url.endsWith('/actualizar-app'))?.corpo).toEqual({ ids: [9, 10] }))
+  })
+
   it('aparelho bloqueado: a resposta do servidor avisa a app de venda', async () => {
     servidorFalso({
       'GET /api/mesas': new RespostaHttp(403, { type: 'aparelho-bloqueado', title: 'Aparelho', detail: 'Este aparelho (Tablet Sala) foi bloqueado: Perdido.' }),

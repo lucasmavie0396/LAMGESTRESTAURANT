@@ -3,6 +3,15 @@ import { lazy, type ComponentType } from 'react'
 /** Chave (por sessão do separador) que evita recarregar sem fim quando um módulo não carrega mesmo depois de recarregar. */
 const CHAVE_RECARGA = 'lamgest.recarga-modulo'
 
+async function servidorResponde() {
+  try {
+    await fetch('/api/saude', { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Um módulo que não carrega porque o servidor foi actualizado (os ficheiros antigos deixaram de existir) recarrega a
  * página uma vez, para ir buscar a versão nova; se voltar a falhar, o erro segue para a protecção de erros do ecrã.
@@ -13,6 +22,8 @@ async function comRecarga<T>(carregar: () => Promise<T>): Promise<T> {
     try { sessionStorage.removeItem(CHAVE_RECARGA) } catch { /* sem armazenamento */ }
     return m
   } catch (erro) {
+    // Sem servidor, recarregar só trocava este ecrã por uma página de erro (e, no tablet, perdia a cópia das mesas).
+    if (!(await servidorResponde())) throw erro
     let jaRecarregou = true
     try {
       jaRecarregou = sessionStorage.getItem(CHAVE_RECARGA) === '1'

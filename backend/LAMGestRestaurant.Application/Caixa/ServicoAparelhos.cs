@@ -12,7 +12,8 @@ namespace LAMGestRestaurant.Application.Caixa;
 public sealed record AparelhoDto(
     int Id, int TerminalId, string Posto, string Nome, string? Modelo, string? VersaoApp, EstadoAparelho Estado,
     DateTime EmparelhadoEmUtc, bool Online, DateTime? VistoEmUtc, string? VistoEndereco, string? VistoPor,
-    DateTime? BloqueadoEmUtc, string? BloqueadoPor, string? MotivoBloqueio, IReadOnlyList<int> Zonas);
+    DateTime? BloqueadoEmUtc, string? BloqueadoPor, string? MotivoBloqueio, IReadOnlyList<int> Zonas,
+    bool AppActualizavel = false, DateTime? ActualizarPedidoEmUtc = null, string? ActualizarErro = null);
 
 public sealed record GuardarAparelho(string Nome, IReadOnlyList<int>? Zonas);
 
@@ -143,6 +144,7 @@ public class ServicoAparelhos(IAppDbContext db, IUtilizadorActual actual, IAudit
             {
                 a.Id, a.TerminalId, Posto = a.Terminal!.Nome, a.Nome, a.Modelo, a.VersaoApp, a.Estado, a.EmparelhadoEmUtc, a.VistoEmUtc, a.VistoEndereco,
                 a.VistoUtilizadorId, a.BloqueadoEmUtc, a.BloqueadoPorId, a.MotivoBloqueio, a.Zonas,
+                a.AppActualizavel, a.ActualizarPedidoEmUtc, a.ActualizarErro,
             })
             .ToListAsync(ct);
         var nomes = await utilizadores.NomesAsync(lista.SelectMany(a => new[] { a.VistoUtilizadorId ?? 0, a.BloqueadoPorId ?? 0 }).Where(i => i > 0).Distinct(), ct);
@@ -150,7 +152,8 @@ public class ServicoAparelhos(IAppDbContext db, IUtilizadorActual actual, IAudit
         return [.. lista.Select(a => new AparelhoDto(a.Id, a.TerminalId, a.Posto, a.Nome, a.Modelo, a.VersaoApp, a.Estado, a.EmparelhadoEmUtc,
             a.Estado == EstadoAparelho.Activo && a.VistoEmUtc is DateTime v && agora - v <= ServicoPostos.Online, a.VistoEmUtc, a.VistoEndereco,
             a.VistoUtilizadorId is int u ? nomes.GetValueOrDefault(u) : null, a.BloqueadoEmUtc,
-            a.BloqueadoPorId is int b ? nomes.GetValueOrDefault(b) : null, a.MotivoBloqueio, LerZonas(a.Zonas)))];
+            a.BloqueadoPorId is int b ? nomes.GetValueOrDefault(b) : null, a.MotivoBloqueio, LerZonas(a.Zonas),
+            a.AppActualizavel, a.ActualizarPedidoEmUtc, a.ActualizarErro))];
     }
 
     /// <summary>Muda o nome e as zonas de mesas do aparelho (nenhuma = as do posto).</summary>

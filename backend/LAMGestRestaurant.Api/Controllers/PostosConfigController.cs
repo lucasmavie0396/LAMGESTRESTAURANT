@@ -22,7 +22,7 @@ public sealed record RedeLocalServidor(string Rede, string Nome, string Endereco
 
 /// <summary>APK da app de venda no servidor (<see cref="Disponivel"/>) e os endereços completos de descarga, em HTTP.</summary>
 public sealed record AppVendaServidor(bool Disponivel, long? Tamanho, DateTime? ActualizadaEmUtc, IReadOnlyList<string> Enderecos, string? RedeTablets = null,
-    IReadOnlyList<RedeLocalServidor>? Redes = null);
+    IReadOnlyList<RedeLocalServidor>? Redes = null, string? Versao = null, bool ChaveFixa = false);
 
 /// <summary>Configurações → Postos: estado de todos os postos e escolha do posto de ligação dos tablets.</summary>
 [ApiController]
@@ -65,6 +65,18 @@ public class PostosConfigController(ServicoPostos postos, ServicoAparelhos apare
         return NoContent();
     }
 
+    /// <summary>Pede aos tablets que instalem a app que este servidor tem (sem ids: todos os desactualizados); devolve quantos a vão receber.</summary>
+    [HttpPost("aparelhos/actualizar-app")]
+    public async Task<int> ActualizarApp(PedirActualizacaoApp dados, [FromServices] ServicoActualizacaoApp actualizacao, CancellationToken ct) =>
+        await actualizacao.PedirAsync(dados.Ids, ct);
+
+    [HttpPost("aparelhos/{id:int}/cancelar-actualizacao")]
+    public async Task<IActionResult> CancelarActualizacao(int id, [FromServices] ServicoActualizacaoApp actualizacao, CancellationToken ct)
+    {
+        await actualizacao.CancelarAsync(id, ct);
+        return NoContent();
+    }
+
     /// <summary>Bloqueia todos os tablets activos do posto; devolve quantos.</summary>
     [HttpPost("{id:int}/tablets/bloquear-todos")]
     public async Task<int> BloquearTodos(int id, MotivoAparelho dados, CancellationToken ct) => await aparelhos.BloquearTodosAsync(id, dados.Motivo, ct);
@@ -96,7 +108,8 @@ public class PostosConfigController(ServicoPostos postos, ServicoAparelhos apare
     /// no certificado local). Sem APK, o quadro pede para actualizar o servidor com o Setup novo.
     /// </summary>
     [HttpGet("app-venda")]
-    public async Task<AppVendaServidor> AppVendaInfo([FromServices] IConfiguration configuracao, [FromServices] Microsoft.AspNetCore.Hosting.Server.IServer servidor)
+    public async Task<AppVendaServidor> AppVendaInfo([FromServices] IConfiguration configuracao, [FromServices] Microsoft.AspNetCore.Hosting.Server.IServer servidor,
+        [FromServices] IAppVenda appVenda)
     {
         var (escolhida, porRouter) = await RedeTabletsAsync();
         var ficheiro = new FileInfo(AppVenda.Ficheiro(configuracao));
@@ -105,8 +118,9 @@ public class PostosConfigController(ServicoPostos postos, ServicoAparelhos apare
             .FirstOrDefault(u => u?.Scheme == Uri.UriSchemeHttp)?.Port
             ?? (HttpContext.Request.IsHttps ? 80 : PortaActual());
         var enderecos = EnderecosLocais(Uri.UriSchemeHttp, portaHttp, porRouter ? null : escolhida).Select(e => e + AppVenda.Rota).ToList();
+        var versao = appVenda.Actual();
         return ficheiro.Exists
-            ? new AppVendaServidor(true, ficheiro.Length, ficheiro.LastWriteTimeUtc, enderecos, escolhida, PlacasDeRede.RedesLocais())
+            ? new AppVendaServidor(true, ficheiro.Length, ficheiro.LastWriteTimeUtc, enderecos, escolhida, PlacasDeRede.RedesLocais(), versao?.Versao, versao?.ChaveFixa ?? false)
             : new AppVendaServidor(false, null, null, enderecos, escolhida);
     }
 
@@ -214,6 +228,14 @@ public class TabletsController(ServicoPostos postos) : ControllerBase
     [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     public ActionResult<EstadoAparelhoApp> Aparelho([FromServices] Application.Comum.IAparelhoActual actual) =>
         actual.Aparelho is { } a ? new EstadoAparelhoApp(a.Id, a.Nome, a.TerminalId)
+            : Problem(statusCode: StatusCodes.Status400BadRequest, title: "Aparelho", detail: "Pedido sem o token do aparelho.");
+
+    /// <summary>Versão da app deste aparelho (também sem ninguém dentro); responde com a actualização que a gestão pediu, se houver.</summary>
+    [HttpPost("aparelho/app")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+    public async Task<ActionResult<RespostaVersaoApp>> VersaoApp(VersaoAppAparelho dados, [FromServices] Application.Comum.IAparelhoActual actual,
+        [FromServices] ServicoActualizacaoApp actualizacao, CancellationToken ct) =>
+        actual.Aparelho is { } a ? await actualizacao.ReceberAsync(a.Id, dados, ct)
             : Problem(statusCode: StatusCodes.Status400BadRequest, title: "Aparelho", detail: "Pedido sem o token do aparelho.");
 
     /// <summary>
