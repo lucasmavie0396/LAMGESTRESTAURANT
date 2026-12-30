@@ -50,6 +50,9 @@ public class VerificacaoCodigoInstalacao(AppDbContext db, CodigoInstalacao codig
             .OrderByDescending(r => r.Id).Take(MaximoErros).Select(r => new { r.Accao, r.DataUtc }).ToListAsync(ct);
         if (ultimas.Count < MaximoErros || ultimas.Any(r => !Errados.Contains(r.Accao)) || ultimas[0].DataUtc - ultimas[^1].DataUtc >= Bloqueio)
             return null;
+        // Erros com data futura (o relógio esteve adiantado e foi acertado) não podem bloquear até essa data.
+        if (ultimas[0].DataUtc > Agora + Bloqueio)
+            return null;
         var fim = ultimas[0].DataUtc + Bloqueio;
         return fim > Agora ? fim : null;
     }

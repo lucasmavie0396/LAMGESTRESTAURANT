@@ -53,6 +53,43 @@ describe('Configurações → Licença: retirar e trocar', () => {
     expect(pedidos.filter((p) => p.url === '/api/licenca/trocar').at(-1)!.corpo).toEqual({ codigo: 'certo', motivo: 'Data errada', texto: 'LAMGEST1.x.y', licencaId: null })
   })
 
+  it('relógio atrasado: no servidor desbloqueia com o código de instalação, depois de confirmar a data', async () => {
+    const atrasado = { ...estado, estado: 'Invalida', bloqueada: true, mensagem: 'O relógio está atrasado.', pedidoDesbloqueio: '400123456-204012302146' }
+    let desbloqueado = false
+    const { pedidos } = servidorFalso({
+      ...rotas(true),
+      'GET /api/licenca/estado': () => (desbloqueado ? estado : atrasado),
+      'POST /api/licenca/desbloquear-relogio/instalacao': (p: { corpo: unknown }) => {
+        if ((p.corpo as { codigo: string }).codigo !== 'certo') return new RespostaHttp(403, { detail: 'Código de instalação errado.' })
+        desbloqueado = true
+        return estado
+      },
+    })
+    abrir()
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar o código de instalação…' }))
+    const janela = await screen.findByRole('dialog')
+    expect(within(janela).getByTestId('data-servidor')).toHaveTextContent(String(new Date().getFullYear()))
+    const botao = within(janela).getByRole('button', { name: 'Desbloquear' })
+    escrever(janela, 'Motivo', 'Esteve em 2040')
+    escrever(janela, 'Código de instalação', 'mau')
+    expect(botao).toBeDisabled()
+    fireEvent.click(within(janela).getByLabelText('Confirmo que a data, o ano e a hora estão certos'))
+    fireEvent.click(botao)
+    expect(await within(janela).findByText('Código de instalação errado.')).toBeInTheDocument()
+    escrever(janela, 'Código de instalação', 'certo')
+    fireEvent.click(botao)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(pedidos.filter((p) => p.url.endsWith('/instalacao')).at(-1)!.corpo).toEqual({ codigo: 'certo', motivo: 'Esteve em 2040' })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Desbloquear relógio' })).not.toBeInTheDocument())
+  })
+
+  it('relógio atrasado noutro computador: só o código da LAM Company', async () => {
+    servidorFalso({ ...rotas(false), 'GET /api/licenca/estado': { ...estado, estado: 'Invalida', bloqueada: true, pedidoDesbloqueio: '400123456-204012302146' } })
+    abrir()
+    expect(await screen.findByText('Com o código de instalação, só no computador do servidor.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Usar o código de instalação…' })).not.toBeInTheDocument()
+  })
+
   it('só retirar avisa do bloqueio; uma retirada volta a pôr-se pelo histórico', async () => {
     const { pedidos } = servidorFalso(rotas(true))
     abrir()

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { BadgeCheck, FileUp, FileX2, Loader2, RefreshCw, ShieldAlert } from 'lucide-react'
+import { BadgeCheck, FileUp, FileX2, KeyRound, Loader2, RefreshCw, ShieldAlert } from 'lucide-react'
 import { api } from '../../api/cliente'
 import { Alerta, Carregando, Etiqueta } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -8,6 +8,7 @@ import { mensagemErro, useDados } from '../../hooks/useDados'
 import type { EstadoLicenca, LicencaDto, VerificacaoRemotaDto } from '../../types/api'
 import { formatarDataHora } from '../../utils/formatar'
 import { MODULOS_LICENCA } from '../../utils/permissoes'
+import { DesbloquearRelogioInstalacao } from './DesbloquearRelogioInstalacao'
 import { TrocarLicenca } from './TrocarLicenca'
 
 const ROTULO: Record<EstadoLicenca, { texto: string; cor: 'verde' | 'amarelo' | 'vermelho' | 'cinza' }> = {
@@ -24,13 +25,14 @@ const data = (iso: string) => new Intl.DateTimeFormat('pt-MZ', { timeZone: 'UTC'
 
 /**
  * Bloqueio «relógio atrasado» (o relógio do servidor esteve adiantado e foi acertado): mostra o pedido a dar à LAM Company e
- * recebe o código de desbloqueio, que só vale para esse pedido.
+ * recebe o código de desbloqueio, que só vale para esse pedido. No computador do servidor também aceita o código de instalação.
  */
-export function DesbloquearRelogio({ pedido, aoDesbloquear }: { pedido: string; aoDesbloquear: () => void }) {
+export function DesbloquearRelogio({ pedido, noServidor, aoDesbloquear }: { pedido: string; noServidor: boolean; aoDesbloquear: () => void }) {
   const { estado: ligacao } = useLigacao()
   const avisos = useAvisos()
   const [codigo, setCodigo] = useState('')
   const [aEnviar, setAEnviar] = useState(false)
+  const [comInstalacao, setComInstalacao] = useState(false)
 
   const desbloquear = async () => {
     setAEnviar(true)
@@ -57,9 +59,18 @@ export function DesbloquearRelogio({ pedido, aoDesbloquear }: { pedido: string; 
       <p className="text-sm">Pedido: <span className="font-mono text-base font-semibold" translate="no">{pedido}</span></p>
       <textarea className="campo min-h-20 py-2 font-mono text-xs" value={codigo} onChange={(e) => setCodigo(e.target.value)}
         placeholder="LAMGESTR1.…" aria-label="Código de desbloqueio" spellCheck={false} />
-      <button type="button" className="btn-primario" disabled={aEnviar || ligacao !== 'ligado' || !codigo.trim()} onClick={() => void desbloquear()}>
-        {aEnviar && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Desbloquear
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primario" disabled={aEnviar || ligacao !== 'ligado' || !codigo.trim()} onClick={() => void desbloquear()}>
+          {aEnviar && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Desbloquear
+        </button>
+        {noServidor && (
+          <button type="button" className="btn-secundario" disabled={ligacao !== 'ligado'} onClick={() => setComInstalacao(true)}>
+            <KeyRound className="h-4 w-4" aria-hidden /> Usar o código de instalação…
+          </button>
+        )}
+      </div>
+      {!noServidor && <p className="text-sm text-slate-500">Com o código de instalação, só no computador do servidor.</p>}
+      {comInstalacao && <DesbloquearRelogioInstalacao aoFechar={() => setComInstalacao(false)} aoDesbloquear={aoDesbloquear} />}
     </section>
   )
 }
@@ -170,7 +181,7 @@ export function Licenca() {
       {aTrocar && <TrocarLicenca actual={licenca} repor={aTrocar.repor} aoFechar={() => setATrocar(null)}
         aoMudar={() => { actualizarLicenca(); void historico.recarregar() }} />}
 
-      {licenca?.pedidoDesbloqueio && <DesbloquearRelogio pedido={licenca.pedidoDesbloqueio} aoDesbloquear={actualizarLicenca} />}
+      {licenca?.pedidoDesbloqueio && <DesbloquearRelogio pedido={licenca.pedidoDesbloqueio} noServidor={noServidor} aoDesbloquear={actualizarLicenca} />}
 
       <section className="cartao p-4">
         <h2 className="mb-1 font-semibold">Activar licença nova ou renovada</h2>

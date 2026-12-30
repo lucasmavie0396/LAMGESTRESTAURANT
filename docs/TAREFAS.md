@@ -1247,3 +1247,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Configurações → Postos explica porque falta o botão «Actualizar»
 - [x] Chave fixa criada e nos segredos do GitHub; app 1.0.18 compilada com ela (`chaveFixa: true`)
 - [ ] Actualizar um tablet real a partir do servidor
+
+## Desbloquear o relógio com o código de instalação (31/12/2026)
+- [x] Configurações → Licença, só no computador do servidor: «Usar o código de instalação…» desbloqueia o «relógio atrasado» sem o código do gerador; confirma-se a data, com motivo e auditoria `licenca.desbloquear-relogio`
+- [x] Recusado se a data do servidor for anterior à emissão da licença; não prolonga uma expirada nem desfaz uma suspensão
+- [x] Códigos errados registados com o relógio adiantado já não bloqueiam o código de instalação até essa data
+- [x] Testes: `LicencaRetiradaTests`, `Licenca.test.tsx` e E2E `01-entrada.spec.ts`; traduções inglesas

@@ -535,6 +535,8 @@
   "Licença não encontrada no histórico.": "Licence not found in the history.",
   "Esta já é a licença em uso.": "This is already the licence in use.",
   "Este sistema não tem licença em uso.": "This system has no licence in use.",
+  "O relógio não está bloqueado.": "The clock is not locked.",
+  "Desbloquear o relógio com o código de instalação só se faz no computador do servidor.": "Unlocking the clock with the installation code is only possible on the server computer.",
   "Retirar ou trocar a licença só se faz no computador do servidor.": "Removing or replacing the licence is only possible on the server computer.",
   "Esta reserva não tem sinal por usar.": "This reservation has no unused deposit.",
   "Não se recebe sinal numa reserva concluída ou cancelada.": "A deposit cannot be received on a completed or cancelled reservation.",
@@ -552,6 +554,7 @@
   "Indique o motivo (3 a 200 caracteres).": "Enter the reason (3 to 200 characters)."
  },
  "modelos": {
+  "A data deste servidor ({0}) é anterior à emissão da licença ({1}). Acerte primeiro a data e a hora do Windows.": "This server's date ({0}) is earlier than the licence's issue date ({1}). Set the Windows date and time correctly first.",
   "«{0}»: cada artigo só pode aparecer uma vez. Some as quantidades numa única linha.": "«{0}»: each item can only appear once. Add the quantities into a single line.",
   "«{0}»: só há {1} no pedido.": "“{0}”: only {1} in the order.",
   "(pagamento {0}: {1})": "(payment {0}: {1})",

@@ -1,6 +1,7 @@
 // Entrada, licença, posto, ligação, tema e idioma.
 import { expect, test } from '@playwright/test'
 import { credenciais, entrar, criar } from './ajudas'
+import { sqlE2E } from './sql.mjs'
 
 test('login recusa credenciais erradas e entra com as correctas', async ({ page }) => {
   await entrar(page, 'errada-123')
@@ -159,6 +160,29 @@ test('licença: estado nas Configurações e activação da renovação colando 
   await expect(janela).toBeHidden()
   await expect(page.getByRole('row').filter({ hasText: 'Data de validade errada' })).toContainText('Retirada')
   if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/lic-2-historico.png`, fullPage: true })
+
+  // O relógio esteve em 2040 e foi acertado: no servidor desbloqueia-se com o código de instalação.
+  const ultimaUtilizacao = (quando: string) => sqlE2E(`UPDATE Licencas SET UltimaVerificacaoUtc = ${quando} WHERE RetiradaEmUtc IS NULL`)
+  ultimaUtilizacao("'2040-12-30T21:46:00'")
+  try {
+    await page.getByLabel('Texto da licença').fill(credenciais().licencaCurta) // reaplicar a mesma volta a calcular o estado
+    await page.getByRole('button', { name: 'Activar licença' }).click()
+    const relogio = page.getByRole('region', { name: 'Desbloquear relógio' })
+    await expect(relogio).toContainText('400000002-204012302146')
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/rel-1-bloqueado.png`, fullPage: true })
+    await relogio.getByRole('button', { name: 'Usar o código de instalação…' }).click()
+    await janela.getByLabel('Confirmo que a data, o ano e a hora estão certos').check()
+    await janela.getByLabel('Motivo').fill('O relógio esteve em 2040 por engano')
+    await janela.getByLabel('Código de instalação').fill(credenciais().codigoInstalacao)
+    if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/rel-2-codigo.png` })
+    await janela.getByRole('button', { name: 'Desbloquear' }).click()
+    await expect(page.getByText('Relógio desbloqueado: o sistema voltou ao normal.')).toBeVisible()
+    await expect(relogio).toHaveCount(0)
+    await expect(page.getByText('Válida', { exact: true })).toBeVisible()
+  } finally {
+    ultimaUtilizacao('SYSUTCDATETIME()')
+  }
+
   // O NUIT do estabelecimento passa a vir da licença (só de leitura).
   await page.goto('/configuracoes')
   await expect(page.getByLabel('NUIT')).toHaveJSProperty('readOnly', true)

@@ -41,6 +41,11 @@ public interface IConsultaDns
 
 public record DesbloquearRelogio(string Codigo);
 
+/// <summary>Desbloqueio do relógio no próprio servidor, com o código de instalação em vez do código da LAM Company.</summary>
+public sealed record DesbloquearRelogioInstalacao(
+    [Required(ErrorMessage = "Escreva o código de instalação."), StringLength(100)] string Codigo,
+    [Required(ErrorMessage = "Escreva o motivo."), StringLength(200, MinimumLength = 3, ErrorMessage = "Escreva o motivo (3 a 200 letras).")] string Motivo);
+
 public record ActivarLicenca(string Texto);
 
 /// <summary>Licença a pôr no lugar da actual: o texto de uma nova, ou o id de uma que está no histórico.</summary>
@@ -143,7 +148,7 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         var nuit = (await config.TextoAsync(ChavesConfiguracao.Nuit)).Trim();
         if (nuit != dados.Nuit)
             return Invalida($"O NUIT do estabelecimento ({(nuit.Length == 0 ? "vazio" : nuit)}) não é o da licença ({dados.Nuit}).");
-        if (agora < licenca.UltimaVerificacaoUtc - FolgaRelogio)
+        if (RelogioAtrasado(licenca, agora))
         {
             var pedido = FormatoLicenca.PedidoDesbloqueio(licenca.Nuit, licenca.UltimaVerificacaoUtc);
             return Invalida("O relógio deste servidor está atrasado em relação à última utilização. Acerte a data e a hora do Windows. " +
@@ -442,6 +447,35 @@ public class ServicoLicenca(IAppDbContext db, ChaveLicencas chave, CacheEstadoLi
         cache.Invalidar();
         return await EstadoAsync();
     }
+
+    /// <summary>
+    /// Retira o bloqueio «relógio atrasado» com o código de instalação, sem pedir um código à LAM Company. Só se o relógio está mesmo
+    /// bloqueado e a data do servidor não é anterior à emissão da licença (sinal de que ainda está errada). A validade da licença e uma
+    /// suspensão continuam a contar.
+    /// </summary>
+    public async Task<EstadoLicencaDto> DesbloquearRelogioAsync(DesbloquearRelogioInstalacao pedido, CancellationToken ct = default)
+    {
+        await ConfirmarCodigoAsync(pedido.Codigo, ct);
+        var licenca = await EmVigorAsync(ct) ?? throw new RegraNegocioException("Este sistema não tem licença em uso.");
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        if (!RelogioAtrasado(licenca, agora))
+            throw new RegraNegocioException("O relógio não está bloqueado.");
+        var emitidaEm = FormatoLicenca.Ler(licenca.Texto, chave.Chave, out _)?.EmitidaEm ?? licenca.EmitidaEm;
+        var hoje = await config.HojeAsync(relogio);
+        if (hoje < emitidaEm)
+            throw new RegraNegocioException($"A data deste servidor ({hoje:dd/MM/yyyy}) é anterior à emissão da licença ({emitidaEm:dd/MM/yyyy}). Acerte primeiro a data e a hora do Windows.");
+
+        var anterior = licenca.UltimaVerificacaoUtc;
+        licenca.UltimaVerificacaoUtc = agora;
+        auditoria.Registar("licenca.desbloquear-relogio", "Licenca", licenca.Id,
+            new { Motivo = pedido.Motivo.Trim(), ComCodigoInstalacao = true, Anterior = anterior.ToString("O"), Agora = agora.ToString("O") });
+        await db.SaveChangesAsync(ct);
+        cache.Invalidar();
+        return await EstadoAsync(ct);
+    }
+
+    /// <summary>A data do servidor está muito antes da última utilização: o relógio andou para trás.</summary>
+    private static bool RelogioAtrasado(LicencaSistema licenca, DateTime agora) => agora < licenca.UltimaVerificacaoUtc - FolgaRelogio;
 
     public async Task<IReadOnlyList<LicencaDto>> HistoricoAsync(CancellationToken ct = default)
     {

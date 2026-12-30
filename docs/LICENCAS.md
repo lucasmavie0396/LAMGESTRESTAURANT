@@ -121,6 +121,11 @@ acertou. A mensagem do sistema (e Configurações → Licença) mostra um **pedi
 
 O código vale só para esse pedido (uma vez) e durante 3 dias, e fica no histórico do cliente.
 
+**Sem o gerador:** no **computador do servidor**, em Configurações → Licença → «Usar o código de instalação…», confirme a data mostrada, escreva
+o motivo e o código de instalação. Mesmas protecções de «Retirar licença…» (só no servidor, bloqueio aos 5 códigos errados, auditoria). É recusado
+se a data do servidor for anterior à emissão da licença; não prolonga uma licença expirada nem desfaz uma suspensão. Quem souber o código de
+instalação pode repetir o desbloqueio: não o dê ao cliente.
+
 ## Cópias de segurança
 
 - **Base:** menu Base de dados → «Cópia de segurança da base…» (ficheiro `.bak` na pasta de cópias do SQL Server ou noutra).

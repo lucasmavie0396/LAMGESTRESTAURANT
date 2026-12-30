@@ -7,6 +7,7 @@ using LAMGestRestaurant.Infrastructure.Identidade;
 using LAMGestRestaurant.Licenciamento;
 using LAMGestRestaurant.Tests.Infraestrutura;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LAMGestRestaurant.Tests;
 
@@ -134,6 +135,80 @@ public class LicencaRetiradaTests(AplicacaoTeste app) : IAsyncLifetime
             await admin.Post("/api/auth/recuperar/codigo", new CodigoRecuperacao("errado")).Esperar(HttpStatusCode.Forbidden);
         Assert.Contains("daqui a 15 min", await (await Trocar(admin, curta).Esperar(HttpStatusCode.Forbidden)).Content.ReadAsStringAsync());
         Assert.Equal(Hoje.AddDays(300), (await Estado(admin)).ValidaAte);
+    }
+
+    private async Task AdiantarAsync(TimeSpan quanto)
+    {
+        await using var db = app.CriarContexto();
+        var actual = await db.Licencas.OrderByDescending(l => l.ActivadaEmUtc).ThenByDescending(l => l.Id).FirstAsync();
+        actual.UltimaVerificacaoUtc = DateTime.UtcNow + quanto;
+        await db.SaveChangesAsync();
+        app.Services.GetRequiredService<CacheEstadoLicenca>().Invalidar();
+    }
+
+    private static Task<HttpResponseMessage> Desbloquear(HttpClient c, string? codigo = null, string motivo = "Relógio em 2040") =>
+        c.Post("/api/licenca/desbloquear-relogio/instalacao", new DesbloquearRelogioInstalacao(codigo ?? Certo, motivo));
+
+    [Fact]
+    public async Task Relogio_acertado_desbloqueia_se_no_servidor_com_o_codigo_de_instalacao()
+    {
+        var admin = await AdminAsync();
+        Assert.Contains("não está bloqueado", await (await Desbloquear(admin).Esperar(HttpStatusCode.UnprocessableEntity)).Content.ReadAsStringAsync());
+
+        await AdiantarAsync(TimeSpan.FromDays(5000));
+        Assert.Equal(EstadoLicenca.Invalida, (await Estado(admin)).Estado);
+        await Desbloquear(await AdminAsync("192.168.1.50")).Esperar(HttpStatusCode.Forbidden);
+        var (gerente, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Gerente);
+        gerente.DefaultRequestHeaders.Add(EnderecoTeste.Cabecalho, "127.0.0.1");
+        await Desbloquear(gerente).Esperar(HttpStatusCode.Forbidden);
+        await Desbloquear(admin, "errado").Esperar(HttpStatusCode.Forbidden);
+        await Desbloquear(admin, motivo: "").Esperar(HttpStatusCode.BadRequest);
+        Assert.True((await Estado(admin)).Bloqueada);
+
+        var normal = await (await Desbloquear(admin).Esperar(HttpStatusCode.OK)).Ler<EstadoLicencaDto>();
+        Assert.Equal((EstadoLicenca.Valida, false, (string?)null, (DateOnly?)Hoje.AddDays(300)), (normal.Estado, normal.Bloqueada, normal.PedidoDesbloqueio, normal.ValidaAte));
+        await using var bd = app.CriarContexto();
+        var registo = await bd.RegistosAuditoria.Where(r => r.Accao == "licenca.desbloquear-relogio").OrderByDescending(r => r.Id).FirstAsync();
+        Assert.Contains("2040", registo.Detalhes);
+        Assert.DoesNotContain(Certo, registo.Detalhes);
+    }
+
+    [Fact]
+    public async Task Desbloquear_o_relogio_nao_aceita_data_anterior_a_licenca_nem_prolonga_uma_expirada()
+    {
+        var admin = await AdminAsync();
+        await app.InstalarLicencaAsync(Hoje.AddDays(300), emitidaEm: Hoje.AddDays(10)); // o relógio ainda está atrasado
+        await AdiantarAsync(TimeSpan.FromDays(20));
+        Assert.Contains("anterior à emissão", await (await Desbloquear(admin).Esperar(HttpStatusCode.UnprocessableEntity)).Content.ReadAsStringAsync());
+        Assert.True((await Estado(admin)).Bloqueada);
+
+        await app.InstalarLicencaAsync(Hoje.AddDays(-30));
+        await AdiantarAsync(TimeSpan.FromDays(20));
+        var expirada = await (await Desbloquear(admin).Esperar(HttpStatusCode.OK)).Ler<EstadoLicencaDto>();
+        Assert.Equal((EstadoLicenca.Expirada, true), (expirada.Estado, expirada.Bloqueada));
+    }
+
+    [Fact]
+    public async Task Codigos_errados_com_o_relogio_adiantado_nao_bloqueiam_ate_essa_data()
+    {
+        var admin = await AdminAsync();
+        for (var i = 0; i < 5; i++)
+            await Trocar(admin, null, codigo: "errado").Esperar(HttpStatusCode.Forbidden);
+        await Trocar(admin, "LAMGEST1.abc.def").Esperar(HttpStatusCode.Forbidden); // bloqueado agora
+        await using (var db = app.CriarContexto())
+            await db.RegistosAuditoria.Where(r => r.Accao == ServicoLicenca.AccaoCodigoErrado)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.DataUtc, r => r.DataUtc.AddYears(14)));
+        try
+        {
+            await AdiantarAsync(TimeSpan.FromDays(5000));
+            await Desbloquear(admin).Esperar(HttpStatusCode.OK);
+        }
+        finally
+        {
+            await using var db = app.CriarContexto();
+            await db.RegistosAuditoria.Where(r => r.Accao == ServicoLicenca.AccaoCodigoErrado && r.DataUtc > DateTime.UtcNow.AddYears(1))
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.DataUtc, r => r.DataUtc.AddYears(-14)));
+        }
     }
 
     [Fact]
