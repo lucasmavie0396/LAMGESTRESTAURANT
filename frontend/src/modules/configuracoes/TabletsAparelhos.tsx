@@ -9,6 +9,21 @@ import type { Aparelho, AppVendaServidor, PostoEstado, Zona } from '../../types/
 import { formatarDataHora, haQuanto } from '../../utils/formatar'
 import { versaoAnterior } from '../../utils/versoes'
 
+/** Porque não há botão «Actualizar» (em todos ou em alguns tablets); null = há, ou ainda não se sabe. */
+function porqueNaoActualiza(app: AppVendaServidor | null, tablets: Aparelho[]): string | null {
+  const activos = tablets.filter((a) => a.estado === 'Activo')
+  if (!app || activos.length === 0) return null
+  if (!app.versao)
+    return 'A app dos tablets não se pode actualizar daqui: este servidor ainda não tem uma app que o permita. Actualize o servidor com o LAMGest-Setup.exe mais recente.'
+  if (!app.chaveFixa)
+    return 'O botão «Actualizar» não aparece porque a app deste servidor tem uma chave provisória: o Android não a instala por cima da anterior. Aparece quando instalar um Setup com a app assinada com a chave fixa.'
+  if (activos.some((a) => versaoAnterior(a.versaoApp, app.versao) && !a.appActualizavel))
+    return 'Nos tablets com «Troque-a à mão» o botão não aparece porque a app instalada tem uma chave antiga. Desinstale-a, instale a nova pelo QR code e emparelhe de novo, uma só vez.'
+  if (activos.every((a) => a.versaoApp && !versaoAnterior(a.versaoApp, app.versao)))
+    return 'Os tablets activos já têm a versão deste servidor. O botão «Actualizar» aparece quando o servidor tiver uma mais recente.'
+  return null
+}
+
 /** Uma linha por posto que aceita tablets: activos, máximo próprio e «Bloquear todos». */
 function LimitePosto({ posto, podeGravar, aoGuardar, aoBloquearTodos }: {
   posto: PostoEstado; podeGravar: boolean; aoGuardar: (maximo: number) => Promise<unknown>; aoBloquearTodos: () => void
@@ -84,6 +99,7 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
   const desactualizado = (a: Aparelho) => a.estado === 'Activo' && versaoAnterior(a.versaoApp, versao)
   const actualizaDaqui = (a: Aparelho) => !!app.dados?.chaveFixa && !!a.appActualizavel && desactualizado(a)
   const porPedir = (aparelhos.dados ?? []).filter((a) => actualizaDaqui(a) && !a.actualizarPedidoEmUtc)
+  const explicacao = porqueNaoActualiza(app.dados, aparelhos.dados ?? [])
   const pedirActualizacao = (ids: number[]) => executar(() => api.post('/api/configuracoes/postos/aparelhos/actualizar-app', { ids }),
     'Actualização pedida. Aparece nos tablets quando não tiverem venda aberta.')
 
@@ -102,6 +118,7 @@ export function TabletsAparelhos({ postos, aoMudar }: { postos: PostoEstado[]; a
           </button>
         )}
       </div>
+      {explicacao && <p className="text-sm text-slate-600">{explicacao}</p>}
 
       {postosTablets.map((p) => (
         <LimitePosto key={p.id} posto={p} podeGravar={podeGravar} aoBloquearTodos={() => bloquearTodos(p)}

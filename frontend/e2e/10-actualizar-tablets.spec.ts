@@ -63,6 +63,7 @@ test('tablets: a app actualiza-se a partir do servidor e a gestão vê a versão
     const linha = lista.getByRole('row', { name: /Tablet Novo/ })
     await expect(linha).toContainText('App desactualizada')
     await expect(lista.getByRole('row', { name: /Tablet Antigo/ })).toContainText('Troque-a à mão, pelo QR code.')
+    await expect(lista).toContainText('a app instalada tem uma chave antiga')
     await lista.scrollIntoViewIfNeeded()
     await lista.screenshot({ path: 'test-results/tablets-desactualizados.png' })
     await linha.getByRole('button', { name: 'Actualizar a app de Tablet Novo' }).click()

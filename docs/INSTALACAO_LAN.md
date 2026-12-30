@@ -72,6 +72,8 @@ Os ecrãs de venda vêm do servidor: actualizar o servidor basta. A própria app
 3. No tablet aparece «Actualizar agora» (no minuto seguinte), só sem venda aberta no ecrã e sem pedidos em espera. Na primeira vez, o Android pede para autorizar a app a instalar actualizações; depois pode pedir para confirmar «Instalar».
 4. A lista passa a mostrar a versão nova; se falhar, mostra porquê e pode tentar-se de novo.
 
+Quando o botão falta, o próprio ecrã diz porquê (chave provisória na app do servidor, chave antiga no tablet, servidor por actualizar ou tablets já em dia).
+
 «Troque-a à mão»: a app desse tablet é de antes da chave fixa. Desinstale-a, instale a nova pelo QR code e emparelhe de novo (uma só vez).
 
 ### Duas redes: postos por cabo e tablets por Wi-Fi

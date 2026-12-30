@@ -1244,5 +1244,6 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Migração só aditiva `ActualizacaoAppTablets` (três colunas em Aparelhos)
 - [x] `criar-chave-apk.ps1` funciona sem Java, com o openssl do Git
 - [x] Testes: `ActualizacaoAppTests`, `AvisoActualizarApp.test.tsx`, `TabletsAparelhos.test.tsx` e E2E `10-actualizar-tablets.spec.ts`
-- [ ] Criar a chave fixa e pô-la nos segredos do GitHub (utilizador)
+- [x] Configurações → Postos explica porque falta o botão «Actualizar»
+- [x] Chave fixa criada e nos segredos do GitHub; app 1.0.18 compilada com ela (`chaveFixa: true`)
 - [ ] Actualizar um tablet real a partir do servidor

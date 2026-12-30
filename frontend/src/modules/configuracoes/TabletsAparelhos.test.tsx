@@ -65,6 +65,33 @@ describe('tablets emparelhados', () => {
     await waitFor(() => expect(pedidos.find((p) => p.url.endsWith('/actualizar-app'))?.corpo).toEqual({ ids: [9, 10] }))
   })
 
+  it.each([
+    ['servidor sem versão da app', { versao: null, chaveFixa: false }, {}, /este servidor ainda não tem uma app que o permita/],
+    ['chave provisória no servidor', { versao: '1.0.81', chaveFixa: false }, {}, /a app deste servidor tem uma chave provisória/],
+    ['chave antiga no tablet', { versao: '1.0.81', chaveFixa: true }, {}, /a app instalada tem uma chave antiga/],
+    ['tablets em dia', { versao: '1.0.81', chaveFixa: true }, { versaoApp: '1.0.81', appActualizavel: true }, /já têm a versão deste servidor/],
+  ])('explica porque falta o botão «Actualizar»: %s', async (_, app, aparelho, texto) => {
+    servidorFalso({
+      'GET /api/configuracoes/postos/aparelhos': [{ ...tablet, ...aparelho }],
+      'GET /api/configuracoes/postos/app-venda': { disponivel: true, tamanho: 1, actualizadaEmUtc: null, enderecos: [], ...app },
+      'GET /api/zonas': [],
+    })
+    desenhar(<AvisosProvider><TabletsAparelhos postos={[posto]} aoMudar={() => {}} /></AvisosProvider>)
+    expect(await screen.findByText(texto)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Actualizar/ })).toBeNull()
+  })
+
+  it('com o botão «Actualizar» à vista não há explicação', async () => {
+    servidorFalso({
+      'GET /api/configuracoes/postos/aparelhos': [{ ...tablet, appActualizavel: true }],
+      'GET /api/configuracoes/postos/app-venda': { disponivel: true, tamanho: 1, actualizadaEmUtc: null, enderecos: [], versao: '1.0.81', chaveFixa: true },
+      'GET /api/zonas': [],
+    })
+    desenhar(<AvisosProvider><TabletsAparelhos postos={[posto]} aoMudar={() => {}} /></AvisosProvider>)
+    expect(await screen.findByRole('button', { name: 'Actualizar a app de Tablet Sala' })).toBeInTheDocument()
+    expect(screen.queryByText(/botão|não se pode actualizar daqui/)).toBeNull()
+  })
+
   it('aparelho bloqueado: a resposta do servidor avisa a app de venda', async () => {
     servidorFalso({
       'GET /api/mesas': new RespostaHttp(403, { type: 'aparelho-bloqueado', title: 'Aparelho', detail: 'Este aparelho (Tablet Sala) foi bloqueado: Perdido.' }),
