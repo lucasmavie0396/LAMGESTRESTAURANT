@@ -1253,3 +1253,9 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Recusado se a data do servidor for anterior à emissão da licença; não prolonga uma expirada nem desfaz uma suspensão
 - [x] Códigos errados registados com o relógio adiantado já não bloqueiam o código de instalação até essa data
 - [x] Testes: `LicencaRetiradaTests`, `Licenca.test.tsx` e E2E `01-entrada.spec.ts`; traduções inglesas
+
+## Escolher se o dia fecha com mesas abertas (02/01/2027)
+- [x] Configurações → Documentos e POS: «Permitir fechar o dia com mesas abertas» (`caixa.fechar-dia-mesas-abertas`), desligada de origem: tudo como antes. Só vale para mesas; os pedidos sem mesa têm a sua opção. Sem migração
+- [x] Ligada: «Fechar Dia» e o fecho em atraso listam as mesas e exigem «Confirmo que estas mesas passam para o dia seguinte». O servidor recebe as contas confirmadas e recusa se entretanto abriu outra. Os caixas continuam a ter de ser todos fechados
+- [x] As mesas ficam abertas com os produtos, saem em «Contas transitadas para o dia seguinte» e na auditoria (`MesasTransitadas`); a venda conta no dia em que é paga
+- [x] Testes: `DiaOperacaoTests`, `DiaAtrasoReaberturaTests`, `DiaOperacao.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas

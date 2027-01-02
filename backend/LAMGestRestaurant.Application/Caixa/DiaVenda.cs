@@ -56,10 +56,12 @@ public static class DiaVenda
 
     /// <summary>
     /// «Há N contas abertas de dias anteriores: receba-as primeiro. » — ou nada, se não houver: o aviso só fala de contas quando
-    /// as há (sem elas, basta fechar o caixa ou o dia).
+    /// as há (sem elas, basta fechar o caixa ou o dia). Se as configurações deixam transitar mesas e pedidos sem mesa, não é preciso recebê-las.
     /// </summary>
     private static async Task<string> ContasAntigasAsync(IAppDbContext db, ConfiguracoesSistema config, DateOnly hoje, CancellationToken ct)
     {
+        if (await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.FecharDiaComMesasAbertas)
+            && await config.BoolAsync(Domain.Sistema.ChavesConfiguracao.FecharDiaComContasAbertas, padrao: true)) return "";
         var abertas = await db.Pedidos.AsNoTracking().Where(p => p.Estado == EstadoPedido.Aberto).Select(p => p.CriadoEmUtc).ToListAsync(ct);
         if (abertas.Count == 0) return "";
         var fuso = await config.FusoAsync();

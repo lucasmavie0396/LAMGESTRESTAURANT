@@ -17,6 +17,8 @@ import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista, obterTodasPaginas } from '../../utils/exportarLista'
 import { COLUNAS_DIAS } from '../../utils/colunasListas'
 import { FecharCaixaModal } from './FecharCaixaModal'
+import { todasConfirmadas } from './mesasConfirmadas'
+import { ConfirmarMesas, TabelaContas } from './MesasTransitar'
 
 const NOMES_MOVIMENTO: Record<TipoMovimentoCaixa, string> = {
   Entrada: 'Entradas (recargas, recebimentos, reforços)',
@@ -137,7 +139,9 @@ function FecharDiaEmAtrasoModal({ caixa, aoFechar, aoFecharDia }: { caixa: Caixa
   const avisos = useAvisos()
   const sessao = useDados(() => api.get<SessaoCaixa>(`/api/caixa/sessoes/${caixa.sessaoId}`), [caixa.sessaoId])
   const linhas = sessao.dados?.porMetodo.filter((m) => m.contar) ?? []
+  const mesas = caixa.mesas ?? []
   const [contagens, setContagens] = useState<Record<number, string>>({})
+  const [confirmadas, setConfirmadas] = useState<number[]>([])
   const [observacoes, setObservacoes] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [confirmar, setConfirmar] = useState(false)
@@ -161,6 +165,7 @@ function FecharDiaEmAtrasoModal({ caixa, aoFechar, aoFecharDia }: { caixa: Caixa
         contagens: linhas.map((l) => ({ metodoPagamentoId: l.metodoPagamentoId, valorContado: valor(l.metodoPagamentoId) ?? 0 })),
         observacoes: observacoes.trim() || null,
         rowVersion: sessao.dados.rowVersion,
+        mesasConfirmadas: confirmadas,
       })
       avisos.sucesso(`Dia ${dataCurta(r.data)} fechado (${r.numero}).`)
       void imprimirFechoAutomatico({ diaId: r.diaId }, avisos, 80)
@@ -178,7 +183,7 @@ function FecharDiaEmAtrasoModal({ caixa, aoFechar, aoFecharDia }: { caixa: Caixa
       <Modal titulo={`Fechar o dia ${dataCurta(caixa.data)}`} aoFechar={aoFechar} largura="max-w-2xl"
         rodape={<>
           <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>
-          <button type="button" className="btn-perigo" onClick={pedirConfirmacao} disabled={!podeGravar || !sessao.dados}>Fechar o dia {dataCurta(caixa.data)}</button>
+          <button type="button" className="btn-perigo" onClick={pedirConfirmacao} disabled={!podeGravar || !sessao.dados || !todasConfirmadas(mesas, confirmadas)}>Fechar o dia {dataCurta(caixa.data)}</button>
         </>}>
         <div className="space-y-4">
           {erro && <Alerta tipo="erro">{erro}</Alerta>}
@@ -206,6 +211,12 @@ function FecharDiaEmAtrasoModal({ caixa, aoFechar, aoFecharDia }: { caixa: Caixa
                 ))}
               </tbody>
             </table>
+          )}
+          {mesas.length > 0 && (
+            <div className="space-y-2">
+              <TabelaContas contas={mesas} />
+              <ConfirmarMesas mesas={mesas} confirmadas={confirmadas} aoMudar={setConfirmadas} />
+            </div>
           )}
           <div>
             <label htmlFor="obsAtraso" className="rotulo">Observações (ex.: porque ficou aberto)</label>
@@ -338,7 +349,8 @@ function AbrirDiaModal({ hoje, agoraUtc, fimDiaComercial, ultimoDia, aoFechar, a
 }
 
 /**
- * «Fechar Dia»: com mesas por receber fica sempre bloqueado. Sem elas, os caixas ainda abertos contam-se e fecham-se aqui, um a um, e só
+ * «Fechar Dia»: com mesas por receber fica bloqueado, a não ser que a configuração as deixe passar para o dia seguinte (e então quem fecha
+ * tem de o confirmar). Sem contas a impedir, os caixas ainda abertos contam-se e fecham-se aqui, um a um, e só
  * depois se confirma o fecho do dia. O servidor volta a verificar tudo ao confirmar.
  */
 function FecharDiaModal({ dia, aoFechar, aoFecharCaixa, aoFecharDia }: {
@@ -355,11 +367,13 @@ function FecharDiaModal({ dia, aoFechar, aoFecharCaixa, aoFecharDia }: {
   const [aAbrir, setAAbrir] = useState<number | null>(null)
   const pendencias = resumo.dados?.pendencias ?? []
   const contas = resumo.dados?.pedidosAbertos?.filter((p) => p.impede) ?? []
+  const mesas = resumo.dados?.pedidosAbertos?.filter((p) => p.confirmar) ?? []
+  const [confirmadas, setConfirmadas] = useState<number[]>([])
   const abertos = resumo.dados?.caixas.filter((c) => c.aberta) ?? []
 
   // Enquanto houver mesas ou caixas por fechar, acompanha o que os outros postos vão recebendo e fechando.
   const { recarregar } = resumo
-  const porResolver = pendencias.length > 0
+  const porResolver = pendencias.length > 0 || mesas.length > 0
   useEffect(() => {
     if (!porResolver) return
     const relogio = setInterval(() => void recarregar(), 15_000)
@@ -382,7 +396,7 @@ function FecharDiaModal({ dia, aoFechar, aoFecharCaixa, aoFecharDia }: {
   const fechar = async () => {
     setAFechar(true)
     try {
-      const r = await api.post<ResumoDia>(`/api/caixa/dias/${dia.id}/fechar`, { observacoes: observacoes || null, rowVersion: dia.rowVersion })
+      const r = await api.post<ResumoDia>(`/api/caixa/dias/${dia.id}/fechar`, { observacoes: observacoes || null, rowVersion: dia.rowVersion, mesasConfirmadas: confirmadas })
       avisos.sucesso(`Dia ${dataCurta(r.data)} fechado (${r.numero}).`)
       void imprimirFechoAutomatico({ diaId: r.diaId }, avisos, 210)
       aoFecharDia(r)
@@ -408,7 +422,7 @@ function FecharDiaModal({ dia, aoFechar, aoFecharCaixa, aoFecharDia }: {
         rodape={<>
           <BotaoImprimirDia diaId={dia.id} texto="Imprimir ponto de situação" />
           <button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button>
-          <button type="button" className="btn-perigo" onClick={() => setConfirmar(true)} disabled={!podeGravar || !resumo.dados || pendencias.length > 0}>
+          <button type="button" className="btn-perigo" onClick={() => setConfirmar(true)} disabled={!podeGravar || !resumo.dados || pendencias.length > 0 || !todasConfirmadas(mesas, confirmadas)}>
             Fechar Dia
           </button>
         </>}>
@@ -453,21 +467,8 @@ function FecharDiaModal({ dia, aoFechar, aoFecharCaixa, aoFecharDia }: {
               {contas.length === 0 && (
                 <Alerta tipo="aviso">Há {resumo.dados.controlo.pedidosEmAberto} conta(s) em aberto. Se fechar o dia, transitam para o dia seguinte e saem listadas no fecho.</Alerta>
               )}
-              {(resumo.dados.pedidosAbertos?.length ?? 0) > 0 && (
-                <table className="w-full text-sm" aria-label="Contas em aberto">
-                  <thead className="bg-slate-50 text-left text-slate-600">
-                    <tr><th className="px-3 py-1.5">Conta</th><th className="px-3 py-1.5">Local</th><th className="px-3 py-1.5">Responsável</th><th className="px-3 py-1.5 text-right">Por pagar</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {resumo.dados.pedidosAbertos!.map((p) => (
-                      <tr key={p.pedidoId}>
-                        <td className="px-3 py-1.5">{p.numero}</td><td className="px-3 py-1.5">{p.local}</td><td className="px-3 py-1.5">{p.responsavel ?? '—'}</td>
-                        <td className="px-3 py-1.5 text-right">{formatarMoeda(p.total - p.pago)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+              {(resumo.dados.pedidosAbertos?.length ?? 0) > 0 && <TabelaContas contas={resumo.dados.pedidosAbertos!} />}
+              {contas.length === 0 && mesas.length > 0 && <ConfirmarMesas mesas={mesas} confirmadas={confirmadas} aoMudar={setConfirmadas} />}
             </div>
           )}
           {resumo.dados && <ResumoDiaVista resumo={resumo.dados} />}

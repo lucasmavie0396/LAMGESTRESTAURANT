@@ -26,7 +26,7 @@ const resumo = (caixas: object[], pedidosAbertos: object[]) => ({
   observacoes: null, pedidos: 0, vendasBrutas: 0, descontos: 0, taxasEntrega: 0, vendasLiquidas: 0, impostos: 0, ticketMedio: 0, totalRecebido: 0, totalEntrado: 0,
   totalSaido: 0, diferenca: null, caixas, metodos: [], movimentos: [], categorias: [],
   controlo: { descontos: 0, valorDescontos: 0, itensAnulados: 0, valorItensAnulados: 0, estornos: 0, valorEstornos: 0, pagamentosAnulados: 0, valorPagamentosAnulados: 0, pedidosEmAberto: pedidosAbertos.length },
-  pendencias: [...pedidosAbertos.map(() => 'conta'), ...caixas.filter((c) => (c as { aberta: boolean }).aberta).map(() => 'caixa')], pedidosAbertos,
+  pendencias: [...pedidosAbertos.filter((p) => (p as { impede?: boolean }).impede).map(() => 'conta'), ...caixas.filter((c) => (c as { aberta: boolean }).aberta).map(() => 'caixa')], pedidosAbertos,
 })
 const caixaDia = (sessaoId: number, terminal: string, operador: string, podeFechar: boolean, aberta = true) => ({
   sessaoId, terminal, operador, abertaEmUtc: '2026-12-17T06:30:00Z', fechadaEmUtc: null, aberta, pedidos: 0, recebido: 0, fundo: 0,
@@ -59,6 +59,40 @@ describe('Fechar Dia com caixas abertos', () => {
     expect(await within(janela).findByText(/Receba primeiro as contas em aberto: Mesa 7/)).toBeInTheDocument()
     expect(within(janela).getByRole('button', { name: 'Fechar este caixa' })).toBeDisabled()
     expect(within(janela).getByRole('button', { name: 'Fechar Dia' })).toBeDisabled()
+  })
+
+  it('com a opção ligada, a mesa passa para o dia seguinte só depois de confirmada', async () => {
+    const mesa = (pedidoId: number, local: string) => ({ pedidoId, numero: `P-${pedidoId}`, local, responsavel: 'Ana', total: 500, pago: 100, impede: false, confirmar: true })
+    let contas = [mesa(1, 'Mesa 7')]
+    const { pedidos } = servidorFalso({
+      'GET /api/caixa/dias/5/resumo': () => resumo([], contas),
+      'POST /api/caixa/dias/5/fechar': () => {
+        if (contas.length === 1) { // entretanto abriram outra mesa noutro posto
+          contas = [...contas, mesa(2, 'Mesa 8')]
+          throw new Error('mesa nova')
+        }
+        return { ...resumo([], contas), numero: 'FD-1', estado: 'Fechado' }
+      },
+    })
+    const { janela } = await abrir()
+    const confirmo = await within(janela).findByRole('checkbox', { name: /Confirmo que estas mesas passam para o dia seguinte: Mesa 7/ })
+    const fechar = within(janela).getByRole('button', { name: 'Fechar Dia' })
+    expect(confirmo).not.toBeChecked()
+    expect(fechar).toBeDisabled()
+    fireEvent.click(confirmo)
+    expect(fechar).toBeEnabled()
+    fireEvent.click(fechar)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar fecho do dia' }))
+
+    // A mesa nova não foi confirmada: a confirmação volta a ser pedida, com as duas.
+    const outra = await within(janela).findByRole('checkbox', { name: /Mesa 7, Mesa 8/ })
+    expect(outra).not.toBeChecked()
+    expect(fechar).toBeDisabled()
+    fireEvent.click(outra)
+    fireEvent.click(fechar)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar fecho do dia' }))
+    await vi.waitFor(() => expect(pedidos.filter((p) => p.metodo === 'POST')).toHaveLength(2))
+    expect(pedidos.filter((p) => p.metodo === 'POST').map((p) => (p.corpo as { mesasConfirmadas: number[] }).mesasConfirmadas)).toEqual([[1], [1, 2]])
   })
 
   it('conta e fecha o caixa na própria janela e depois deixa fechar o dia', async () => {
@@ -129,7 +163,24 @@ describe('menu Caixa: caixa esquecido aberto desde um dia anterior', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Confirmar fecho' }))
     expect(await screen.findByText('Fechado em atraso')).toBeInTheDocument()
     expect(pedidos.find((p) => p.metodo === 'POST')!.corpo).toEqual({
-      sessaoId: 4, contagens: [{ metodoPagamentoId: 1, valorContado: 900 }], observacoes: null, rowVersion: 'BBBB',
+      sessaoId: 4, contagens: [{ metodoPagamentoId: 1, valorContado: 900 }], observacoes: null, rowVersion: 'BBBB', mesasConfirmadas: [],
     })
+  })
+
+  it('com mesas desse dia que transitam, só fecha depois de as confirmar', async () => {
+    servidorFalso({ 'GET /api/caixa/sessoes/4': sessao })
+    permissoes.lista.add('caixa.dia')
+    const comMesa = { ...estado, caixasEmAtraso: [{ ...estado.caixasEmAtraso![0],
+      mesas: [{ pedidoId: 3, numero: 'P-3', local: 'Mesa 2', responsavel: 'Ana', total: 60, pago: 0, confirmar: true }] }] }
+    desenhar(<AvisosProvider><PainelDia estado={comMesa} aoMudar={() => undefined} /></AvisosProvider>)
+    const abrir = screen.getByRole('button', { name: 'Fechar o dia 08/11/2026' })
+    await vi.waitFor(() => expect(abrir).toBeEnabled())
+    fireEvent.click(abrir)
+    const janela = await screen.findByRole('dialog')
+    await within(janela).findByLabelText('Valor contado em Dinheiro')
+    const fechar = within(janela).getByRole('button', { name: 'Fechar o dia 08/11/2026' })
+    expect(fechar).toBeDisabled()
+    fireEvent.click(within(janela).getByRole('checkbox', { name: /Mesa 2/ }))
+    expect(fechar).toBeEnabled()
   })
 })

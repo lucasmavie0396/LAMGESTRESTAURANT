@@ -100,12 +100,22 @@ public class DiaOperacaoTests(AplicacaoTeste app)
                     new FecharDia(null, (await admin.Obter<EstadoDiaDto>($"{Url}/estado")).Aberto!.RowVersion))
                 .Esperar(HttpStatusCode.UnprocessableEntity)).Content.ReadAsStringAsync();
 
-            // Mesa aberta: o dia nunca fecha, mesmo com a opção dos pedidos abertos ligada (como vem de origem).
+            // Mesa aberta: de origem o dia não fecha, mesmo com a opção dos pedidos sem mesa ligada.
             var mesa = await c.AbrirMesaAsync(c.Gerente, c.Mesa2, (c.Bebida, 1));
             Assert.Contains($"conta {mesa.Numero}", await RecusaAsync());
             Assert.Contains($"Mesa {c.Mesa2.Nome}", Assert.Single((await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo")).Pendencias));
             Assert.True((await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo")).PedidosAbertos!.Single(p => p.Numero == mesa.Numero).Impede);
-            await c.Gerente.Post($"/api/pedidos/{mesa.Id}/cancelar", new { motivo = "Cliente desistiu", rowVersion = mesa.RowVersion }).Esperar(HttpStatusCode.OK);
+            // Nem com a confirmação das mesas: com a opção desligada o servidor recusa.
+            await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia(null, (await admin.Obter<EstadoDiaDto>($"{Url}/estado")).Aberto!.RowVersion, [mesa.Id]))
+                .Esperar(HttpStatusCode.UnprocessableEntity);
+
+            // Opção «fechar com mesas abertas» ligada: a mesa deixa de impedir, mas tem de ser confirmada por quem fecha.
+            await OpcaoAsync(ChavesConfiguracao.FecharDiaComMesasAbertas, true);
+            var comMesa = await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo");
+            Assert.Empty(comMesa.Pendencias);
+            Assert.Equal((false, true), comMesa.PedidosAbertos!.Where(p => p.Numero == mesa.Numero).Select(p => (p.Impede, p.Confirmar)).Single());
+            var porConfirmar = await RecusaAsync();
+            Assert.Contains($"Mesa {c.Mesa2.Nome} (conta {mesa.Numero})", porConfirmar);
 
             // Pedido sem mesa: com a opção desligada também impede; ligada, o dia fecha e o pedido transita.
             var aberta = await (await c.Gerente.PostComChave("/api/pedidos", CenarioVenda.Chave(), new NovoPedido(TipoPedido.TakeAway, null, null, null, 0, null, null, null, false,
@@ -121,9 +131,18 @@ public class DiaOperacaoTests(AplicacaoTeste app)
             }
 
             var versao = (await admin.Obter<EstadoDiaDto>($"{Url}/estado")).Aberto!.RowVersion;
-            var r = await (await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia("Tudo conferido", versao)).Esperar(HttpStatusCode.OK)).Ler<ResumoDia>();
+            var r = await (await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia("Tudo conferido", versao, [mesa.Id])).Esperar(HttpStatusCode.OK)).Ler<ResumoDia>();
             Assert.Contains(r.PedidosAbertos!, p => p.Numero == aberta.Numero && p.Total == aberta.Total);
-            Assert.DoesNotContain(r.PedidosAbertos!, p => p.Local.StartsWith("Mesa ") || p.Impede);
+            Assert.Equal(mesa.Numero, Assert.Single(r.PedidosAbertos!, p => p.Local.StartsWith("Mesa ")).Numero);
+            Assert.DoesNotContain(r.PedidosAbertos!, p => p.Impede);
+            // A mesa continua aberta, com os produtos, e a auditoria diz que passou para o dia seguinte.
+            var transitada = await c.Gerente.Obter<PedidoDto>($"/api/pedidos/{mesa.Id}");
+            Assert.Equal((EstadoPedido.Aberto, mesa.Total, mesa.Itens.Count), (transitada.Estado, transitada.Total, transitada.Itens.Count));
+            await using (var bd = app.CriarContexto())
+            {
+                var registo = await bd.RegistosAuditoria.SingleAsync(a => a.Accao == "caixa.dia-fechar" && a.EntidadeId == dia.Id.ToString());
+                Assert.Contains(mesa.Numero, registo.Detalhes);
+            }
             Assert.DoesNotContain(r.Caixas, x => x.PodeFechar);
             var documento = await admin.Obter<DocumentoImpressao>($"/api/relatorios/documento?tipo=FechoDia&diaId={dia.Id}");
             Assert.Contains(documento.Linhas, l => l.Faixa && l.Texto == "Contas transitadas para o dia seguinte");
@@ -170,6 +189,11 @@ public class DiaOperacaoTests(AplicacaoTeste app)
                 .Esperar(HttpStatusCode.UnprocessableEntity);
             await ExigirDiaAsync(false); // sem a exigência de «Abrir Dia» vende-se como antes
             Assert.Null((await caixa.Obter<EstadoVendaDia>($"{Url}/venda")).Bloqueio);
+            // A mesa que transitou recebe-se depois, noutro caixa (o dia fechado não muda).
+            var novoCaixa = await (await c.Gerente.Post("/api/caixa/sessoes", new AbrirCaixa(c.Sessao.TerminalId, 0m, null)).Esperar(HttpStatusCode.Created)).Ler<SessaoCaixaDto>();
+            await c.Gerente.PostComChave($"/api/pedidos/{mesa.Id}/pagamentos", CenarioVenda.Chave(),
+                new RegistarPagamento(novoCaixa.Id, dinheiro, mesa.Total, mesa.Total, null)).Esperar(HttpStatusCode.Created);
+            Assert.Equal(961m, (await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo")).VendasLiquidas);
             await ExigirDiaAsync(true);
             var depois = await admin.Obter<EstadoDiaDto>($"{Url}/estado");
             Assert.Equal((null, r.Numero), (depois.Aberto, depois.UltimoFechado?.Numero));
@@ -190,6 +214,7 @@ public class DiaOperacaoTests(AplicacaoTeste app)
         }
         finally
         {
+            await OpcaoAsync(ChavesConfiguracao.FecharDiaComMesasAbertas, false);
             await ExigirDiaAsync(false);
         }
     }

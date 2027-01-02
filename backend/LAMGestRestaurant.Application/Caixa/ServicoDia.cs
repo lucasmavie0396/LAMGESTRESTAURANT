@@ -11,7 +11,8 @@ namespace LAMGestRestaurant.Application.Caixa;
 /// <summary><see cref="Data"/>: dia de operação (por omissão, hoje no fuso configurado).</summary>
 public record AbrirDia(DateOnly? Data, [StringLength(1000)] string? Observacoes);
 
-public record FecharDia([StringLength(1000)] string? Observacoes, byte[]? RowVersion);
+/// <summary><see cref="MesasConfirmadas"/>: contas de mesa (pedidos) que quem fecha viu e confirmou que passam para o dia seguinte.</summary>
+public record FecharDia([StringLength(1000)] string? Observacoes, byte[]? RowVersion, IReadOnlyList<int>? MesasConfirmadas = null);
 
 public record AnularDia([Required(ErrorMessage = "Indique o motivo."), StringLength(500, MinimumLength = 3, ErrorMessage = "Indique o motivo (3 a 500 caracteres).")] string Motivo,
     byte[]? RowVersion);
@@ -22,7 +23,8 @@ public record DiaOperacaoDto(int Id, DateOnly Data, EstadoDia Estado, string? Nu
     bool FechadoEmAtraso = false, int Reaberturas = 0, string? ReabertoPor = null, DateTime? ReabertoEmUtc = null, string? MotivoReabertura = null);
 
 /// <summary>«Fechar o dia em atraso»: fecha o caixa esquecido (contagem como no fecho normal) e cria o dia da data dele, já fechado.</summary>
-public record FecharDiaEmAtraso(int SessaoId, [Required] IReadOnlyList<ContagemMetodo> Contagens, [StringLength(1000)] string? Observacoes, byte[]? RowVersion);
+public record FecharDiaEmAtraso(int SessaoId, [Required] IReadOnlyList<ContagemMetodo> Contagens, [StringLength(1000)] string? Observacoes, byte[]? RowVersion,
+    IReadOnlyList<int>? MesasConfirmadas = null);
 
 public record ReabrirDia([Required(ErrorMessage = "Indique o motivo."), StringLength(500, MinimumLength = 3, ErrorMessage = "Indique o motivo (3 a 500 caracteres).")] string Motivo,
     byte[]? RowVersion);
@@ -30,8 +32,10 @@ public record ReabrirDia([Required(ErrorMessage = "Indique o motivo."), StringLe
 /// <summary>
 /// Caixa esquecido aberto desde um dia anterior, fora de qualquer dia de operação (aberto antes do «Abrir Dia» ou sem ele).
 /// <see cref="DataOcupada"/>: já existe um dia com essa data, e então fecha-se o caixa normalmente.
+/// <see cref="Mesas"/>: contas de mesa abertas até esse dia que passam para o seguinte, a confirmar por quem fecha (só com a opção ligada e permissão para fechar o dia).
 /// </summary>
-public record CaixaEmAtraso(int SessaoId, string Terminal, string AbertaPor, DateTime AbertaEmUtc, DateOnly Data, bool DataOcupada);
+public record CaixaEmAtraso(int SessaoId, string Terminal, string AbertaPor, DateTime AbertaEmUtc, DateOnly Data, bool DataOcupada,
+    IReadOnlyList<PedidoAbertoDoDia>? Mesas = null);
 
 /// <summary>Fecho anterior de um dia reaberto: o número e o total que tinha, quem o reabriu, quando e porquê.</summary>
 public record FechoAnteriorDia(string? Numero, DateTime? FechadoEmUtc, string? FechadoPor, decimal? VendasLiquidas, DateTime ReabertoEmUtc, string ReabertoPor,
@@ -70,15 +74,16 @@ public record ControloDia(int Descontos, decimal ValorDescontos, int ItensAnulad
 /// <summary>
 /// Resumo do dia de todos os caixas. Vendas: pedidos pagos nos caixas do dia (bruto = soma das linhas, antes de descontos;
 /// líquido = total dos pedidos; IVA incluído). <see cref="TotalRecebido"/>: pagamentos que trazem dinheiro (sem Cartão Evento,
-/// já recebido na recarga, nem Fatura a Crédito). <see cref="Pendencias"/>: o que impede o fecho: mesas com conta aberta (sempre), caixas ainda
-/// abertos e, se a configuração <see cref="ChavesConfiguracao.FecharDiaComContasAbertas"/> estiver desligada, os pedidos abertos sem mesa.
+/// já recebido na recarga, nem Fatura a Crédito). <see cref="Pendencias"/>: o que impede o fecho: caixas ainda abertos e, conforme as configurações, as mesas
+/// com conta aberta (<see cref="ChavesConfiguracao.FecharDiaComMesasAbertas"/>, desligada de origem) e os pedidos abertos sem mesa
+/// (<see cref="ChavesConfiguracao.FecharDiaComContasAbertas"/>).
 /// </summary>
 public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Estado, string AbertoPor, DateTime AbertoEmUtc, string? FechadoPor,
     DateTime? FechadoEmUtc, string? Observacoes, int Pedidos, decimal VendasBrutas, decimal Descontos, decimal TaxasEntrega, decimal VendasLiquidas,
     decimal Impostos, decimal TicketMedio, decimal TotalRecebido, decimal TotalEntrado, decimal TotalSaido, decimal? Diferenca,
     IReadOnlyList<CaixaDoDia> Caixas, IReadOnlyList<MetodoDoDia> Metodos, IReadOnlyList<MovimentoDoDia> Movimentos,
     IReadOnlyList<CategoriaDoDia> Categorias, ControloDia Controlo, IReadOnlyList<string> Pendencias,
-    /// <summary>Pedidos (contas) ainda abertos. No fecho só os sem mesa podem transitar para o dia seguinte (se a configuração o permitir).</summary>
+    /// <summary>Pedidos (contas) ainda abertos. No fecho transitam para o dia seguinte os que as configurações permitirem.</summary>
     IReadOnlyList<PedidoAbertoDoDia>? PedidosAbertos = null,
     /// <summary>Vendas por posto e por zona (calculadas sempre; só se mostram com as opções do fecho ligadas).</summary>
     IReadOnlyList<Relatorios.LinhaValor>? PorPosto = null,
@@ -99,8 +104,8 @@ public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Esta
 /// <summary>Consumo interno de um dia: fora das vendas e do caixa.</summary>
 public record ConsumoInternoDia(int Pedidos, decimal Valor, decimal Custo, IReadOnlyList<Relatorios.LinhaConsumo> PorTipo);
 
-/// <summary>Conta ainda aberta no momento do resumo/fecho do dia. <see cref="Impede"/>: tem de ser recebida (ou cancelada) antes de fechar o dia.</summary>
-public record PedidoAbertoDoDia(int PedidoId, string Numero, string Local, string? Responsavel, decimal Total, decimal Pago, bool Impede = false);
+/// <summary>Conta ainda aberta no momento do resumo/fecho do dia. <see cref="Impede"/>: tem de ser recebida (ou cancelada) antes de fechar o dia. <see cref="Confirmar"/>: mesa que passa para o dia seguinte, se quem fecha o confirmar.</summary>
+public record PedidoAbertoDoDia(int PedidoId, string Numero, string Local, string? Responsavel, decimal Total, decimal Pago, bool Impede = false, bool Confirmar = false);
 
 /// <summary>
 /// Dia de operação (menu Caixa): «Abrir Dia» liberta a abertura dos caixas (se <see cref="ChavesConfiguracao.ExigirDiaAberto"/>);
@@ -145,9 +150,17 @@ public class ServicoDia(
         if (antigas.Count == 0) return [];
         var datas = antigas.Select(x => x.Data).Distinct().ToList();
         var ocupadas = await db.DiasOperacao.AsNoTracking().Where(d => d.Estado != EstadoDia.Anulado && datas.Contains(d.Data)).Select(d => d.Data).ToListAsync(ct);
-        var nomes = await utilizadores.NomesAsync(antigas.Select(x => x.s.UtilizadorAberturaId).Distinct(), ct);
+        // As mesas que transitam (com valores e responsáveis) só se mostram a quem pode fechar o dia.
+        var mesas = actual.TemPermissao(Seguranca.Permissoes.CaixaDia) && await config.BoolAsync(ChavesConfiguracao.FecharDiaComMesasAbertas)
+            ? await db.Pedidos.AsNoTracking().Where(p => p.Estado == EstadoPedido.Aberto && p.MesaId != null).OrderBy(p => p.CriadoEmUtc)
+                .Select(p => new { p.Id, p.Numero, p.Tipo, Mesa = p.Mesa!.Nome, Responsavel = p.UtilizadorResponsavelId ?? p.CriadoPorId, p.Total, p.TotalPago, p.CriadoEmUtc })
+                .ToListAsync(ct)
+            : [];
+        var nomes = await utilizadores.NomesAsync(antigas.Select(x => x.s.UtilizadorAberturaId).Concat(mesas.Select(m => m.Responsavel).OfType<int>()).Distinct(), ct);
         return [.. antigas.Select(x => new CaixaEmAtraso(x.s.Id, x.s.Terminal, nomes.GetValueOrDefault(x.s.UtilizadorAberturaId, "?"), x.s.AbertaEmUtc, x.Data,
-            ocupadas.Contains(x.Data)))];
+            ocupadas.Contains(x.Data),
+            [.. mesas.Where(m => ConfiguracoesSistema.DiaComercialDe(m.CriadoEmUtc, fuso, horaFim) <= x.Data).Select(m => new PedidoAbertoDoDia(m.Id, m.Numero,
+                Impressao.ComposicaoImpressao.DescreverTipo(m.Tipo, m.Mesa), m.Responsavel is int r ? nomes.GetValueOrDefault(r) : null, m.Total, m.TotalPago, Confirmar: true))]))];
     }
 
     /// <summary>
@@ -208,6 +221,7 @@ public class ServicoDia(
         var resumo = await CalcularAsync(dia, default);
         if (resumo.Pendencias.Count > 0)
             throw new RegraNegocioException("Não é possível fechar o dia. Resolva primeiro: " + string.Join("; ", resumo.Pendencias) + ".");
+        var transitam = MesasQueTransitam(resumo, dados.MesasConfirmadas);
         dia.FechadoEmUtc = agora;
         dia.UtilizadorFechoId = utilizadorId;
         dia.ObservacoesFecho = string.IsNullOrWhiteSpace(dados.Observacoes) ? null : dados.Observacoes.Trim();
@@ -221,7 +235,7 @@ public class ServicoDia(
         dia.Resumo = JsonSerializer.Serialize(resumo);
         auditoria.Registar("caixa.dia-fechar-atraso", "DiaOperacao", dia.Id, new
         {
-            Data = data.ToString("yyyy-MM-dd"), dia.Numero, Sessoes = ids, resumo.Pedidos, resumo.VendasLiquidas, resumo.Diferenca,
+            Data = data.ToString("yyyy-MM-dd"), dia.Numero, Sessoes = ids, resumo.Pedidos, resumo.VendasLiquidas, resumo.Diferenca, MesasTransitadas = transitam,
         });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
@@ -396,6 +410,7 @@ public class ServicoDia(
         var resumo = await CalcularAsync(dia, default);
         if (resumo.Pendencias.Count > 0)
             throw new RegraNegocioException("Não é possível fechar o dia. Resolva primeiro: " + string.Join("; ", resumo.Pendencias) + ".");
+        var transitam = MesasQueTransitam(resumo, dados.MesasConfirmadas);
 
         dia.Estado = EstadoDia.Fechado;
         dia.FechadoEmUtc = relogio.GetUtcNow().UtcDateTime;
@@ -411,11 +426,25 @@ public class ServicoDia(
         dia.Resumo = JsonSerializer.Serialize(resumo);
         auditoria.Registar("caixa.dia-fechar", "DiaOperacao", dia.Id, new
         {
-            Data = dia.Data.ToString("yyyy-MM-dd"), dia.Numero, Caixas = resumo.Caixas.Count, resumo.Pedidos, resumo.VendasLiquidas, resumo.Diferenca,
+            Data = dia.Data.ToString("yyyy-MM-dd"), dia.Numero, Caixas = resumo.Caixas.Count, resumo.Pedidos, resumo.VendasLiquidas, resumo.Diferenca, MesasTransitadas = transitam,
         });
         await db.SaveChangesAsync();
         await transacao.CommitAsync();
         return await VisivelAsync(resumo);
+    }
+
+    /// <summary>
+    /// Mesas que passam para o dia seguinte, para a auditoria. Recusa se alguma não foi confirmada por quem fecha (ex.: aberta noutro
+    /// posto depois de a janela ter sido lida).
+    /// </summary>
+    private static IReadOnlyList<string>? MesasQueTransitam(ResumoDia resumo, IReadOnlyList<int>? confirmadas)
+    {
+        var mesas = (resumo.PedidosAbertos ?? []).Where(p => p.Confirmar).ToList();
+        var porConfirmar = mesas.Where(p => confirmadas?.Contains(p.PedidoId) != true).ToList();
+        if (porConfirmar.Count > 0)
+            throw new RegraNegocioException("Confirme primeiro que estas mesas passam para o dia seguinte: " +
+                string.Join("; ", porConfirmar.Select(p => $"{p.Local} (conta {p.Numero})")) + ".");
+        return mesas.Count == 0 ? null : [.. mesas.Select(p => FormattableString.Invariant($"{p.Local}, conta {p.Numero}: {p.Total - p.Pago:0.00} por pagar"))];
     }
 
     // ---------- Cálculo ----------
@@ -458,14 +487,15 @@ public class ServicoDia(
             .Select(p => new { p.Id, p.Numero, p.Tipo, p.MesaId, Mesa = p.Mesa != null ? p.Mesa.Nome : null, p.UtilizadorResponsavelId, p.CriadoPorId, p.Total, p.TotalPago, p.CriadoEmUtc })
             .ToListAsync(ct);
         var emAberto = abertos.Count;
-        // O dia nunca fecha com mesas abertas; os pedidos sem mesa (take away, entregas) só transitam se a configuração o permitir.
+        // Mesas e pedidos sem mesa (take away, entregas) só transitam se a configuração de cada um o permitir.
         // No fecho em atraso não contam os pedidos abertos depois desse dia (as mesas de hoje não prendem um dia antigo).
         var semMesaTransita = await config.BoolAsync(ChavesConfiguracao.FecharDiaComContasAbertas, padrao: true);
+        var mesaTransita = await config.BoolAsync(ChavesConfiguracao.FecharDiaComMesasAbertas);
         var fuso = await config.FusoAsync();
         var horaFim = await config.HoraFimDiaAsync();
-        var impedem = abertos.Where(p => (p.MesaId is not null || !semMesaTransita)
-                && (!dia.FechadoEmAtraso || ConfiguracoesSistema.DiaComercialDe(p.CriadoEmUtc, fuso, horaFim) <= dia.Data))
-            .Select(p => p.Id).ToHashSet();
+        var doDia = abertos.Where(p => !dia.FechadoEmAtraso || ConfiguracoesSistema.DiaComercialDe(p.CriadoEmUtc, fuso, horaFim) <= dia.Data).ToList();
+        var impedem = doDia.Where(p => p.MesaId is not null ? !mesaTransita : !semMesaTransita).Select(p => p.Id).ToHashSet();
+        var aConfirmar = doDia.Where(p => p.MesaId is not null && mesaTransita).Select(p => p.Id).ToHashSet();
 
         var nomes = await utilizadores.NomesAsync(sessoes.Select(s => s.UtilizadorAberturaId).Append(dia.UtilizadorAberturaId)
             .Concat(abertos.Select(p => p.UtilizadorResponsavelId ?? p.CriadoPorId).OfType<int>())
@@ -503,7 +533,7 @@ public class ServicoDia(
             .ToList();
 
         var listaAbertos = abertos.Select(p => new PedidoAbertoDoDia(p.Id, p.Numero, Impressao.ComposicaoImpressao.DescreverTipo(p.Tipo, p.Mesa),
-            (p.UtilizadorResponsavelId ?? p.CriadoPorId) is int r ? nomes.GetValueOrDefault(r) : null, p.Total, p.TotalPago, impedem.Contains(p.Id))).ToList();
+            (p.UtilizadorResponsavelId ?? p.CriadoPorId) is int r ? nomes.GetValueOrDefault(r) : null, p.Total, p.TotalPago, impedem.Contains(p.Id), aConfirmar.Contains(p.Id))).ToList();
         var semDinheiro = new[] { Cartoes.ServicoCartoes.CodigoMetodo, Facturacao.ServicoDocumentos.CodigoFacturaCredito, Reservas.ServicoSinais.CodigoMetodo };
         var recebido = validos.Where(p => !semDinheiro.Contains(p.Codigo)).Sum(p => p.Valor);
         var sinais = await Reservas.ServicoSinais.ResumoAsync(db, ids, ct);

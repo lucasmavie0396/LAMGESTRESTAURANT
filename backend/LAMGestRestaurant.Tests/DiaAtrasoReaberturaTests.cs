@@ -60,11 +60,29 @@ public class DiaAtrasoReaberturaTests(AplicacaoTeste app)
         Assert.Contains($"conta {esquecida.Numero}", comMesa);
         Assert.DoesNotContain(deHoje.Numero, comMesa);
         Assert.Equal(EstadoSessaoCaixa.Aberta, (await c.Gerente.Obter<SessaoCaixaDto>($"/api/caixa/sessoes/{sessao.Id}")).Estado);
-        var versaoConta = (await c.Gerente.Obter<PedidoDto>($"/api/pedidos/{esquecida.Id}")).RowVersion;
-        await c.Gerente.Post($"/api/pedidos/{esquecida.Id}/cancelar", new { motivo = "Cliente desistiu", rowVersion = versaoConta }).Esperar(HttpStatusCode.OK);
+        Assert.Empty(Assert.Single((await c.Gerente.Obter<EstadoDiaDto>($"{Url}/estado")).CaixasEmAtraso!, x => x.SessaoId == c.Sessao.Id).Mesas!);
 
-        var resumo = await (await c.Gerente.Post($"{Url}/atraso", new FecharDiaEmAtraso(sessao.Id, contagens, "Esquecido aberto", sessao.RowVersion))
-            .Esperar(HttpStatusCode.OK)).Ler<ResumoDia>();
+        // Com a opção «fechar com mesas abertas», a mesa desse dia transita depois de confirmada (sem confirmar, nem o caixa fecha).
+        ResumoDia resumo;
+        await MesasAbertasAsync(true);
+        try
+        {
+            var mesas = Assert.Single((await c.Gerente.Obter<EstadoDiaDto>($"{Url}/estado")).CaixasEmAtraso!, x => x.SessaoId == c.Sessao.Id).Mesas!;
+            Assert.Contains(mesas, m => m.PedidoId == esquecida.Id && m.Confirmar);
+            Assert.DoesNotContain(mesas, m => m.PedidoId == deHoje.Id);
+            Assert.All((await caixa.Obter<EstadoDiaDto>($"{Url}/estado")).CaixasEmAtraso!, x => Assert.Empty(x.Mesas!)); // sem permissão do dia não vê contas
+            var porConfirmar = await (await c.Gerente.Post($"{Url}/atraso", new FecharDiaEmAtraso(sessao.Id, contagens, null, sessao.RowVersion))
+                .Esperar(HttpStatusCode.UnprocessableEntity)).Content.ReadAsStringAsync();
+            Assert.Contains($"(conta {esquecida.Numero})", porConfirmar);
+            Assert.Equal(EstadoSessaoCaixa.Aberta, (await c.Gerente.Obter<SessaoCaixaDto>($"/api/caixa/sessoes/{sessao.Id}")).Estado);
+            resumo = await (await c.Gerente.Post($"{Url}/atraso", new FecharDiaEmAtraso(sessao.Id, contagens, "Esquecido aberto", sessao.RowVersion,
+                [.. mesas.Select(m => m.PedidoId)])).Esperar(HttpStatusCode.OK)).Ler<ResumoDia>();
+            Assert.Equal(EstadoPedido.Aberto, (await c.Gerente.Obter<PedidoDto>($"/api/pedidos/{esquecida.Id}")).Estado);
+        }
+        finally
+        {
+            await MesasAbertasAsync(false);
+        }
         Assert.Equal((data, EstadoDia.Fechado, true), (resumo.Data, resumo.Estado, resumo.FechadoEmAtraso));
         Assert.StartsWith("FD", resumo.Numero);
         Assert.Equal(conta.Total, resumo.VendasLiquidas);
@@ -86,6 +104,13 @@ public class DiaAtrasoReaberturaTests(AplicacaoTeste app)
             var documento = TextoDocumento.De(await c.Gerente.Obter<DocumentoImpressao>($"/api/relatorios/documento?tipo=FechoDia&diaId={dia.Id}"));
             Assert.Contains("Fechado em atraso", documento);
         }
+    }
+
+    private async Task MesasAbertasAsync(bool permitir)
+    {
+        await using var db = app.CriarContexto();
+        await db.Configuracoes.Where(x => x.Chave == Domain.Sistema.ChavesConfiguracao.FecharDiaComMesasAbertas)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Valor, permitir ? "true" : "false"));
     }
 
     [Fact]

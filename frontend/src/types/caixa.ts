@@ -170,7 +170,13 @@ export interface DiaOperacao {
   motivoReabertura?: string | null
 }
 /** Caixa aberto desde um dia anterior, fora de qualquer dia de operação; `dataOcupada`: esse dia já existe (fecha-se o caixa normalmente). */
-export interface CaixaEmAtraso { sessaoId: number; terminal: string; abertaPor: string; abertaEmUtc: string; data: string; dataOcupada: boolean }
+export interface CaixaEmAtraso { sessaoId: number; terminal: string; abertaPor: string; abertaEmUtc: string; data: string; dataOcupada: boolean
+  /** Mesas desse dia que passam para o seguinte, a confirmar por quem fecha (só com a opção ligada). */
+  mesas?: ContaAbertaDia[] | null }
+/** Conta ainda aberta no fecho do dia. `impede`: tem de ser recebida antes; `confirmar`: mesa que passa para o dia seguinte, se quem fecha confirmar. */
+export interface ContaAbertaDia {
+  pedidoId: number; numero: string; local: string; responsavel: string | null; total: number; pago: number; impede?: boolean; confirmar?: boolean
+}
 /** Fecho anterior de um dia reaberto. */
 export interface FechoAnteriorDia {
   numero: string | null; fechadoEmUtc: string | null; fechadoPor: string | null; vendasLiquidas: number | null
@@ -206,8 +212,8 @@ export interface ResumoDia {
     pagamentosAnulados: number; valorPagamentosAnulados: number; pedidosEmAberto: number
   }
   pendencias: string[]
-  /** Contas ainda abertas (no fecho, só as sem mesa podem transitar para o dia seguinte). */
-  pedidosAbertos?: { pedidoId: number; numero: string; local: string; responsavel: string | null; total: number; pago: number; /** Tem de ser recebida antes de fechar o dia. */ impede?: boolean }[] | null
+  /** Contas ainda abertas (no fecho, as que passam para o dia seguinte). */
+  pedidosAbertos?: ContaAbertaDia[] | null
   /** Vendas por posto e por zona: só vêm com as opções do fecho ligadas (Documentos e POS). */
   porPosto?: { rotulo: string; valor: number; quantidade: number }[] | null
   /** Gorjetas do dia (não são vendas) e por empregado (a entregar). */
