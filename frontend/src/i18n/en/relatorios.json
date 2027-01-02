@@ -190,7 +190,6 @@
   "Pela data/hora do estorno ou cancelamento; não contam como facturação.": "By the date/time of the reversal or cancellation; they do not count as invoicing.",
   "Percursos": "Routes",
   "Período longo: use a exportação para o detalhe diário.": "Long period: use the export for the daily detail.",
-  "Personalizado": "Custom",
   "Pesquisa (n.º do pedido, cliente, contacto ou mesa)": "Search (order no., customer, contact or table)",
   "Por dia": "By day",
   "Por empregado (a entregar)": "By employee (to hand over)",
@@ -384,7 +383,23 @@
   "Total das escolhidas": "Total for the selected",
   "Total dos escolhidos": "Total for the selected",
   "Só as zonas escolhidas no relatório.": "Only the areas selected in the report.",
-  "Só os postos escolhidos no relatório.": "Only the stations selected in the report."
+  "Só os postos escolhidos no relatório.": "Only the stations selected in the report.",
+  "Vendas por tipo de pagamento": "Sales by payment type",
+  "Vendas por tipo de pagamento — um a um": "Sales by payment type — one by one",
+  "Contas pagas, pela forma como foram pagas.": "Paid bills, by how they were paid.",
+  "Tipos de pagamento a ver": "Payment types to show",
+  "Tipos": "Types",
+  "Uma conta pode ter vários": "A bill can have several",
+  "Média por pagamento": "Average per payment",
+  "Total a dividir pelos pagamentos": "Total divided by number of payments",
+  "Sem dinheiro novo": "No new money",
+  "Crédito, sinais e Cartão Evento": "Credit, deposits and Event Card",
+  "não é dinheiro novo": "not new money",
+  "Pagamentos, um a um": "Payments, one by one",
+  "Só os tipos de pagamento escolhidos no relatório.": "Only the payment types selected in the report.",
+  "Datas do relatório": "Report dates",
+  "A data «De» é posterior à data «Até». O relatório muda quando acertar as datas.": "The “From” date is after the “To” date. The report changes once the dates are right.",
+  "Uma conta paga de duas formas conta em cada tipo só a parte que lhe cabe. Conta no dia em que a conta fechou e no posto que recebeu. Gorjetas, pagamentos anulados e contas estornadas ficam de fora. Factura a crédito, sinal de reserva e Cartão Evento pagam a conta, mas não são dinheiro novo.": "A bill paid in two ways counts only its share under each type. It counts on the day the bill was closed and at the station that took the payment. Tips, voided payments and reversed bills are left out. Credit invoices, booking deposits and Event Cards pay the bill, but are not new money."
  },
  "modelos": {
   "{0} anulações e estornos": "{0} voids and reversals",
@@ -413,6 +428,8 @@
   "Vendas por zona ({0} de {1})": "Sales by area ({0} of {1})",
   "Vendas por posto ({0} de {1})": "Sales by station ({0} of {1})",
   "As zonas escolhidas são {0} das vendas do restaurante ({1}).": "The selected areas are {0} of the restaurant’s sales ({1}).",
-  "Os postos escolhidos são {0} das vendas do restaurante ({1}).": "The selected stations are {0} of the restaurant’s sales ({1})."
+  "Os postos escolhidos são {0} das vendas do restaurante ({1}).": "The selected stations are {0} of the restaurant’s sales ({1}).",
+  "Vendas por tipo de pagamento ({0} de {1})": "Sales by payment type ({0} of {1})",
+  "Os tipos escolhidos são {0} de tudo o que foi pago ({1}).": "The selected types are {0} of everything paid ({1})."
  }
 }

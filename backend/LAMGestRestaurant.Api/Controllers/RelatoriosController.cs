@@ -133,6 +133,13 @@ public class RelatoriosController(ServicoRelatorios relatorios, ServicoRelatorio
     public Task<RelatorioVendasGrupo> VendasGrupo(DateOnly desde, DateOnly ate, AgrupamentoVendas agrupamento, string? grupos, [FromServices] ServicoRelatorioVendasGrupo servico, CancellationToken ct) =>
         servico.ObterAsync(desde, ate, agrupamento, ServicoRelatorioVendasGrupo.LerIds(grupos), ct);
 
+    /// <summary>Vendas por tipo de pagamento; <paramref name="tipos"/>: só estes ids, separados por vírgulas. A lista vem por páginas (ou toda, para exportar).</summary>
+    [HttpGet("relatorios/vendas-pagamento")]
+    [ExigePermissao(Permissoes.RelatoriosVendas)]
+    public Task<RelatorioVendasPagamento> VendasPagamento(DateOnly desde, DateOnly ate, string? tipos, [FromServices] ServicoRelatorioVendasPagamento servico, CancellationToken ct,
+        int pagina = 1, int tamanho = 50, bool todas = false) =>
+        servico.ObterAsync(desde, ate, ServicoRelatorioVendasGrupo.LerIds(tipos), pagina, tamanho, todas, ct);
+
     /// <summary>Pedidos cancelados, estornos, itens cancelados após envio e pagamentos anulados.</summary>
     [HttpGet("relatorios/anulacoes")]
     [ExigePermissao(Permissoes.RelatoriosVendas)]

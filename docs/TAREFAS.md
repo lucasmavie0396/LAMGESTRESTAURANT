@@ -1264,3 +1264,10 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Configurações → Documentos e POS: «Mostrar os produtos vendidos no fecho do dia» (`impressao.fecho-dia-produtos`), ligada de origem. Desligada, a lista sai do ecrã e do documento (também ponto de situação e segundas vias); continua gravada no fecho. Sem migração
 - [x] A opção do fecho de caixa passou a chamar-se «Imprimir os produtos vendidos no fecho de caixa» (mesma chave)
 - [x] Testes: `DiaOperacaoTests`, `DiaOperacao.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas
+
+## Vendas por tipo de pagamento e datas à mão em todos os relatórios (02/01/2027)
+- [x] Relatórios → «Vendas por tipo de pagamento»: total, pagamentos, média e percentagem de cada tipo, por dia, por posto e os pagamentos um a um com a referência; escolhem-se os tipos a ver. O total bate com o resumo de vendas
+- [x] Factura a crédito, sinal de reserva e Cartão Evento ficam assinalados: pagam a conta mas não são dinheiro novo. Gorjetas, anulados e estornos ficam de fora
+- [x] Imprime em 58 mm, 80 mm e A4 (com ou sem a lista um a um) e exporta em CSV e Excel; permissão dos relatórios de vendas. Sem migração
+- [x] «De» e «Até» sempre à vista em todos os separadores dos relatórios (substituem o botão «Personalizado»); os atalhos preenchem-nas. Com as datas trocadas ou a meio, o relatório fica como estava. O máximo continua a ser um ano, excepto nas contas do cliente
+- [x] Testes: `RelatorioVendasPagamentoTests`, `VendasPagamentoVista.test.tsx`, `SeletorPeriodo.test.tsx` e E2E em `02-vendas.spec.ts`; traduções inglesas

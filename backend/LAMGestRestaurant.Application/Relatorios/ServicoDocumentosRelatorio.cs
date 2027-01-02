@@ -23,7 +23,7 @@ public enum TipoDocumentoRelatorio
     Acompanhamentos, Existencias, Transferencias, Adiantamentos, ExtratoAdiantamentos,
     ContasPagar, VendasPorHora, Cotacoes, Cozinha, Delivery, Mesas, Pontos, Reservas, Gorjetas, ConsumoInterno,
     EngenhariaMenu, ComparacaoPeriodo, ComparacaoAno, CustoReal, Descontos, Marcacoes, Inventario,
-    SinaisReservas, AgendaReservas, RelatorioPeriodico, RelatorioPeriodicoDetalhado, VendasPorPosto, VendasPorZona,
+    SinaisReservas, AgendaReservas, RelatorioPeriodico, RelatorioPeriodicoDetalhado, VendasPorPosto, VendasPorZona, VendasPorPagamento, VendasPorPagamentoDetalhado,
 }
 
 /// <summary>
@@ -50,7 +50,8 @@ public partial class ServicoDocumentosRelatorio(
     ServicoRelatorioMarcacoes marcacoes,
     ServicoRelatoriosReservas reservas,
     ServicoRelatorioPeriodico periodico,
-    ServicoRelatorioVendasGrupo vendasGrupo)
+    ServicoRelatorioVendasGrupo vendasGrupo,
+    ServicoRelatorioVendasPagamento vendasPagamento)
 {
     // Dependências em campos: o serviço está dividido em ficheiros parciais (ServicoDocumentosRelatorio.*.cs) por assunto.
     private readonly IAppDbContext db = db;
@@ -72,6 +73,7 @@ public partial class ServicoDocumentosRelatorio(
     private readonly ServicoRelatoriosReservas reservas = reservas;
     private readonly ServicoRelatorioPeriodico periodico = periodico;
     private readonly ServicoRelatorioVendasGrupo vendasGrupo = vendasGrupo;
+    private readonly ServicoRelatorioVendasPagamento vendasPagamento = vendasPagamento;
 
     private string moeda = "MT";
     private TimeZoneInfo fuso = TimeZoneInfo.Utc;
@@ -88,7 +90,8 @@ public partial class ServicoDocumentosRelatorio(
             or TipoDocumentoRelatorio.Pontos or TipoDocumentoRelatorio.Reservas or TipoDocumentoRelatorio.Marcacoes or TipoDocumentoRelatorio.Gorjetas or TipoDocumentoRelatorio.Descontos
             or TipoDocumentoRelatorio.ConsumoInterno or TipoDocumentoRelatorio.EngenhariaMenu or TipoDocumentoRelatorio.ComparacaoPeriodo
             or TipoDocumentoRelatorio.ComparacaoAno or TipoDocumentoRelatorio.RelatorioPeriodico
-            or TipoDocumentoRelatorio.RelatorioPeriodicoDetalhado or TipoDocumentoRelatorio.VendasPorPosto or TipoDocumentoRelatorio.VendasPorZona => Permissoes.RelatoriosVendas,
+            or TipoDocumentoRelatorio.RelatorioPeriodicoDetalhado or TipoDocumentoRelatorio.VendasPorPosto or TipoDocumentoRelatorio.VendasPorZona
+            or TipoDocumentoRelatorio.VendasPorPagamento or TipoDocumentoRelatorio.VendasPorPagamentoDetalhado => Permissoes.RelatoriosVendas,
         TipoDocumentoRelatorio.ContasPagar => Permissoes.RelatoriosFinanceiros,
         TipoDocumentoRelatorio.Cotacoes => Permissoes.FacturacaoVer,
         TipoDocumentoRelatorio.Despesas or TipoDocumentoRelatorio.Financeiro or TipoDocumentoRelatorio.CartoesEvento or TipoDocumentoRelatorio.DescargasCartoes
@@ -173,6 +176,8 @@ public partial class ServicoDocumentosRelatorio(
             TipoDocumentoRelatorio.RelatorioPeriodicoDetalhado => await RelatorioPeriodicoAsync(desde, ate, true, ct),
             TipoDocumentoRelatorio.VendasPorPosto => await VendasGrupoAsync(desde, ate, AgrupamentoVendas.Posto, ServicoRelatorioVendasGrupo.LerIds(grupos), ct),
             TipoDocumentoRelatorio.VendasPorZona => await VendasGrupoAsync(desde, ate, AgrupamentoVendas.Zona, ServicoRelatorioVendasGrupo.LerIds(grupos), ct),
+            TipoDocumentoRelatorio.VendasPorPagamento => await VendasPagamentoAsync(desde, ate, false, ServicoRelatorioVendasGrupo.LerIds(grupos), ct),
+            TipoDocumentoRelatorio.VendasPorPagamentoDetalhado => await VendasPagamentoAsync(desde, ate, true, ServicoRelatorioVendasGrupo.LerIds(grupos), ct),
             TipoDocumentoRelatorio.Marcacoes => await MarcacoesAsync(desde, ate, ct),
             TipoDocumentoRelatorio.ExtratoAdiantamentos => await ExtratoAdiantamentosAsync(clienteId!.Value, desde, ate, ct),
             TipoDocumentoRelatorio.FechoDia => await FechoDiaAsync(diaId ?? throw new RegraNegocioException("Indique o dia."), ct),

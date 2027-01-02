@@ -44,8 +44,8 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
   inventarioId?: number
   /** Relatórios de stock: só deste armazém. */
   armazemId?: number
-  /** Vendas por posto ou por zona: só os escolhidos no ecrã. */
-  grupos?: { tipo: TipoDocumentoRelatorio; ids: string }
+  /** Vendas por posto, zona ou tipo de pagamento: só os escolhidos no ecrã, e só nestes documentos. */
+  grupos?: { tipos: TipoDocumentoRelatorio[]; ids: string }
   aoFechar: () => void
 }) {
   const avisos = useAvisos()
@@ -89,7 +89,7 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
   const impressoraEscolhida = typeof destino === 'number' ? impressoras.dados?.find((i) => i.id === destino) : undefined
   const porCaixa = (tipo === 'CartoesEvento' || tipo === 'DescargasCartoes') && sessaoId !== undefined
   const comPeriodo = tipo !== 'Stock' && tipo !== 'FechoCaixa' && tipo !== 'FechoDia' && tipo !== 'FolhaContagem' && tipo !== 'Inventario' && !porCaixa
-  const soGrupos = grupos?.tipo === tipo ? grupos.ids : undefined
+  const soGrupos = grupos?.tipos.includes(tipo) ? grupos.ids : undefined
   const deCliente = DOCUMENTOS_DE_CLIENTE.includes(tipo)
 
   /** Ao escolher uma impressora do servidor, o papel passa a ser o dela (pode-se mudar a seguir). */
@@ -143,7 +143,7 @@ export function DialogoImprimir({ tipos, tipoInicial, desde, ate, sessaoId, clie
         {clienteNome && (deCliente || tipo === 'FacturasCredito') && <p className="text-sm text-slate-600">Cliente: <span className="font-medium">{clienteNome}</span></p>}
         {deCliente && !clienteId && <Alerta tipo="aviso">Escolha primeiro o cliente.</Alerta>}
         {comPeriodo && desde && <p className="text-sm text-slate-600">Período: {desde === ate || !ate ? desde : <>{desde}{' a '}{ate}</>}</p>}
-        {soGrupos && <p className="text-sm text-slate-600">{tipo === 'VendasPorZona' ? 'Só as zonas escolhidas no relatório.' : 'Só os postos escolhidos no relatório.'}</p>}
+        {soGrupos && <p className="text-sm text-slate-600">{tipo === 'VendasPorZona' ? 'Só as zonas escolhidas no relatório.' : tipo === 'VendasPorPosto' ? 'Só os postos escolhidos no relatório.' : 'Só os tipos de pagamento escolhidos no relatório.'}</p>}
         {tipo === 'Stock' && <p className="text-sm text-slate-600">Existências actuais (não depende do período).</p>}
         {porCaixa && <p className="text-sm text-slate-600">Só os movimentos do caixa n.º {sessaoId}.</p>}
         {folha && (

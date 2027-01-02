@@ -49,6 +49,8 @@ export const NOMES_DOCUMENTO: Record<TipoDocumentoRelatorio, string> = {
   RelatorioPeriodicoDetalhado: 'Relatório Periódico — Detalhado',
   VendasPorPosto: 'Vendas por posto',
   VendasPorZona: 'Vendas por zona',
+  VendasPorPagamento: 'Vendas por tipo de pagamento',
+  VendasPorPagamentoDetalhado: 'Vendas por tipo de pagamento — um a um',
   Marcacoes: 'Marcações (salão e spa)',
   Gorjetas: 'Gorjetas',
   Descontos: 'Descontos',

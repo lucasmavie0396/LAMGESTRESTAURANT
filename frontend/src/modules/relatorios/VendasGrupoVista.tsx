@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { api, query } from '../../api/cliente'
 import { BarrasHorizontais } from '../../components/Graficos'
 import { Alerta, Carregando, Vazio } from '../../components/ui'
@@ -7,6 +6,7 @@ import type { AgrupamentoVendas, GrupoVendas, RelatorioVendasGrupo } from '../..
 import { dataCurta } from '../../utils/datas'
 import { formatarMoeda } from '../../utils/formatar'
 import { Indicadores, Metodologia, Seccao } from './comum'
+import { EscolhaGrupos } from './EscolhaGrupos'
 import { n3, percentagem, tabela } from './formato'
 
 const PRODUTOS_NO_ECRA = 10
@@ -44,13 +44,6 @@ export function VendasGrupoVista({ desde, ate, agrupamento, escolhidos, aoEscolh
   const nome = zona ? 'zona' : 'posto'
   const sufixo = `${desde}_${ate}`
   const t = r.totais
-  // Os botões seguem logo o toque, sem esperar pela resposta.
-  const pedidos = new Set((escolhidos ?? '').split(','))
-  const marcados = r.opcoes.filter((o) => pedidos.has(String(o.id))).map((o) => o.id)
-  const alternar = (id: number) => {
-    const novos = r.opcoes.filter((o) => (o.id === id ? !marcados.includes(id) : marcados.includes(o.id))).map((o) => o.id)
-    aoEscolher(novos.length === 0 || novos.length === r.opcoes.length ? null : novos.join(','))
-  }
   const totalDe = !r.filtrado ? 'Total' : zona ? 'Total das escolhidas' : 'Total dos escolhidos'
   const quantos = r.filtrado ? ` (${r.grupos.length} de ${r.opcoes.length})` : ''
   const comVendas = r.grupos.filter((g) => g.totais.vendas > 0)
@@ -60,17 +53,8 @@ export function VendasGrupoVista({ desde, ate, agrupamento, escolhidos, aoEscolh
 
   return (
     <div className={`space-y-4 ${rel.aCarregar ? 'opacity-60' : ''}`}>
-      {r.opcoes.length > 1 && (
-        <div role="group" aria-label={zona ? 'Zonas a ver' : 'Postos a ver'} className="flex flex-wrap items-center gap-2 print:hidden">
-          <span className="text-sm text-slate-600">{zona ? 'Zonas' : 'Postos'}</span>
-          <Escolha activo={marcados.length === 0} aoTocar={() => aoEscolher(null)}>{zona ? 'Todas' : 'Todos'}</Escolha>
-          {r.opcoes.map((o) => (
-            <Escolha key={o.id} activo={marcados.includes(o.id)} aoTocar={() => alternar(o.id)}>
-              {o.id === 0 ? o.nome : <span translate="no">{o.nome}</span>}
-            </Escolha>
-          ))}
-        </div>
-      )}
+      <EscolhaGrupos titulo={zona ? 'Zonas a ver' : 'Postos a ver'} rotulo={zona ? 'Zonas' : 'Postos'} todos={zona ? 'Todas' : 'Todos'}
+        opcoes={r.opcoes} escolhidos={escolhidos} aoEscolher={aoEscolher} textoTraduzivel={(o) => o.id === 0} />
       {r.filtrado && <p className="hidden text-sm font-medium print:block">{r.opcoes.filter((o) => o.escolhido).map((o) => o.nome).join(', ')}</p>}
       <Indicadores itens={[
         ['Total de vendas', formatarMoeda(t.total), 'Contas pagas no período'],
@@ -146,13 +130,6 @@ export function VendasGrupoVista({ desde, ate, agrupamento, escolhidos, aoEscolh
         <span>Os valores dos produtos são antes do desconto dado à conta. A exportação de cada quadro traz todos os produtos.</span>
       </Metodologia>
     </div>
-  )
-}
-
-function Escolha({ activo, aoTocar, children }: { activo: boolean; aoTocar: () => void; children: ReactNode }) {
-  return (
-    <button type="button" aria-pressed={activo} onClick={aoTocar}
-      className={`min-h-11 rounded-full px-4 text-sm font-medium ${activo ? 'bg-primaria-600 text-white' : 'bg-superficie ring-1 ring-slate-300'}`}>{children}</button>
   )
 }
 

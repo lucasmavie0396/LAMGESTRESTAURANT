@@ -43,7 +43,7 @@ describe('imprimir relatórios', () => {
   it('vendas por zona: leva só as zonas escolhidas e avisa', async () => {
     const { pedidos } = preparar()
     const aoFechar = vi.fn()
-    desenhar(<AvisosProvider><DialogoImprimir tipos={['VendasPorZona', 'VendasPorPosto']} desde="2026-12-01" ate="2026-12-02" grupos={{ tipo: 'VendasPorZona', ids: '3,0' }} aoFechar={aoFechar} /></AvisosProvider>)
+    desenhar(<AvisosProvider><DialogoImprimir tipos={['VendasPorZona', 'VendasPorPosto']} desde="2026-12-01" ate="2026-12-02" grupos={{ tipos: ['VendasPorZona'], ids: '3,0' }} aoFechar={aoFechar} /></AvisosProvider>)
     expect(screen.getByText('Só as zonas escolhidas no relatório.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }))
     await waitFor(() => expect(aoFechar).toHaveBeenCalled())

@@ -108,6 +108,37 @@ test('venda à mesa: cozinha em tempo real, pagamento, recibo e relatório', asy
     await expect(page.getByRole('dialog').locator('select').first()).toHaveValue(documento)
     await page.keyboard.press('Escape')
   }
+
+  // Vendas por tipo de pagamento: a conta repartida pelos dois métodos; escolher um só mostra a parte dele.
+  await page.getByRole('tab', { name: 'Vendas por tipo de pagamento' }).click()
+  await expect(page.getByRole('row', { name: /^Total 2 / })).toContainText('450,50')
+  await expect(page.getByRole('heading', { name: 'Pagamentos, um a um' })).toBeVisible()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/pagamento-todos.png`, fullPage: true })
+  await page.getByRole('group', { name: 'Tipos de pagamento a ver' }).getByRole('button', { name: 'Cartão', exact: true }).click()
+  await expect(page).toHaveURL(/tipos=\d+/)
+  await expect(page.getByRole('row', { name: /^Total dos escolhidos 1 / })).toBeVisible()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/pagamento-escolha.png` })
+  await page.getByRole('button', { name: 'Imprimir documento' }).click()
+  await expect(page.getByRole('dialog').locator('select').first()).toHaveValue('VendasPorPagamento')
+  await expect(page.getByText('Só os tipos de pagamento escolhidos no relatório.')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // Datas à mão, sempre à vista e iguais em todos os separadores: num período sem vendas nada aparece.
+  const [de, ate] = [page.getByLabel('De', { exact: true }), page.getByLabel('Até', { exact: true })]
+  await de.fill('2020-03-01')
+  await ate.fill('2020-03-15')
+  // O tipo escolhido aparece a zeros, para se ver que não ficou esquecido; com «Todos» não há nada a mostrar.
+  await expect(page.getByRole('row', { name: /^Total dos escolhidos 0 / })).toBeVisible()
+  await page.getByRole('group', { name: 'Tipos de pagamento a ver' }).getByRole('button', { name: 'Todos' }).click()
+  await expect(page.getByText('Sem vendas no período.')).toBeVisible()
+  for (const separador of await page.getByRole('tablist', { name: 'Tipo de relatório' }).getByRole('tab').all()) {
+    await separador.click()
+    await expect(de).toHaveValue('2020-03-01')
+    await expect(ate).toHaveValue('2020-03-15')
+  }
+  await de.fill('2020-03-20')
+  await expect(page.getByRole('alert').filter({ hasText: 'posterior à data' })).toBeVisible()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/datas-trocadas.png` })
 })
 
 test('o POS só mostra produtos depois de escolhida a mesa, Take Away ou Delivery', async ({ page }) => {

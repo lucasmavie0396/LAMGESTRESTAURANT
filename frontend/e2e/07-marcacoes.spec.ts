@@ -123,7 +123,6 @@ test('salão: prepara a agenda, marca, recebe o cliente com a conta no POS e vê
   expect(notas.texto).toBe('Alergia a amoníaco')
 
   await page.goto('/relatorios?tipo=operacao&vista=marcacoes')
-  await page.getByRole('button', { name: 'Personalizado' }).click()
   await page.getByLabel('Até').fill(dia)
   await page.getByLabel('De', { exact: true }).fill(dia)
   await expect(page.getByRole('cell', { name: `Rosa ${sufixo}`, exact: true })).toBeVisible()

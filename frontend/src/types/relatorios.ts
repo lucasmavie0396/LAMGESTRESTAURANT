@@ -346,6 +346,17 @@ export interface RelatorioVendasGrupo {
   opcoes: { id: number; nome: string; escolhido: boolean }[]; filtrado: boolean; totalGeral: number
 }
 
+/** semEntrada: a conta ficou paga sem entrar dinheiro novo (factura a crédito, sinal de reserva, Cartão Evento). */
+export interface RelatorioVendasPagamento {
+  desde: string; ate: string; pagamentos: number; total: number; media: number; semEntrada: number
+  tipos: {
+    id: number; nome: string; semEntrada: boolean; pagamentos: number; total: number; media: number
+    dias: { dia: string; total: number; pedidos: number }[]; postos: { rotulo: string; valor: number; quantidade: number }[]
+  }[]
+  opcoes: { id: number; nome: string; escolhido: boolean }[]; filtrado: boolean; totalGeral: number
+  lista: Pagina<{ id: number; pedidoId: number; pedido: string; dataUtc: string; posto: string; tipo: string; referencia: string | null; valor: number }>
+}
+
 // ---------- Análise: engenharia do menu, comparação de períodos, custo teórico × real ----------
 
 export type ClasseMenu = 'Estrela' | 'CavaloBatalha' | 'QuebraCabeca' | 'Cao' | 'SemCusto'

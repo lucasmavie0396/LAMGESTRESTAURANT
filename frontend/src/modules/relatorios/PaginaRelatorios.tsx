@@ -25,12 +25,14 @@ import { RelatorioListaVendasVista } from './RelatorioListaVendasVista'
 import { RelatorioPeriodicoVista } from './RelatorioPeriodicoVista'
 import { RelatorioStockVista } from './RelatorioStockVista'
 import { RelatorioVendasVista } from './RelatorioVendasVista'
+import { SeletorPeriodo } from './SeletorPeriodo'
 import { VendasGrupoVista } from './VendasGrupoVista'
+import { VendasPagamentoVista } from './VendasPagamentoVista'
 import { BASES_COMPARACAO } from './analise'
 import { ComparacaoVista, CustoRealVista, EngenhariaMenuVista } from './RelatoriosAnaliseVista'
 import { intervalo, type Periodo } from './formato'
 
-type Tipo = 'vendas' | 'periodico' | 'vendasPosto' | 'vendasZona' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'descontos' | 'anulacoes' | 'gorjetas' | 'consumo' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'sinais' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
+type Tipo = 'vendas' | 'periodico' | 'vendasPosto' | 'vendasZona' | 'vendasPagamento' | 'lista' | 'clientes' | 'contas' | 'impostos' | 'descontos' | 'anulacoes' | 'gorjetas' | 'consumo' | 'financeiro' | 'cartoes' | 'adiantamentos' | 'sinais' | 'contasPagar' | 'cotacoes' | 'operacao' | 'pontos' | 'stock' | 'acompanhamentos' | 'existencias' | 'transferencias'
   | 'engenharia' | 'comparacao' | 'custoReal'
 /** Separadores com o filtro de armazém. */
 const COM_ARMAZEM: Tipo[] = ['stock', 'existencias', 'transferencias', 'custoReal']
@@ -60,6 +62,7 @@ const TIPOS: { tipo: Tipo; titulo: string; permissoes: string[]; nota: string }[
   { tipo: 'periodico', titulo: 'Relatório Periódico', permissoes: VENDAS, nota: 'Documentos emitidos dia a dia, pela data do documento (da meia-noite à meia-noite).' },
   { tipo: 'vendasPosto', titulo: 'Vendas por posto', permissoes: VENDAS, nota: 'Contas pagas, pelo posto do caixa onde foram pagas.' },
   { tipo: 'vendasZona', titulo: 'Vendas por zona', permissoes: VENDAS, nota: 'Contas pagas, pela zona da mesa.' },
+  { tipo: 'vendasPagamento', titulo: 'Vendas por tipo de pagamento', permissoes: VENDAS, nota: 'Contas pagas, pela forma como foram pagas.' },
   { tipo: 'acompanhamentos', titulo: 'Acompanhamentos', permissoes: VENDAS, nota: 'Acompanhamentos escolhidos nos pratos pagos.' },
   { tipo: 'comparacao', titulo: 'Comparação', permissoes: VENDAS, nota: 'Vendas deste período contra o anterior ou o mesmo do ano passado.' },
   { tipo: 'engenharia', titulo: 'Engenharia do menu', permissoes: VENDAS, nota: 'Cada prato pela popularidade e pela margem, dentro da sua categoria.' },
@@ -90,6 +93,7 @@ const DOCUMENTOS: [Tipo, TipoDocumentoRelatorio, string[]][] = [
   ['vendas', 'Vendas', VENDAS], ['vendas', 'Pagamentos', VENDAS], ['vendas', 'Produtos', VENDAS],
   ['periodico', 'RelatorioPeriodico', VENDAS], ['periodico', 'RelatorioPeriodicoDetalhado', VENDAS],
   ['vendasPosto', 'VendasPorPosto', VENDAS], ['vendasZona', 'VendasPorZona', VENDAS],
+  ['vendasPagamento', 'VendasPorPagamento', VENDAS], ['vendasPagamento', 'VendasPorPagamentoDetalhado', VENDAS],
   ['lista', 'ListaVendas', VENDAS], ['clientes', 'Clientes', VENDAS],
   ['contas', 'FacturasCredito', CONTAS], ['contas', 'HistoricoCliente', CONTAS], ['contas', 'ExtratoCliente', CONTAS],
   ['impostos', 'Impostos', VENDAS], ['descontos', 'Descontos', VENDAS], ['anulacoes', 'Anulacoes', VENDAS], ['gorjetas', 'Gorjetas', VENDAS], ['consumo', 'ConsumoInterno', VENDAS],
@@ -155,8 +159,9 @@ export function PaginaRelatorios() {
   const precisaCliente = actual?.tipo === 'contas' && VISTAS_CONTAS.some((v) => v.vista === vista && v.precisaCliente)
   // Relatório dos Cartões Evento só de um caixa (?caixa=ID); o documento impresso segue o mesmo filtro.
   const caixaCartoes = actual?.tipo === 'cartoes' ? Number(parametros.get('caixa')) || null : null
-  // Vendas só dos postos (?postos=1,2) ou das zonas (?zonas=3,0) escolhidos; o documento impresso segue o mesmo filtro.
-  const grupos = actual?.tipo === 'vendasPosto' ? parametros.get('postos') : actual?.tipo === 'vendasZona' ? parametros.get('zonas') : null
+  // Vendas só dos postos (?postos=1,2), das zonas (?zonas=3,0) ou dos tipos de pagamento (?tipos=1,3) escolhidos; o documento impresso segue o mesmo filtro.
+  const grupos = actual?.tipo === 'vendasPosto' ? parametros.get('postos') : actual?.tipo === 'vendasZona' ? parametros.get('zonas')
+    : actual?.tipo === 'vendasPagamento' ? parametros.get('tipos') : null
   // Relatórios de stock só de um armazém (?armazem=ID); o documento impresso segue o mesmo filtro.
   const comArmazem = !!actual && COM_ARMAZEM.includes(actual.tipo)
   const armazemId = comArmazem ? Number(parametros.get('armazem')) || null : null
@@ -180,7 +185,7 @@ export function PaginaRelatorios() {
       {imprimir && (
         <DialogoImprimir tipos={[...documentos]} tipoInicial={tipoInicial} desde={desde} ate={ate}
           sessaoId={caixaCartoes ?? undefined} clienteId={cliente?.id} clienteNome={cliente?.nome} armazemId={armazemId ?? undefined}
-          grupos={grupos ? { tipo: actual?.tipo === 'vendasPosto' ? 'VendasPorPosto' : 'VendasPorZona', ids: grupos } : undefined} aoFechar={() => setImprimir(false)} />
+          grupos={grupos ? { tipos: DOCUMENTOS.filter(([t]) => t === actual?.tipo).map(([, d]) => d), ids: grupos } : undefined} aoFechar={() => setImprimir(false)} />
       )}
 
       {disponiveis.length > 1 && (
@@ -237,21 +242,8 @@ export function PaginaRelatorios() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-end gap-2 print:hidden">
-        {([['hoje', 'Hoje'], ['ontem', 'Ontem'], ['semana', 'Esta semana'], ['7dias', 'Últimos 7 dias'], ['mes', 'Este mês'], ['mesAnterior', 'Mês anterior'],
-          ['ano', 'Este ano'], ['personalizado', 'Personalizado']] as const).map(([v, t]) => (
-          <button key={v} type="button" onClick={() => setPeriodo(v)}
-            className={`min-h-11 rounded-full px-4 text-sm font-medium ${periodo === v ? 'bg-primaria-600 text-white' : 'bg-superficie ring-1 ring-slate-300'}`}>{t}</button>
-        ))}
-        {periodo === 'personalizado' && (
-          <div className="flex items-end gap-2">
-            <label className="text-sm">De<input type="date" className="campo" value={personalizado.desde} max={personalizado.ate}
-              onChange={(e) => setPersonalizado((p) => ({ ...p, desde: e.target.value }))} /></label>
-            <label className="text-sm">Até<input type="date" className="campo" value={personalizado.ate} min={personalizado.desde}
-              onChange={(e) => setPersonalizado((p) => ({ ...p, ate: e.target.value }))} /></label>
-          </div>
-        )}
-      </div>
+      <SeletorPeriodo periodo={periodo} desde={desde} ate={ate} aoEscolher={setPeriodo}
+        aoMudarDatas={(datas) => { setPersonalizado(datas); setPeriodo('personalizado') }} />
       {comArmazem && (
         <div className="print:hidden">
           <select className="campo w-64" value={armazemId ?? ''} aria-label="Armazém" onChange={(e) => mudarParametros({ armazem: e.target.value || null })}>
@@ -270,6 +262,7 @@ export function PaginaRelatorios() {
       )}
       {actual?.tipo === 'vendasPosto' && <VendasGrupoVista desde={desde} ate={ate} agrupamento="Posto" escolhidos={grupos} aoEscolher={(ids) => mudarParametros({ postos: ids })} />}
       {actual?.tipo === 'vendasZona' && <VendasGrupoVista desde={desde} ate={ate} agrupamento="Zona" escolhidos={grupos} aoEscolher={(ids) => mudarParametros({ zonas: ids })} />}
+      {actual?.tipo === 'vendasPagamento' && <VendasPagamentoVista desde={desde} ate={ate} escolhidos={grupos} aoEscolher={(ids) => mudarParametros({ tipos: ids })} />}
       {actual?.tipo === 'lista' && <RelatorioListaVendasVista desde={desde} ate={ate} />}
       {actual?.tipo === 'clientes' && <RelatorioClientesVista desde={desde} ate={ate} />}
       {actual?.tipo === 'contas' && vista === 'facturas' && <FacturasCreditoVista desde={desde} ate={ate} clienteId={cliente?.id} />}
