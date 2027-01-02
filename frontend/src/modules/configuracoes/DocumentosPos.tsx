@@ -12,7 +12,8 @@ interface Opcao { chave: string; rotulo: string; ajuda?: string }
 
 const FECHO: Opcao[] = [
   { chave: 'impressao.fecho-automatico', rotulo: 'Imprimir o fecho automaticamente ao fechar', ajuda: 'O fecho de caixa e o fecho do dia saem logo na impressora de caixa do terminal (sem ela, abre a janela de impressão). O botão «Imprimir» continua para segundas vias.' },
-  { chave: 'impressao.fecho-produtos', rotulo: 'Imprimir os produtos vendidos', ajuda: 'Lista por categoria, com quantidades e valores, no fim do documento do fecho.' },
+  { chave: 'impressao.fecho-produtos', rotulo: 'Imprimir os produtos vendidos no fecho de caixa', ajuda: 'Lista por categoria, com quantidades e valores, no fim do documento do fecho de caixa.' },
+  { chave: 'impressao.fecho-dia-produtos', rotulo: 'Mostrar os produtos vendidos no fecho do dia', ajuda: 'Lista por categoria, com quantidades e valores, no ecrã e no documento do fecho do dia. Desligado: deixa de aparecer, também nas segundas vias; os produtos continuam gravados e no relatório de produtos vendidos.' },
   { chave: 'impressao.fecho-por-posto', rotulo: 'Mostrar as vendas por posto no fecho do dia', ajuda: 'Total e número de pedidos de cada posto (o terminal do caixa onde a conta foi paga), no ecrã e no documento do fecho do dia.' },
   { chave: 'impressao.fecho-por-zona', rotulo: 'Mostrar as vendas por zona nos fechos', ajuda: 'Total e número de pedidos de cada zona de mesas (balcão, take away e delivery aparecem como «Sem mesa»), no fecho do dia e no fecho de caixa.' },
   { chave: 'impressao.fecho-contagem-cega', rotulo: 'Imprimir contagem cega', ajuda: 'O documento do fecho mostra só o valor contado, sem recebimentos, valor esperado nem diferença.' },

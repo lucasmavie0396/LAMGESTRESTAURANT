@@ -1259,3 +1259,8 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Ligada: «Fechar Dia» e o fecho em atraso listam as mesas e exigem «Confirmo que estas mesas passam para o dia seguinte». O servidor recebe as contas confirmadas e recusa se entretanto abriu outra. Os caixas continuam a ter de ser todos fechados
 - [x] As mesas ficam abertas com os produtos, saem em «Contas transitadas para o dia seguinte» e na auditoria (`MesasTransitadas`); a venda conta no dia em que é paga
 - [x] Testes: `DiaOperacaoTests`, `DiaAtrasoReaberturaTests`, `DiaOperacao.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas
+
+## Produtos vendidos no fecho do dia: mostrar ou esconder (02/01/2027)
+- [x] Configurações → Documentos e POS: «Mostrar os produtos vendidos no fecho do dia» (`impressao.fecho-dia-produtos`), ligada de origem. Desligada, a lista sai do ecrã e do documento (também ponto de situação e segundas vias); continua gravada no fecho. Sem migração
+- [x] A opção do fecho de caixa passou a chamar-se «Imprimir os produtos vendidos no fecho de caixa» (mesma chave)
+- [x] Testes: `DiaOperacaoTests`, `DiaOperacao.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas

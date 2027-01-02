@@ -519,6 +519,24 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
   const estado = await (await page.request.get('/api/caixa/dias/estado')).json() as { ultimoFechado: { id: number; rowVersion: string } }
   const documento = await (await page.request.get(`/api/relatorios/documento?tipo=FechoDia&diaId=${estado.ultimoFechado.id}`)).json() as { linhas: { texto: string }[] }
   expect(documento.linhas.map((l) => l.texto)).toEqual(expect.arrayContaining(['FECHO DO DIA', '6. Produtos vendidos por categoria', 'Contas transitadas para o dia seguinte']))
+  // Configurações: sem os produtos no fecho do dia, a lista sai do ecrã e do documento.
+  await page.goto('/configuracoes?aba=documentos-pos')
+  const produtos = page.getByRole('checkbox', { name: 'Mostrar os produtos vendidos no fecho do dia' })
+  await expect(produtos).toBeChecked()
+  await produtos.uncheck()
+  await page.getByRole('button', { name: /^Guardar/ }).last().click()
+  await expect(page.getByText('Configurações guardadas.')).toBeVisible()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/pd-1-opcao.png` })
+  const semProdutos = await (await page.request.get(`/api/relatorios/documento?tipo=FechoDia&diaId=${estado.ultimoFechado.id}`)).json() as { linhas: { texto: string }[] }
+  expect(semProdutos.linhas.map((l) => l.texto)).not.toContain('6. Produtos vendidos por categoria')
+  await page.getByRole('link', { name: 'Caixa', exact: true }).click()
+  await page.getByRole('tab', { name: 'Dias de operação' }).click()
+  await page.getByRole('row', { name: new RegExp(numero) }).click()
+  await expect(page.getByTestId('resumo-dia')).toContainText('Dia fechado')
+  await expect(page.getByText('Produtos vendidos por categoria')).toHaveCount(0)
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/pd-2-fecho.png` })
+  expect((await page.request.put('/api/configuracoes', { data: { valores: { 'impressao.fecho-dia-produtos': 'true' } } })).ok()).toBeTruthy()
+
   // A mesa continua aberta depois do fecho. Repõe-se tudo como estava.
   expect(((await (await page.request.get(`/api/pedidos/${transita}`)).json()) as { estado: string }).estado).toBe('Aberto')
   await cancelar(transita)

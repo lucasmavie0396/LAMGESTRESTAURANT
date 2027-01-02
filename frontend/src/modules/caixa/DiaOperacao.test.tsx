@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
-import { PainelDia } from './DiaOperacao'
+import { PainelDia, ResumoDiaVista } from './DiaOperacao'
 import { AvisosProvider } from '../../contexts/AvisosContext'
 import { desenhar, servidorFalso } from '../../testes/servidorFalso'
-import type { EstadoDiaOperacao } from '../../types/api'
+import type { EstadoDiaOperacao, ResumoDia } from '../../types/api'
 
 const permissoes = vi.hoisted(() => ({ lista: new Set<string>() }))
 vi.mock('../../contexts/SessaoContext', () => ({ useSessao: () => ({ tem: (p: string) => permissoes.lista.has(p) }) }))
@@ -124,6 +124,22 @@ describe('Fechar Dia com caixas abertos', () => {
     expect(await within(janela).findByText(/Tem de ser fechado por Ana ou pelo gerente/)).toBeInTheDocument()
     expect(within(janela).queryByRole('button', { name: 'Fechar este caixa' })).not.toBeInTheDocument()
     expect(within(janela).getByRole('button', { name: 'Fechar Dia' })).toBeDisabled()
+  })
+})
+
+describe('resumo do dia: produtos vendidos', () => {
+  afterEach(cleanup)
+  const comProdutos = { ...resumo([], []), categorias: [{ categoria: 'Pratos', quantidade: 2, total: 900, produtos: [{ produto: 'Frango', quantidade: 2, total: 900 }] }] }
+
+  it('aparecem de origem e desaparecem com a opção desligada', () => {
+    const { unmount } = desenhar(<ResumoDiaVista resumo={comProdutos as unknown as ResumoDia} />)
+    expect(screen.getByText('Produtos vendidos por categoria')).toBeInTheDocument()
+    expect(screen.getByText('Frango')).toBeInTheDocument()
+    unmount()
+    desenhar(<ResumoDiaVista resumo={{ ...comProdutos, categorias: [], mostrarProdutos: false } as unknown as ResumoDia} />)
+    expect(screen.getByText('Controlo')).toBeInTheDocument()
+    expect(screen.queryByText('Produtos vendidos por categoria')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sem vendas fechadas neste dia.')).not.toBeInTheDocument()
   })
 })
 

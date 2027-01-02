@@ -222,9 +222,10 @@ public partial class ServicoDocumentosRelatorio
             produtos.Add(LinhaImpressao.Tabela([c.Categoria, ComposicaoImpressao.Quantidade(c.Quantidade), Num(c.Total), Pct(c.Total, totalProdutos)], negrito: true));
             produtos.AddRange(c.Produtos.Select(p => Lin("  " + p.Produto, ComposicaoImpressao.Quantidade(p.Quantidade), Num(p.Total), Pct(p.Total, totalProdutos))));
         }
-        Grelha(l, "6. Produtos vendidos por categoria", null, ["Produto", "Qtd.", "Total", "%"], produtos,
-            subtotal: ["Total (antes de descontos)", ComposicaoImpressao.Quantidade(r.Categorias.Sum(c => c.Quantidade)), Num(totalProdutos), "100,0"],
-            vazio: "Sem vendas fechadas neste dia.");
+        if (r.MostrarProdutos)
+            Grelha(l, "6. Produtos vendidos por categoria", null, ["Produto", "Qtd.", "Total", "%"], produtos,
+                subtotal: ["Total (antes de descontos)", ComposicaoImpressao.Quantidade(r.Categorias.Sum(c => c.Quantidade)), Num(totalProdutos), "100,0"],
+                vazio: "Sem vendas fechadas neste dia.");
         l.Add(new($"Valores em {moeda}, com IVA incluído."));
         if (!string.IsNullOrWhiteSpace(r.Observacoes)) l.Add(new($"Obs.: {r.Observacoes}"));
         Assinaturas(l, "Gerente", "Conferido por");

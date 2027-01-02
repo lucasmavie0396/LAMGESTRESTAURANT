@@ -655,7 +655,7 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
         </section>
       </div>
 
-      <section>
+      {r.mostrarProdutos !== false && <section>
         <h3 className="mb-1 font-semibold">Produtos vendidos por categoria</h3>
         {r.categorias.length === 0 ? <p className="text-slate-500">Sem vendas fechadas neste dia.</p> : (
           <div className="overflow-x-auto">
@@ -677,7 +677,7 @@ export function ResumoDiaVista({ resumo: r }: { resumo: ResumoDia }) {
             </table>
           </div>
         )}
-      </section>
+      </section>}
       {r.observacoes && <p className="text-slate-600">Obs.: {r.observacoes}</p>}
     </div>
   )

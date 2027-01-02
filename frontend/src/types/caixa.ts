@@ -214,6 +214,8 @@ export interface ResumoDia {
   pendencias: string[]
   /** Contas ainda abertas (no fecho, as que passam para o dia seguinte). */
   pedidosAbertos?: ContaAbertaDia[] | null
+  /** Falso: os produtos vendidos estão escondidos pela configuração (Documentos e POS) e `categorias` vem vazia. */
+  mostrarProdutos?: boolean
   /** Vendas por posto e por zona: só vêm com as opções do fecho ligadas (Documentos e POS). */
   porPosto?: { rotulo: string; valor: number; quantidade: number }[] | null
   /** Gorjetas do dia (não são vendas) e por empregado (a entregar). */

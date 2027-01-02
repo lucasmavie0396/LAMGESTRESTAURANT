@@ -53,6 +53,8 @@ public static class ChavesConfiguracao
 
     /// <summary>O fecho de caixa impresso inclui os produtos vendidos por categoria.</summary>
     public const string FechoImprimeProdutos = "impressao.fecho-produtos";
+    /// <summary>O fecho do dia mostra os produtos vendidos por categoria, no ecrã e no documento (ficam sempre gravados no fecho).</summary>
+    public const string FechoDiaProdutos = "impressao.fecho-dia-produtos";
     /// <summary>O fecho de caixa impresso mostra só o valor contado (sem recebimentos, esperado nem diferença).</summary>
     public const string FechoContagemCega = "impressao.fecho-contagem-cega";
     /// <summary>O fecho de caixa e o fecho do dia imprimem-se sozinhos ao confirmar (impressora de caixa do terminal).</summary>

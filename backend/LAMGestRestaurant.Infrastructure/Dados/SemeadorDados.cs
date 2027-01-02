@@ -165,6 +165,7 @@ public class SemeadorDados(AppDbContext db, RoleManager<Perfil> perfis, ILogger<
             (ChavesConfiguracao.PrazoFacturaDias, "30", "Prazo de pagamento das facturas (dias)"),
             (ChavesConfiguracao.ValidadeCotacaoDias, "15", "Validade das cotações (dias)"),
             (ChavesConfiguracao.FechoImprimeProdutos, "true", "O fecho de caixa imprime os produtos vendidos"),
+            (ChavesConfiguracao.FechoDiaProdutos, "true", "O fecho do dia mostra os produtos vendidos (no ecrã e no documento)"),
             (ChavesConfiguracao.FechoContagemCega, "false", "O fecho de caixa imprime só o valor contado"),
             (ChavesConfiguracao.FechoAutomatico, "true", "Imprimir o fecho de caixa e o fecho do dia ao confirmar"),
             (ChavesConfiguracao.ExigirDiaAberto, "true", "Os caixas só abrem depois de «Abrir Dia»"),

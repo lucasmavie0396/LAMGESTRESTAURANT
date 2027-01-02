@@ -99,7 +99,9 @@ public record ResumoDia(int DiaId, string? Numero, DateOnly Data, EstadoDia Esta
     /// <summary>Fechos anteriores, se o dia foi reaberto (o documento diz que este fecho os substitui).</summary>
     IReadOnlyList<FechoAnteriorDia>? FechosAnteriores = null,
     /// <summary>Sinais de reservas nos caixas do dia (não são vendas; o dinheiro está nas entradas e saídas do caixa).</summary>
-    Reservas.ResumoSinais? Sinais = null);
+    Reservas.ResumoSinais? Sinais = null,
+    /// <summary>Falso: os produtos vendidos estão escondidos pela configuração (<see cref="Categorias"/> vem vazia, mas continua gravada no fecho).</summary>
+    bool MostrarProdutos = true);
 
 /// <summary>Consumo interno de um dia: fora das vendas e do caixa.</summary>
 public record ConsumoInternoDia(int Pedidos, decimal Valor, decimal Custo, IReadOnlyList<Relatorios.LinhaConsumo> PorTipo);
@@ -392,12 +394,18 @@ public class ServicoDia(
         return await VisivelAsync(await CalcularAsync(dia, ct));
     }
 
-    /// <summary>As vendas por posto e por zona ficam gravadas no fecho; só se mostram com as opções do fecho ligadas.</summary>
-    private async Task<ResumoDia> VisivelAsync(ResumoDia r) => r with
+    /// <summary>Os produtos e as vendas por posto e por zona ficam gravados no fecho; só se mostram com as opções do fecho ligadas.</summary>
+    private async Task<ResumoDia> VisivelAsync(ResumoDia r)
     {
-        PorPosto = await config.BoolAsync(ChavesConfiguracao.FechoPorPosto) ? r.PorPosto : null,
-        PorZona = await config.BoolAsync(ChavesConfiguracao.FechoPorZona) ? r.PorZona : null,
-    };
+        var produtos = await config.BoolAsync(ChavesConfiguracao.FechoDiaProdutos, padrao: true);
+        return r with
+        {
+            MostrarProdutos = produtos,
+            Categorias = produtos ? r.Categorias : [],
+            PorPosto = await config.BoolAsync(ChavesConfiguracao.FechoPorPosto) ? r.PorPosto : null,
+            PorZona = await config.BoolAsync(ChavesConfiguracao.FechoPorZona) ? r.PorZona : null,
+        };
+    }
 
     public async Task<ResumoDia> FecharAsync(int id, FecharDia dados)
     {

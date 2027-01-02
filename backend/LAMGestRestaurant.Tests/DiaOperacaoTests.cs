@@ -177,6 +177,24 @@ public class DiaOperacaoTests(AplicacaoTeste app)
                 await OpcaoAsync(ChavesConfiguracao.FechoPorZona, false);
             }
 
+            // Produtos no fecho do dia desligados: saem do resumo e do documento, e voltam ao ligar (continuam gravados no fecho).
+            await OpcaoAsync(ChavesConfiguracao.FechoDiaProdutos, false);
+            try
+            {
+                var semProdutos = await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo");
+                Assert.Equal((false, 0, 961m), (semProdutos.MostrarProdutos, semProdutos.Categorias.Count, semProdutos.VendasLiquidas));
+                var papel = TextoDocumento.De(await admin.Obter<DocumentoImpressao>($"/api/relatorios/documento?tipo=FechoDia&diaId={dia.Id}"));
+                Assert.DoesNotContain("Produtos vendidos", papel);
+                Assert.DoesNotContain("Frango grelhado", papel);
+                Assert.Contains("Vendas líquidas | 961,00 MT", papel);
+                Assert.Contains("Obs.: Tudo conferido", papel);
+            }
+            finally
+            {
+                await OpcaoAsync(ChavesConfiguracao.FechoDiaProdutos, true);
+            }
+            Assert.Single((await admin.Obter<ResumoDia>($"{Url}/{dia.Id}/resumo")).Categorias);
+
             // Fechado: não reabre, não volta a fechar, e os caixas deixam de abrir até ao novo dia.
             await admin.Post($"{Url}/{dia.Id}/fechar", new FecharDia(null, null)).Esperar(HttpStatusCode.UnprocessableEntity);
             await admin.Post(Url, new AbrirDia(estado.Hoje, null)).Esperar(HttpStatusCode.Conflict);
