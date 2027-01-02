@@ -34,17 +34,22 @@ export function TecladoEcra() {
       setCampo(null)
       return
     }
+    // Os temporizadores acabam com o teclado: nunca correm depois de o ecrã ter sido desmontado.
+    let verCampo: number | undefined
+    let verSaida: number | undefined
     const entrar = (e: FocusEvent) => {
       if (!campoComTeclado(e.target)) return
       setCampo(e.target)
       setCamada('letras')
       setMaiusculas(false)
       // O campo fica visível acima do teclado.
-      window.setTimeout(() => (e.target as HTMLElement).scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 50)
+      window.clearTimeout(verCampo)
+      verCampo = window.setTimeout(() => (e.target as HTMLElement).scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 50)
     }
     const sair = (e: FocusEvent) => {
       if (painel.current?.contains(e.relatedTarget as Node)) return
-      window.setTimeout(() => {
+      window.clearTimeout(verSaida)
+      verSaida = window.setTimeout(() => {
         if (!campoComTeclado(document.activeElement)) {
           setCampo(null)
           setCapsLock(false)
@@ -57,6 +62,8 @@ export function TecladoEcra() {
     return () => {
       document.removeEventListener('focusin', entrar)
       document.removeEventListener('focusout', sair)
+      window.clearTimeout(verCampo)
+      window.clearTimeout(verSaida)
     }
   }, [activo])
 

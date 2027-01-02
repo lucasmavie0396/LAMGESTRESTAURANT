@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TecladoEcra } from './TecladoEcra'
@@ -45,5 +45,21 @@ describe('teclado do ecrã', () => {
     tocar('X')
     tocar('Y')
     expect(morada).toHaveValue('XY')
+  })
+
+  it('ao desmontar não deixa temporizadores a correr', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { unmount } = render(<><input aria-label="Nome" /><TecladoEcra /></>)
+      const nome = screen.getByLabelText<HTMLInputElement>('Nome')
+      act(() => nome.focus())
+      act(() => nome.blur())
+      act(() => { vi.advanceTimersByTime(0) }) // os de 0 ms são do jsdom (selecção de texto)
+      expect(vi.getTimerCount()).toBe(2)
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
