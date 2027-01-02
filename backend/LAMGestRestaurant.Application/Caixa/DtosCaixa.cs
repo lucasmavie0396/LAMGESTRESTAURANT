@@ -96,4 +96,4 @@ public record SessaoCaixaResumo(
     decimal FundoInicial,
     decimal? TotalDiferenca);
 
-public record FiltroSessoes(DateTime? DesdeUtc, DateTime? AteUtc, int? TerminalId, EstadoSessaoCaixa? Estado, int Pagina = 1, int Tamanho = 25);
+public record FiltroSessoes(DateOnly? Desde, DateOnly? Ate, int? TerminalId, EstadoSessaoCaixa? Estado, int Pagina = 1, int Tamanho = 25);

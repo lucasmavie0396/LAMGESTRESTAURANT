@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, Loader2, Lock, MonitorSmartphone, Printer, Unlock } from 'lucide-react'
-import { api, ErroApi } from '../../api/cliente'
+import { api, ErroApi, query } from '../../api/cliente'
 import { DialogoImprimir } from '../../components/DialogoImprimir'
 import { Alerta, Carregando, Etiqueta, Modal, Paginacao, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -11,7 +11,9 @@ import type { EstadoDiaOperacao, MetodoPagamento, Pagina, SessaoCaixa, SessaoCai
 import { formatarDataHora, formatarMoeda } from '../../utils/formatar'
 import { P } from '../../utils/permissoes'
 import { guardarTerminalLocal, lerTerminalLocal } from '../../utils/terminalLocal'
+import { nomeComDatas, SEM_DATAS, textoDatas } from './datasFiltro'
 import { FecharCaixaModal } from './FecharCaixaModal'
+import { FiltroDatas } from './FiltroDatas'
 import { GestaoTerminais } from './GestaoTerminais'
 import { ResumoSessao } from './ResumoSessao'
 import { HistoricoDias, PainelDia } from './DiaOperacao'
@@ -365,11 +367,13 @@ function MovimentoModal({ sessao, tipo, aoFechar, aoGuardar }: {
   )
 }
 
-function Historico() {
+/** Histórico das sessões de caixa (as próprias, ou todas com permissão), com filtro pela data de abertura. */
+export function Historico() {
   const [pagina, setPagina] = useState(1)
+  const [datas, setDatas] = useState(SEM_DATAS)
   const [detalhe, setDetalhe] = useState<SessaoCaixa | null>(null)
   const avisos = useAvisos()
-  const { dados, erro, aCarregar } = useDados(() => api.get<Pagina<SessaoCaixaResumo>>(`/api/caixa/sessoes?pagina=${pagina}&tamanho=20`), [pagina])
+  const { dados, erro, aCarregar } = useDados(() => api.get<Pagina<SessaoCaixaResumo>>('/api/caixa/sessoes' + query({ ...datas, pagina, tamanho: 20 })), [datas, pagina])
 
   const abrirDetalhe = async (id: number) => {
     try {
@@ -381,15 +385,16 @@ function Historico() {
 
   return (
     <div className="cartao">
-      <div className="flex justify-end border-b border-slate-200 p-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 p-3">
+        <FiltroDatas rotulo="Datas de abertura das sessões" aoMudar={(d) => { setDatas(d); setPagina(1) }} />
         <ExportarLista obter={async () => {
-          const { itens, cortada } = await obterTodasPaginas<SessaoCaixaResumo>('/api/caixa/sessoes', {})
-          return montarLista('sessoes-caixa', 'Sessões de caixa', [], COLUNAS_SESSOES_CAIXA, itens, cortada)
+          const { itens, cortada } = await obterTodasPaginas<SessaoCaixaResumo>('/api/caixa/sessoes', { ...datas })
+          return montarLista(nomeComDatas('sessoes-caixa', datas), 'Sessões de caixa', [textoDatas(datas)], COLUNAS_SESSOES_CAIXA, itens, cortada)
         }} />
       </div>
       {erro && <div className="p-4"><Alerta tipo="erro">{erro}</Alerta></div>}
       {aCarregar && !dados && <Carregando />}
-      {dados && dados.itens.length === 0 && <Vazio texto="Ainda não há sessões de caixa." />}
+      {dados && dados.itens.length === 0 && <Vazio texto={datas.desde || datas.ate ? 'Sem sessões de caixa nestas datas.' : 'Ainda não há sessões de caixa.'} />}
       {dados && dados.itens.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">

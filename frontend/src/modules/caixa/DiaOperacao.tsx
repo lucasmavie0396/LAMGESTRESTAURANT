@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Ban, CalendarCheck, CalendarX, Loader2, Lock, Printer } from 'lucide-react'
-import { api, ErroApi } from '../../api/cliente'
+import { api, ErroApi, query } from '../../api/cliente'
 import { DialogoImprimir } from '../../components/DialogoImprimir'
 import { Alerta, Carregando, Confirmacao, Etiqueta, Modal, Paginacao, Vazio } from '../../components/ui'
 import { useAvisos } from '../../contexts/AvisosContext'
@@ -16,7 +16,9 @@ import { avisosAbrirDia } from '../../utils/relogio'
 import { ExportarLista } from '../../components/ExportarLista'
 import { montarLista, obterTodasPaginas } from '../../utils/exportarLista'
 import { COLUNAS_DIAS } from '../../utils/colunasListas'
+import { nomeComDatas, SEM_DATAS, textoDatas } from './datasFiltro'
 import { FecharCaixaModal } from './FecharCaixaModal'
+import { FiltroDatas } from './FiltroDatas'
 import { todasConfirmadas } from './mesasConfirmadas'
 import { ConfirmarMesas, TabelaContas } from './MesasTransitar'
 
@@ -733,8 +735,9 @@ function CategoriaLinhas({ categoria: c, total }: { categoria: ResumoDia['catego
 export function HistoricoDias() {
   const avisos = useAvisos()
   const [pagina, setPagina] = useState(1)
+  const [datas, setDatas] = useState(SEM_DATAS)
   const [detalhe, setDetalhe] = useState<ResumoDia | null>(null)
-  const { dados, erro, aCarregar } = useDados(() => api.get<Pagina<DiaOperacao>>(`/api/caixa/dias?pagina=${pagina}&tamanho=20`), [pagina])
+  const { dados, erro, aCarregar } = useDados(() => api.get<Pagina<DiaOperacao>>('/api/caixa/dias' + query({ ...datas, pagina, tamanho: 20 })), [datas, pagina])
 
   const abrir = async (id: number) => {
     try {
@@ -746,15 +749,16 @@ export function HistoricoDias() {
 
   return (
     <div className="cartao">
-      <div className="flex justify-end border-b border-slate-200 p-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 p-3">
+        <FiltroDatas rotulo="Datas dos dias de operação" aoMudar={(d) => { setDatas(d); setPagina(1) }} />
         <ExportarLista obter={async () => {
-          const { itens, cortada } = await obterTodasPaginas<DiaOperacao>('/api/caixa/dias', {})
-          return montarLista('dias-operacao', 'Dias de operação', [], COLUNAS_DIAS, itens, cortada)
+          const { itens, cortada } = await obterTodasPaginas<DiaOperacao>('/api/caixa/dias', { ...datas })
+          return montarLista(nomeComDatas('dias-operacao', datas), 'Dias de operação', [textoDatas(datas)], COLUNAS_DIAS, itens, cortada)
         }} />
       </div>
       {erro && <div className="p-4"><Alerta tipo="erro">{erro}</Alerta></div>}
       {aCarregar && !dados && <Carregando />}
-      {dados && dados.itens.length === 0 && <Vazio texto="Ainda não há dias de operação." />}
+      {dados && dados.itens.length === 0 && <Vazio texto={datas.desde || datas.ate ? 'Sem dias de operação nestas datas.' : 'Ainda não há dias de operação.'} />}
       {dados && dados.itens.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">

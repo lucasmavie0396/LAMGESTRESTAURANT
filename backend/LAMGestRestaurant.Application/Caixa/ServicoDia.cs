@@ -308,11 +308,14 @@ public class ServicoDia(
     /// <summary>Se o posto pode vender agora (dia de operação e caixa do dia comercial em curso). Ver <see cref="DiaVenda"/>.</summary>
     public Task<EstadoVendaDia> VendaAsync(int? terminalId, CancellationToken ct) => DiaVenda.EstadoAsync(db, config, relogio, terminalId, utilizadores, ct);
 
-    public async Task<Pagina<DiaOperacaoDto>> ListarAsync(int pagina, int tamanho, CancellationToken ct)
+    public async Task<Pagina<DiaOperacaoDto>> ListarAsync(DateOnly? desde, DateOnly? ate, int pagina, int tamanho, CancellationToken ct)
     {
         (pagina, tamanho) = Pagina<DiaOperacaoDto>.Normalizar(pagina, tamanho);
-        var total = await db.DiasOperacao.CountAsync(ct);
-        var ids = await db.DiasOperacao.AsNoTracking().OrderByDescending(d => d.Data).Skip((pagina - 1) * tamanho).Take(tamanho)
+        var consulta = db.DiasOperacao.AsNoTracking();
+        if (desde is DateOnly d1) consulta = consulta.Where(d => d.Data >= d1);
+        if (ate is DateOnly d2) consulta = consulta.Where(d => d.Data <= d2);
+        var total = await consulta.CountAsync(ct);
+        var ids = await consulta.OrderByDescending(d => d.Data).Skip((pagina - 1) * tamanho).Take(tamanho)
             .Select(d => d.Id).ToListAsync(ct);
         var dias = await DtosAsync(ids, ct);
         return new Pagina<DiaOperacaoDto>([.. ids.Select(id => dias[id])], total, pagina, tamanho);

@@ -516,6 +516,20 @@ test('Abrir Dia / Fechar Dia: fecho do dia de todos os caixas e caixas bloqueado
   // Histórico e documento do fecho (o mesmo que se imprime em 80 mm ou A4).
   await page.getByRole('tab', { name: 'Dias de operação' }).click()
   await expect(page.getByRole('row', { name: new RegExp(numero) })).toContainText('Fechado')
+  // Filtro de datas nos dois históricos: o dia do fecho encontra-o; antes dele não há nada.
+  const dataFecho = (await (await page.request.get('/api/caixa/dias/estado')).json() as { ultimoFechado: { data: string } }).ultimoFechado.data
+  await page.getByLabel('De', { exact: true }).fill(dataFecho)
+  await page.getByLabel('Até', { exact: true }).fill(dataFecho)
+  await expect(page.getByRole('row')).toHaveCount(2)
+  await expect(page.getByRole('row', { name: new RegExp(numero) })).toBeVisible()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/fd-1-dias.png` })
+  await page.getByRole('tab', { name: 'Histórico de sessões' }).click()
+  await expect(page.getByRole('row').nth(1)).toBeVisible()
+  if (process.env.POS_CAPTURAS) await page.screenshot({ path: `${process.env.POS_CAPTURAS}/fd-2-sessoes.png` })
+  await page.getByLabel('Até', { exact: true }).fill('2020-01-01')
+  await expect(page.getByText('Sem sessões de caixa nestas datas.')).toBeVisible()
+  await page.getByRole('button', { name: 'Limpar datas' }).click()
+  await expect(page.getByRole('row').nth(1)).toBeVisible()
   const estado = await (await page.request.get('/api/caixa/dias/estado')).json() as { ultimoFechado: { id: number; rowVersion: string } }
   const documento = await (await page.request.get(`/api/relatorios/documento?tipo=FechoDia&diaId=${estado.ultimoFechado.id}`)).json() as { linhas: { texto: string }[] }
   expect(documento.linhas.map((l) => l.texto)).toEqual(expect.arrayContaining(['FECHO DO DIA', '6. Produtos vendidos por categoria', 'Contas transitadas para o dia seguinte']))

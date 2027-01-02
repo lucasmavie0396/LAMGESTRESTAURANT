@@ -1,5 +1,6 @@
 using System.Net;
 using LAMGestRestaurant.Application.Caixa;
+using LAMGestRestaurant.Application.Comum;
 using LAMGestRestaurant.Application.Impressao;
 using LAMGestRestaurant.Application.Seguranca;
 using LAMGestRestaurant.Application.Vendas;
@@ -266,6 +267,14 @@ public class DiaOperacaoTests(AplicacaoTeste app)
 
             var dia = await AbertoNoFuturoAsync();
             Assert.Equal(futura, dia.Data);
+            // «Dias de operação»: o filtro de datas inclui os dois dias e pode ter só um dos lados.
+            async Task<Pagina<DiaOperacaoDto>> DiasAsync(string filtro) => await admin.Obter<Pagina<DiaOperacaoDto>>($"{Url}?{filtro}");
+            var soEsse = await DiasAsync($"desde={futura:yyyy-MM-dd}&ate={futura:yyyy-MM-dd}");
+            Assert.Equal((1, dia.Id), (soEsse.Total, Assert.Single(soEsse.Itens).Id));
+            var desdeEsse = (await DiasAsync($"desde={futura:yyyy-MM-dd}")).Itens; // outros testes deixam dias anulados mais adiante
+            Assert.Contains(desdeEsse, d => d.Id == dia.Id);
+            Assert.All(desdeEsse, d => Assert.True(d.Data >= futura));
+            Assert.DoesNotContain((await DiasAsync($"ate={futura.AddDays(-1):yyyy-MM-dd}")).Itens, d => d.Id == dia.Id);
             await caixa.Post($"{Url}/{dia.Id}/anular", new AnularDia("Relógio adiantado", dia.RowVersion)).Esperar(HttpStatusCode.Forbidden);
             await admin.Post($"{Url}/{dia.Id}/anular", new AnularDia("", dia.RowVersion)).Esperar(HttpStatusCode.BadRequest);
 

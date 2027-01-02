@@ -5,6 +5,7 @@ using LAMGestRestaurant.Application.Impressao;
 using LAMGestRestaurant.Application.Seguranca;
 using LAMGestRestaurant.Domain.Comum;
 using LAMGestRestaurant.Tests.Infraestrutura;
+using Microsoft.EntityFrameworkCore;
 using static LAMGestRestaurant.Tests.Infraestrutura.ExtensoesHttp;
 
 namespace LAMGestRestaurant.Tests;
@@ -16,6 +17,39 @@ public class CaixaTests(AplicacaoTeste app)
     {
         var (admin, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
         return await (await admin.Post("/api/terminais", new GuardarTerminal(Unico("Caixa "), null)).Esperar(HttpStatusCode.Created)).Ler<TerminalDto>();
+    }
+
+    /// <summary>O filtro do «Histórico de sessões» usa a data local de abertura (Maputo, UTC+2), com os dois dias incluídos.</summary>
+    [Fact]
+    public async Task Historico_de_sessoes_filtra_pelas_datas_de_abertura()
+    {
+        var terminal = await CriarTerminalAsync();
+        var (admin, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Administrador);
+        var (caixa, _) = await app.ClienteAutenticadoAsync(PerfisPadrao.Caixa);
+        int antes, dentro;
+        await using (var db = app.CriarContexto())
+        {
+            var utilizador = await db.Users.Select(u => u.Id).FirstAsync();
+            Domain.Caixa.SessaoCaixa Nova(DateTime utc) => new()
+            {
+                TerminalId = terminal.Id, UtilizadorAberturaId = utilizador, AbertaEmUtc = utc, FechadaEmUtc = utc.AddHours(1),
+                UtilizadorFechoId = utilizador, Estado = EstadoSessaoCaixa.Fechada,
+            };
+            var s1 = Nova(new DateTime(2019, 3, 9, 21, 30, 0, DateTimeKind.Utc)); // 23:30 de dia 9
+            var s2 = Nova(new DateTime(2019, 3, 9, 22, 30, 0, DateTimeKind.Utc)); // 00:30 de dia 10
+            db.SessoesCaixa.AddRange(s1, s2);
+            await db.SaveChangesAsync();
+            (antes, dentro) = (s1.Id, s2.Id);
+        }
+
+        async Task<int[]> IdsAsync(HttpClient c, string filtro) =>
+            [.. (await c.Obter<Pagina<SessaoCaixaResumo>>($"/api/caixa/sessoes?terminalId={terminal.Id}&{filtro}")).Itens.Select(s => s.Id)];
+        Assert.Equal([dentro], await IdsAsync(admin, "desde=2019-03-10&ate=2019-03-10"));
+        Assert.Equal([antes], await IdsAsync(admin, "ate=2019-03-09"));
+        Assert.Equal([dentro], await IdsAsync(admin, "desde=2019-03-10"));
+        Assert.Equal([dentro, antes], await IdsAsync(admin, "desde=2019-03-09&ate=2019-03-10"));
+        Assert.Equal([dentro, antes], await IdsAsync(admin, ""));
+        Assert.Empty(await IdsAsync(caixa, "desde=2019-03-09&ate=2019-03-10")); // as datas não mostram as sessões dos outros
     }
 
     private static async Task<int> MetodoAsync(HttpClient c, string codigo) =>

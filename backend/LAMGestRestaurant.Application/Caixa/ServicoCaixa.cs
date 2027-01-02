@@ -317,8 +317,16 @@ public class ServicoCaixa(
         var consulta = db.SessoesCaixa.AsNoTracking();
         if (!actual.TemPermissao(Permissoes.CaixaVerTodas) && !await PorPostoAsync())
             consulta = consulta.Where(s => s.UtilizadorAberturaId == actual.Id);
-        if (f.DesdeUtc is DateTime desde) consulta = consulta.Where(s => s.AbertaEmUtc >= desde);
-        if (f.AteUtc is DateTime ate) consulta = consulta.Where(s => s.AbertaEmUtc < ate);
+        if (f.Desde is DateOnly desde)
+        {
+            var (inicio, _) = await config.IntervaloUtcAsync(desde, desde);
+            consulta = consulta.Where(s => s.AbertaEmUtc >= inicio);
+        }
+        if (f.Ate is DateOnly ate)
+        {
+            var (_, fim) = await config.IntervaloUtcAsync(ate, ate);
+            consulta = consulta.Where(s => s.AbertaEmUtc < fim);
+        }
         if (f.TerminalId is int terminal) consulta = consulta.Where(s => s.TerminalId == terminal);
         if (f.Estado is { } estado) consulta = consulta.Where(s => s.Estado == estado);
 

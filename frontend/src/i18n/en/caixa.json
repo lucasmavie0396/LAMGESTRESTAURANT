@@ -1,5 +1,10 @@
 {
  "textos": {
+  "Datas de abertura das sessões": "Session opening dates",
+  "Datas dos dias de operação": "Business day dates",
+  "Limpar datas": "Clear dates",
+  "Sem dias de operação nestas datas.": "No business days on these dates.",
+  "Sem sessões de caixa nestas datas.": "No register sessions on these dates.",
   ", aberto por": ", opened by",
   ", com tudo o que este caixa recebeu até agora. Fica registado que o dia foi fechado em atraso, por quem e quando.": ", with everything this register took until now. It is recorded that the day was closed late, by whom and when.",
   ", nunca foi fechado.": ", was never closed.",
@@ -136,6 +141,7 @@
   "Descontados em contas (já recebidos antes)": "Applied to bills (already received earlier)"
  },
  "modelos": {
+  "A data «De» ({0}) é posterior à data «Até» ({1}).": "The “From” date ({0}) is after the “To” date ({1}).",
   "· Último fecho: {0} ({1})": "· Last closing: {0} ({1})",
   "{0} Feche esta janela e volte a tentar.": "{0} Close this window and try again.",
   "{0} Feche esta janela para ver os valores actualizados.": "{0} Close this window to see the updated values.",

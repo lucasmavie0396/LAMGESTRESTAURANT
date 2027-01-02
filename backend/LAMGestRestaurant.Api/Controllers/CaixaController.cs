@@ -115,11 +115,12 @@ public class CaixaController(ServicoCaixa servico) : ControllerBase
         return sessao is null ? NoContent() : Ok(sessao);
     }
 
+    /// <summary>Sessões de caixa. «desde» e «ate» (dias comerciais, inclusive) filtram pela abertura; sem eles vêm todas.</summary>
     [HttpGet("sessoes")]
     [ExigeAlgumaPermissao(Permissoes.CaixaOperar, Permissoes.CaixaVerTodas)]
     public Task<Pagina<SessaoCaixaResumo>> Listar(
-        DateTime? desdeUtc, DateTime? ateUtc, int? terminalId, EstadoSessaoCaixa? estado, int pagina = 1, int tamanho = 25, CancellationToken ct = default) =>
-        servico.ListarSessoesAsync(new FiltroSessoes(desdeUtc, ateUtc, terminalId, estado, pagina, tamanho), ct);
+        DateOnly? desde, DateOnly? ate, int? terminalId, EstadoSessaoCaixa? estado, int pagina = 1, int tamanho = 25, CancellationToken ct = default) =>
+        servico.ListarSessoesAsync(new FiltroSessoes(desde, ate, terminalId, estado, pagina, tamanho), ct);
 
     [HttpGet("sessoes/{id:int}")]
     [ExigeAlgumaPermissao(Permissoes.CaixaOperar, Permissoes.CaixaVerTodas)]
@@ -155,7 +156,8 @@ public class DiasController(ServicoDia servico) : ControllerBase
 
     [HttpGet]
     [ExigeAlgumaPermissao(Permissoes.CaixaDia, Permissoes.CaixaVerTodas)]
-    public Task<Pagina<DiaOperacaoDto>> Listar(int pagina = 1, int tamanho = 20, CancellationToken ct = default) => servico.ListarAsync(pagina, tamanho, ct);
+    public Task<Pagina<DiaOperacaoDto>> Listar(DateOnly? desde, DateOnly? ate, int pagina = 1, int tamanho = 20, CancellationToken ct = default) =>
+        servico.ListarAsync(desde, ate, pagina, tamanho, ct);
 
     [HttpPost]
     [ExigePermissao(Permissoes.CaixaDia)]

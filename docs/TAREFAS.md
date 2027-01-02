@@ -1271,3 +1271,8 @@ Legenda: `[x]` concluído e verificado · `[~]` em curso · `[ ]` por fazer
 - [x] Imprime em 58 mm, 80 mm e A4 (com ou sem a lista um a um) e exporta em CSV e Excel; permissão dos relatórios de vendas. Sem migração
 - [x] «De» e «Até» sempre à vista em todos os separadores dos relatórios (substituem o botão «Personalizado»); os atalhos preenchem-nas. Com as datas trocadas ou a meio, o relatório fica como estava. O máximo continua a ser um ano, excepto nas contas do cliente
 - [x] Testes: `RelatorioVendasPagamentoTests`, `VendasPagamentoVista.test.tsx`, `SeletorPeriodo.test.tsx` e E2E em `02-vendas.spec.ts`; traduções inglesas
+
+## Filtro de datas nos históricos do Caixa (02/01/2027)
+- [x] Caixa → «Histórico de sessões» (data de abertura) e «Dias de operação» (data do dia): «De» e «Até», com «Limpar datas». Sem datas mostra tudo, como antes; basta uma das duas. A lista exportada segue o filtro
+- [x] O filtro é feito no servidor e não mostra sessões de outros a quem só vê as suas. Sem migração
+- [x] Testes: `CaixaTests`, `DiaOperacaoTests`, `FiltroDatas.test.tsx` e E2E em `03-gestao.spec.ts`; traduções inglesas
